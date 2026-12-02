@@ -2642,7 +2642,15 @@ export class MembersService {
       'phone', 'dateOfBirth', 'gender', 'maritalStatus',
       'occupation', 'profession', 'businessName', 'businessType',
       'employer', 'workAddress', 'weddingAnniversary',
+      'school', 'graduated', 'isBusinessPerson', 'isCreative',
     ];
+    if (submission.tags?.length) updateFields.tags = submission.tags;
+    if (submission.businessSocials) {
+      for (const key of ['instagram', 'facebook', 'twitter', 'website', 'email']) {
+        if (submission.businessSocials[key])
+          updateFields[`businessSocials.${key}`] = submission.businessSocials[key];
+      }
+    }
     for (const field of directFields) {
       if (submission[field]) updateFields[field] = submission[field];
     }
@@ -2703,6 +2711,33 @@ export class MembersService {
       this.submissionModel.countDocuments(),
     ]);
     return { pending, matched, created, dismissed, total };
+  }
+
+  async publicSearchMembers(query: string) {
+    if (!query || query.length < 4) return [];
+    const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    return this.memberModel
+      .find({
+        isActive: true,
+        $or: [
+          { firstName: regex },
+          { lastName: regex },
+        ],
+      })
+      .select('firstName lastName email phone district')
+      .populate('district', 'name')
+      .limit(10)
+      .exec();
+  }
+
+  async getPublicMemberProfile(id: string) {
+    return this.memberModel
+      .findById(id)
+      .select(
+        'firstName lastName email phone dateOfBirth district occupation profession employer businessName businessType school graduated isBusinessPerson isCreative tags businessSocials',
+      )
+      .populate('district', 'name')
+      .exec();
   }
 
   async searchMembersForMatch(query: string) {

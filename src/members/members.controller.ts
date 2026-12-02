@@ -323,6 +323,22 @@ export class MembersController {
     return { modules };
   }
 
+  @Get('profile-submissions/public-search')
+  @Public()
+  async publicSearchMembers(@Query('q') query: string) {
+    return { data: await this.membersService.publicSearchMembers(query) };
+  }
+
+  @Get('profile-submissions/public-profile/:id')
+  @Public()
+  async getPublicMemberProfile(@Param('id') id: string) {
+    const profile = await this.membersService.getPublicMemberProfile(id);
+    if (!profile) {
+      throw new NotFoundException('Member not found');
+    }
+    return { data: profile };
+  }
+
   @Post('profile-submissions')
   @Public()
   async createProfileSubmission(@Body() body: any) {

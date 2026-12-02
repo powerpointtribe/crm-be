@@ -205,6 +205,38 @@ export class Member {
   @Prop({ trim: true })
   workAddress?: string;
 
+  @Prop({ trim: true })
+  school?: string;
+
+  @Prop({ type: Boolean })
+  graduated?: boolean;
+
+  @Prop({ type: Boolean })
+  isBusinessPerson?: boolean;
+
+  @Prop({ type: Boolean })
+  isCreative?: boolean;
+
+  @Prop({ type: [String], default: [] })
+  tags?: string[];
+
+  @Prop({
+    type: {
+      instagram: String,
+      facebook: String,
+      twitter: String,
+      website: String,
+      email: String,
+    },
+  })
+  businessSocials?: {
+    instagram?: string;
+    facebook?: string;
+    twitter?: string;
+    website?: string;
+    email?: string;
+  };
+
   @Prop({ type: Date })
   weddingAnniversary?: Date;
 

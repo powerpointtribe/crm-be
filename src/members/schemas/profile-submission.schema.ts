@@ -51,6 +51,38 @@ export class ProfileSubmission {
   @Prop({ trim: true })
   workAddress: string;
 
+  @Prop({ trim: true })
+  school: string;
+
+  @Prop({ type: Boolean })
+  graduated: boolean;
+
+  @Prop({ type: Boolean })
+  isBusinessPerson: boolean;
+
+  @Prop({ type: Boolean })
+  isCreative: boolean;
+
+  @Prop({ type: [String], default: [] })
+  tags: string[];
+
+  @Prop({
+    type: {
+      instagram: String,
+      facebook: String,
+      twitter: String,
+      website: String,
+      email: String,
+    },
+  })
+  businessSocials: {
+    instagram?: string;
+    facebook?: string;
+    twitter?: string;
+    website?: string;
+    email?: string;
+  };
+
   @Prop([String])
   interests: string[];
 
@@ -100,6 +132,9 @@ export class ProfileSubmission {
     linkedin?: string;
     tiktok?: string;
   };
+
+  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  memberId: Types.ObjectId;
 
   @Prop({ type: String, enum: SubmissionStatus, default: SubmissionStatus.PENDING })
   status: SubmissionStatus;
