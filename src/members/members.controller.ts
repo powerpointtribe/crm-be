@@ -383,6 +383,14 @@ export class MembersController {
     return { data: await this.membersService.getProfileSubmission(id) };
   }
 
+  @Post('profile-submissions/bulk-approve')
+  @RequirePermission(MembersPermission.UPDATE_MEMBER)
+  async bulkApproveSubmissions(@Body() body: { ids: string[] }, @Request() req) {
+    const adminId = req.user?.sub || req.user?._id;
+    const results = await this.membersService.bulkApproveSubmissions(body.ids, adminId);
+    return { data: results, message: `${results.approved} submission(s) approved` };
+  }
+
   @Post('profile-submissions/:id/approve')
   @RequirePermission(MembersPermission.UPDATE_MEMBER)
   async approveSubmission(@Param('id') id: string, @Request() req) {

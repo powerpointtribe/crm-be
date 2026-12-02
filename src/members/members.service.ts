@@ -2630,6 +2630,20 @@ export class MembersService {
     return sub;
   }
 
+  async bulkApproveSubmissions(ids: string[], adminId: string) {
+    let approved = 0;
+    let failed = 0;
+    for (const id of ids) {
+      try {
+        await this.approveSubmission(id, adminId);
+        approved++;
+      } catch {
+        failed++;
+      }
+    }
+    return { approved, failed };
+  }
+
   async approveSubmission(submissionId: string, adminId: string) {
     const submission = await this.submissionModel.findById(submissionId);
     if (!submission) throw new NotFoundException('Submission not found');
@@ -2743,7 +2757,7 @@ export class MembersService {
     return this.memberModel
       .findById(id)
       .select(
-        'firstName lastName email phone dateOfBirth district occupation profession employer businessName businessType school graduated isBusinessPerson isCreative tags businessSocials',
+        'firstName lastName email phone dateOfBirth district occupation profession employer businessName businessType school graduated isBusinessPerson isCreative tags businessSocials address',
       )
       .populate('district', 'name')
       .exec();
