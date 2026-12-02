@@ -383,6 +383,14 @@ export class MembersController {
     return { data: await this.membersService.getProfileSubmission(id) };
   }
 
+  @Post('profile-submissions/:id/approve')
+  @RequirePermission(MembersPermission.UPDATE_MEMBER)
+  async approveSubmission(@Param('id') id: string, @Request() req) {
+    const adminId = req.user?.sub || req.user?._id;
+    const result = await this.membersService.approveSubmission(id, adminId);
+    return { data: result, message: 'Submission approved and member updated' };
+  }
+
   @Post('profile-submissions/:id/match/:memberId')
   @RequirePermission(MembersPermission.UPDATE_MEMBER)
   async matchSubmission(

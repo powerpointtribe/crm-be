@@ -2630,6 +2630,15 @@ export class MembersService {
     return sub;
   }
 
+  async approveSubmission(submissionId: string, adminId: string) {
+    const submission = await this.submissionModel.findById(submissionId);
+    if (!submission) throw new NotFoundException('Submission not found');
+    if (!submission.memberId) {
+      throw new BadRequestException('Submission has no linked member — use match instead');
+    }
+    return this.matchSubmissionToMember(submissionId, submission.memberId.toString(), adminId);
+  }
+
   async matchSubmissionToMember(submissionId: string, memberId: string, adminId: string) {
     const submission = await this.submissionModel.findById(submissionId);
     if (!submission) throw new NotFoundException('Submission not found');
@@ -2639,7 +2648,7 @@ export class MembersService {
 
     const updateFields: Record<string, any> = {};
     const directFields = [
-      'phone', 'dateOfBirth', 'gender', 'maritalStatus',
+      'email', 'phone', 'dateOfBirth', 'gender', 'maritalStatus',
       'occupation', 'profession', 'businessName', 'businessType',
       'employer', 'workAddress', 'weddingAnniversary',
       'school', 'graduated', 'isBusinessPerson', 'isCreative',
