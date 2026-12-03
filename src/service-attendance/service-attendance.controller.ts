@@ -189,6 +189,24 @@ export class ServiceAttendanceController {
     );
   }
 
+  @Get('activity')
+  @ApiOperation({ summary: 'Unified recent attendance activity (services + group meetings)' })
+  @RequirePermission(ServiceAttendancePermission.VIEW)
+  async getRecentActivity(
+    @CurrentUser() user: any,
+    @Query('branch') branch?: string,
+    @Query('limit') limit?: string,
+    @Query('page') page?: string,
+    @Query('filter') filter?: string,
+  ) {
+    return this.attendanceService.getRecentActivity(
+      branch || user.branch,
+      limit ? parseInt(limit, 10) : 20,
+      page ? parseInt(page, 10) : 1,
+      (filter as 'all' | 'services' | 'meetings') || 'all',
+    );
+  }
+
   @Get()
   @ApiOperation({ summary: 'List attendance records' })
   @RequirePermission(ServiceAttendancePermission.VIEW)

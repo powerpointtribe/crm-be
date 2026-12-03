@@ -404,16 +404,16 @@ export class ServiceAttendanceService {
       );
     }
 
-    // Collect all member IDs across groups and fetch their names
+    // Collect all member IDs across groups and fetch their names + status
     const allMemberIds = [
       ...new Set(allGroups.flatMap((g: any) => g.members.map((m: any) => m.toString()))),
     ];
     const memberDocs = await this.memberModel
       .find({ _id: { $in: allMemberIds } })
-      .select('_id firstName lastName')
+      .select('_id firstName lastName membershipStatus')
       .exec();
     const memberMap = new Map(
-      memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName }]),
+      memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName, membershipStatus: (m as any).membershipStatus }]),
     );
 
     return {
@@ -428,7 +428,14 @@ export class ServiceAttendanceService {
         type: g.type,
         members: g.members
           .map((id: any) => memberMap.get(id.toString()))
-          .filter(Boolean),
+          .filter(Boolean)
+          .filter((m: any) => {
+            if (g.type === GroupType.DISTRICT && m.membershipStatus === MembershipStatus.DC) {
+              return false;
+            }
+            return true;
+          })
+          .map(({ _id, firstName, lastName }: any) => ({ _id, firstName, lastName })),
       })),
     };
   }
@@ -625,6 +632,99 @@ export class ServiceAttendanceService {
       page,
       limit,
     };
+  }
+
+  async getRecentActivity(branch: string, limit = 20, page = 1, filter: 'all' | 'services' | 'meetings' = 'all') {
+    const branchOid = new Types.ObjectId(branch);
+
+    // 1. Service sessions (non-meeting types)
+    const serviceSessions = filter === 'meetings' ? [] : await this.attendanceModel.aggregate([
+      {
+        $match: {
+          branch: branchOid,
+          serviceType: { $nin: [ServiceType.DISTRICT_MEETING, ServiceType.UNIT_MEETING] },
+        },
+      },
+      {
+        $group: {
+          _id: { serviceDate: '$serviceDate', serviceType: '$serviceType' },
+          totalPresent: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.PRESENT] }, 1, 0] } },
+          totalLate: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.LATE] }, 1, 0] } },
+          totalAbsent: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.ABSENT] }, 1, 0] } },
+          total: { $sum: 1 },
+          serviceTitle: { $first: '$serviceTitle' },
+        },
+      },
+    ]);
+
+    // 2. Group meeting sessions
+    const meetingSessions = filter === 'services' ? [] : await this.attendanceModel.aggregate([
+      {
+        $match: {
+          branch: branchOid,
+          serviceType: { $in: [ServiceType.DISTRICT_MEETING, ServiceType.UNIT_MEETING] },
+          group: { $exists: true, $ne: null },
+        },
+      },
+      {
+        $group: {
+          _id: { group: '$group', serviceDate: '$serviceDate', serviceType: '$serviceType' },
+          totalPresent: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.PRESENT] }, 1, 0] } },
+          totalAbsent: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.ABSENT] }, 1, 0] } },
+          total: { $sum: 1 },
+        },
+      },
+    ]);
+
+    // Look up group names for meeting sessions
+    const groupIds = [...new Set(meetingSessions.map((m) => m._id.group.toString()))];
+    const groups = groupIds.length > 0
+      ? await this.groupModel.find({ _id: { $in: groupIds } }).select('_id name type').exec()
+      : [];
+    const groupMap = new Map(groups.map((g: any) => [g._id.toString(), { name: g.name, type: g.type }]));
+
+    // 3. Build unified list
+    const serviceRows = serviceSessions.map((s) => {
+      const present = s.totalPresent + s.totalLate;
+      return {
+        kind: 'service' as const,
+        serviceDate: s._id.serviceDate,
+        serviceType: s._id.serviceType,
+        serviceTitle: s.serviceTitle || null,
+        groupId: null,
+        groupName: null,
+        groupType: null,
+        totalPresent: present,
+        totalAbsent: s.totalAbsent,
+        total: s.total,
+        rate: s.total > 0 ? Math.round((present / s.total) * 100) : 0,
+      };
+    });
+
+    const meetingRows = meetingSessions.map((m) => {
+      const g = groupMap.get(m._id.group.toString());
+      return {
+        kind: 'meeting' as const,
+        serviceDate: m._id.serviceDate,
+        serviceType: m._id.serviceType,
+        serviceTitle: g?.name || null,
+        groupId: m._id.group.toString(),
+        groupName: g?.name || null,
+        groupType: g?.type || null,
+        totalPresent: m.totalPresent,
+        totalAbsent: m.totalAbsent,
+        total: m.total,
+        rate: m.total > 0 ? Math.round((m.totalPresent / m.total) * 100) : 0,
+      };
+    });
+
+    const all = [...serviceRows, ...meetingRows].sort(
+      (a, b) => new Date(b.serviceDate).getTime() - new Date(a.serviceDate).getTime(),
+    );
+
+    const total = all.length;
+    const skip = (page - 1) * limit;
+    return { data: all.slice(skip, skip + limit), total, page, limit };
   }
 
   async getServiceAttendees(
@@ -1024,16 +1124,16 @@ export class ServiceAttendanceService {
       );
     }
 
-    // Fetch member names
+    // Fetch member names + membershipStatus (to filter DC from district groups)
     const allMemberIds = [
       ...new Set(allGroups.flatMap((g: any) => g.members.map((m: any) => m.toString()))),
     ];
     const memberDocs = await this.memberModel
       .find({ _id: { $in: allMemberIds } })
-      .select('_id firstName lastName')
+      .select('_id firstName lastName membershipStatus')
       .exec();
     const memberMap = new Map(
-      memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName }]),
+      memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName, membershipStatus: (m as any).membershipStatus }]),
     );
 
     // Fetch applicable service schedules and compute active meeting windows
@@ -1110,7 +1210,14 @@ export class ServiceAttendanceService {
         type: g.type,
         members: g.members
           .map((id: any) => memberMap.get(id.toString()))
-          .filter(Boolean),
+          .filter(Boolean)
+          .filter((m: any) => {
+            if (g.type === GroupType.DISTRICT && m.membershipStatus === MembershipStatus.DC) {
+              return false;
+            }
+            return true;
+          })
+          .map(({ _id, firstName, lastName }: any) => ({ _id, firstName, lastName })),
       })),
       activeMeetings,
     };
