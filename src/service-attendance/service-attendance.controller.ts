@@ -90,6 +90,45 @@ export class ServiceAttendanceController {
     return { data: result };
   }
 
+  @Get('my-groups')
+  @ApiOperation({ summary: 'Get groups the current user leads (district pastor / unit head)' })
+  @RequirePermission(ServiceAttendancePermission.VIEW)
+  async getMyGroups(@CurrentUser() user: any) {
+    const data = await this.attendanceService.getMyGroups(user._id.toString());
+    return { data };
+  }
+
+  @Get('my-schedules')
+  @ApiOperation({ summary: 'Get schedules for groups the current user leads' })
+  @RequirePermission(ServiceAttendancePermission.VIEW)
+  async getMySchedules(@CurrentUser() user: any) {
+    const data = await this.attendanceService.getLeaderSchedules(user._id.toString());
+    return { data };
+  }
+
+  @Post('schedules/propose')
+  @ApiOperation({ summary: 'Leader proposes a new meeting schedule (pending admin approval)' })
+  @RequirePermission(ServiceAttendancePermission.RECORD)
+  async proposeSchedule(
+    @Body() body: { groupId: string; name: string; dayOfWeek: string; time: string; frequency: string; attendanceWindowHours?: number },
+    @CurrentUser() user: any,
+  ) {
+    const data = await this.attendanceService.proposeSchedule(user._id.toString(), body);
+    return { data };
+  }
+
+  @Patch('schedules/:id/leader-update')
+  @ApiOperation({ summary: 'Leader updates their proposed/approved schedule (time change triggers re-approval)' })
+  @RequirePermission(ServiceAttendancePermission.RECORD)
+  async leaderUpdateSchedule(
+    @Param('id') id: string,
+    @Body() body: { name?: string; dayOfWeek?: string; time?: string; frequency?: string; attendanceWindowHours?: number },
+    @CurrentUser() user: any,
+  ) {
+    const data = await this.attendanceService.updateProposedSchedule(id, user._id.toString(), body);
+    return { data };
+  }
+
   @Post('qr-check-in')
   @Public()
   @ApiOperation({ summary: 'Self-check-in via QR code (no auth required)' })
@@ -409,5 +448,28 @@ export class ServiceAttendanceController {
   async deleteSchedule(@Param('id') id: string) {
     await this.attendanceService.deleteSchedule(id);
     return { message: 'Schedule deleted' };
+  }
+
+  @Patch('schedules/:id/approve')
+  @ApiOperation({ summary: 'Approve a pending schedule' })
+  @RequirePermission(ServiceAttendancePermission.RECORD)
+  async approveSchedule(
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+  ) {
+    const data = await this.attendanceService.approveSchedule(id, user.sub);
+    return { data };
+  }
+
+  @Patch('schedules/:id/reject')
+  @ApiOperation({ summary: 'Reject a pending schedule' })
+  @RequirePermission(ServiceAttendancePermission.RECORD)
+  async rejectSchedule(
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+    @CurrentUser() user: any,
+  ) {
+    const data = await this.attendanceService.rejectSchedule(id, user.sub, body.reason);
+    return { data };
   }
 }

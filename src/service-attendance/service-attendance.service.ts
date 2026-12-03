@@ -5,6 +5,7 @@ import {
   ConflictException,
   UnauthorizedException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { InjectModel } from '@nestjs/mongoose';
@@ -24,6 +25,7 @@ import {
   ServiceSchedule,
   ServiceScheduleDocument,
   ScheduleScope,
+  ScheduleStatus,
   getLastOccurrence,
 } from './schemas/service-schedule.schema';
 import { GroupType } from '../common/enums/group-types.enum';
@@ -1024,7 +1026,7 @@ export class ServiceAttendanceService {
     if (data.scope === ScheduleScope.GROUP && !data.group) {
       throw new BadRequestException('Group is required for group-scoped schedules');
     }
-    return this.scheduleModel.create(data);
+    return this.scheduleModel.create({ ...data, status: ScheduleStatus.APPROVED });
   }
 
   async updateSchedule(id: string, data: Partial<ServiceSchedule>) {
@@ -1053,7 +1055,9 @@ export class ServiceAttendanceService {
       .find(query)
       .populate('branch', 'name')
       .populate('group', 'name type')
-      .sort({ scope: 1, name: 1 })
+      .populate('proposedBy', 'firstName lastName')
+      .populate('approvedBy', 'firstName lastName')
+      .sort({ status: 1, scope: 1, name: 1 })
       .exec();
   }
 
@@ -1144,6 +1148,7 @@ export class ServiceAttendanceService {
     const schedules = await this.scheduleModel
       .find({
         isActive: true,
+        status: ScheduleStatus.APPROVED,
         $or: [
           { scope: ScheduleScope.GLOBAL },
           { scope: ScheduleScope.BRANCH, branch: { $in: branchIds.map((id) => new Types.ObjectId(id)) } },
@@ -1300,5 +1305,151 @@ export class ServiceAttendanceService {
       },
       leaderId,
     );
+  }
+
+  // ─── Leader self-service schedule proposal ───────────────────────
+
+  async getMyGroups(memberId: string) {
+    return this.groupModel
+      .find({
+        type: { $in: [GroupType.DISTRICT, GroupType.UNIT] },
+        isActive: true,
+        $or: [
+          { districtPastor: new Types.ObjectId(memberId) },
+          { unitHead: new Types.ObjectId(memberId) },
+          { assistantUnitHead: new Types.ObjectId(memberId) },
+        ],
+      })
+      .select('_id name type branch')
+      .populate('branch', 'name')
+      .exec();
+  }
+
+  async proposeSchedule(memberId: string, data: {
+    groupId: string;
+    name: string;
+    dayOfWeek: string;
+    time: string;
+    frequency: string;
+    attendanceWindowHours?: number;
+  }) {
+    const group = await this.groupModel
+      .findById(data.groupId)
+      .select('_id name type branch districtPastor unitHead assistantUnitHead')
+      .exec();
+    if (!group) throw new NotFoundException('Group not found');
+
+    const isLeader =
+      group.districtPastor?.toString() === memberId ||
+      (group as any).unitHead?.toString() === memberId ||
+      (group as any).assistantUnitHead?.toString() === memberId;
+    if (!isLeader) {
+      throw new ForbiddenException('You are not a leader of this group');
+    }
+
+    return this.scheduleModel.create({
+      name: data.name,
+      scope: ScheduleScope.GROUP,
+      group: new Types.ObjectId(data.groupId),
+      branch: group.branch,
+      dayOfWeek: data.dayOfWeek,
+      time: data.time,
+      frequency: data.frequency,
+      attendanceWindowHours: data.attendanceWindowHours ?? 48,
+      status: ScheduleStatus.PENDING,
+      proposedBy: new Types.ObjectId(memberId),
+      createdBy: new Types.ObjectId(memberId),
+    });
+  }
+
+  async updateProposedSchedule(
+    scheduleId: string,
+    memberId: string,
+    data: {
+      name?: string;
+      dayOfWeek?: string;
+      time?: string;
+      frequency?: string;
+      attendanceWindowHours?: number;
+    },
+  ) {
+    const schedule = await this.scheduleModel.findById(scheduleId).exec();
+    if (!schedule) throw new NotFoundException('Schedule not found');
+
+    if (schedule.proposedBy?.toString() !== memberId) {
+      throw new ForbiddenException('You can only edit schedules you proposed');
+    }
+
+    const timeChanged =
+      (data.dayOfWeek && data.dayOfWeek !== schedule.dayOfWeek) ||
+      (data.time && data.time !== schedule.time);
+
+    const updates: any = {};
+    if (data.name) updates.name = data.name;
+    if (data.dayOfWeek) updates.dayOfWeek = data.dayOfWeek;
+    if (data.time) updates.time = data.time;
+    if (data.frequency) updates.frequency = data.frequency;
+    if (data.attendanceWindowHours !== undefined)
+      updates.attendanceWindowHours = data.attendanceWindowHours;
+
+    if (timeChanged && schedule.status === ScheduleStatus.APPROVED) {
+      updates.status = ScheduleStatus.PENDING;
+      updates.rejectionReason = undefined;
+    }
+
+    return this.scheduleModel.findByIdAndUpdate(scheduleId, updates, { new: true }).exec();
+  }
+
+  async getLeaderSchedules(memberId: string) {
+    const groups = await this.groupModel
+      .find({
+        type: { $in: [GroupType.DISTRICT, GroupType.UNIT] },
+        isActive: true,
+        $or: [
+          { districtPastor: new Types.ObjectId(memberId) },
+          { unitHead: new Types.ObjectId(memberId) },
+          { assistantUnitHead: new Types.ObjectId(memberId) },
+        ],
+      })
+      .select('_id')
+      .exec();
+
+    if (groups.length === 0) return [];
+
+    const groupIds = groups.map((g: any) => g._id);
+    return this.scheduleModel
+      .find({ group: { $in: groupIds } })
+      .populate('group', 'name type')
+      .populate('proposedBy', 'firstName lastName')
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
+  async approveSchedule(scheduleId: string, userId: string) {
+    const schedule = await this.scheduleModel.findByIdAndUpdate(
+      scheduleId,
+      {
+        status: ScheduleStatus.APPROVED,
+        approvedBy: new Types.ObjectId(userId),
+        rejectionReason: undefined,
+      },
+      { new: true },
+    ).exec();
+    if (!schedule) throw new NotFoundException('Schedule not found');
+    return schedule;
+  }
+
+  async rejectSchedule(scheduleId: string, userId: string, reason?: string) {
+    const schedule = await this.scheduleModel.findByIdAndUpdate(
+      scheduleId,
+      {
+        status: ScheduleStatus.REJECTED,
+        approvedBy: new Types.ObjectId(userId),
+        rejectionReason: reason || undefined,
+      },
+      { new: true },
+    ).exec();
+    if (!schedule) throw new NotFoundException('Schedule not found');
+    return schedule;
   }
 }

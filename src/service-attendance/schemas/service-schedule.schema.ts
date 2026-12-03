@@ -9,6 +9,12 @@ export enum ScheduleScope {
   GROUP = 'group',
 }
 
+export enum ScheduleStatus {
+  PENDING = 'pending',
+  APPROVED = 'approved',
+  REJECTED = 'rejected',
+}
+
 export enum ScheduleFrequency {
   WEEKLY = 'weekly',
   BIWEEKLY = 'biweekly',
@@ -80,8 +86,24 @@ export class ServiceSchedule {
   @Prop({ default: true })
   isActive: boolean;
 
+  @Prop({
+    type: String,
+    enum: Object.values(ScheduleStatus),
+    default: ScheduleStatus.APPROVED,
+  })
+  status: ScheduleStatus;
+
   @Prop({ type: Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  proposedBy?: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  approvedBy?: Types.ObjectId;
+
+  @Prop({ trim: true })
+  rejectionReason?: string;
 
   createdAt: Date;
   updatedAt: Date;
@@ -93,6 +115,8 @@ export const ServiceScheduleSchema =
 ServiceScheduleSchema.index({ scope: 1, isActive: 1 });
 ServiceScheduleSchema.index({ branch: 1, isActive: 1 });
 ServiceScheduleSchema.index({ group: 1, isActive: 1 });
+ServiceScheduleSchema.index({ status: 1, isActive: 1 });
+ServiceScheduleSchema.index({ proposedBy: 1 });
 
 /**
  * Compute the most recent occurrence of a schedule relative to `now`.
