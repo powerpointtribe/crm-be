@@ -44,6 +44,16 @@ export class ServiceAttendanceController {
     return { data };
   }
 
+  @Post('public/verify-leader-email')
+  @Public()
+  @ApiOperation({ summary: 'Verify leader by email only, return groups + active meeting windows' })
+  async publicVerifyLeaderByEmail(
+    @Body() body: { email: string },
+  ) {
+    const data = await this.attendanceService.publicVerifyLeaderByEmail(body.email);
+    return { data };
+  }
+
   @Post('public/group-meeting')
   @Public()
   @ApiOperation({ summary: 'Submit group meeting attendance (public, leader email required)' })
@@ -67,6 +77,16 @@ export class ServiceAttendanceController {
       },
       verified.leader._id.toString(),
     );
+    return { data: result };
+  }
+
+  @Post('public/scheduled-attendance')
+  @Public()
+  @ApiOperation({ summary: 'Submit attendance for a scheduled meeting (email-only, public)' })
+  async publicScheduledAttendance(
+    @Body() body: { email: string; scheduleId: string; groupId: string; presentMemberIds: string[]; notes?: string },
+  ) {
+    const result = await this.attendanceService.publicRecordScheduledAttendance(body);
     return { data: result };
   }
 
@@ -308,5 +328,68 @@ export class ServiceAttendanceController {
   async delete(@Param('id') id: string) {
     await this.attendanceService.delete(id);
     return { message: 'Attendance record deleted' };
+  }
+
+  // ─── Service Schedule CRUD (Admin) ────────────────────────────
+
+  @Post('schedules')
+  @ApiOperation({ summary: 'Create a service schedule' })
+  @RequirePermission(ServiceAttendancePermission.RECORD)
+  async createSchedule(
+    @Body() body: { name: string; scope: string; branch?: string; group?: string; dayOfWeek: string; time: string; frequency: string; attendanceWindowHours?: number },
+    @CurrentUser() user: any,
+  ) {
+    const data = await this.attendanceService.createSchedule({
+      ...body,
+      createdBy: user.sub,
+    } as any);
+    return { data };
+  }
+
+  @Get('schedules')
+  @ApiOperation({ summary: 'List service schedules' })
+  @RequirePermission(ServiceAttendancePermission.VIEW)
+  async getSchedules(
+    @Query('scope') scope?: string,
+    @Query('branch') branch?: string,
+    @Query('group') group?: string,
+  ) {
+    const data = await this.attendanceService.getSchedules({
+      scope,
+      branch,
+      group,
+      isActive: true,
+    });
+    return { data };
+  }
+
+  @Get('schedules/all')
+  @ApiOperation({ summary: 'List all service schedules (including inactive)' })
+  @RequirePermission(ServiceAttendancePermission.VIEW)
+  async getAllSchedules(
+    @Query('scope') scope?: string,
+    @Query('branch') branch?: string,
+  ) {
+    const data = await this.attendanceService.getSchedules({ scope, branch });
+    return { data };
+  }
+
+  @Patch('schedules/:id')
+  @ApiOperation({ summary: 'Update a service schedule' })
+  @RequirePermission(ServiceAttendancePermission.RECORD)
+  async updateSchedule(
+    @Param('id') id: string,
+    @Body() body: Partial<{ name: string; dayOfWeek: string; time: string; frequency: string; attendanceWindowHours: number; isActive: boolean }>,
+  ) {
+    const data = await this.attendanceService.updateSchedule(id, body as any);
+    return { data };
+  }
+
+  @Delete('schedules/:id')
+  @ApiOperation({ summary: 'Delete a service schedule' })
+  @RequirePermission(ServiceAttendancePermission.DELETE)
+  async deleteSchedule(@Param('id') id: string) {
+    await this.attendanceService.deleteSchedule(id);
+    return { message: 'Schedule deleted' };
   }
 }

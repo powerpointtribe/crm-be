@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   UnauthorizedException,
+  BadRequestException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { InjectModel } from '@nestjs/mongoose';
@@ -19,6 +20,12 @@ import {
 import { Member, MemberDocument } from '../members/schemas/member.schema';
 import { Group, GroupDocument } from '../groups/schemas/group.schema';
 import { Role, RoleDocument } from '../roles/schemas/role.schema';
+import {
+  ServiceSchedule,
+  ServiceScheduleDocument,
+  ScheduleScope,
+  getLastOccurrence,
+} from './schemas/service-schedule.schema';
 import { GroupType } from '../common/enums/group-types.enum';
 import { MembershipStatus } from '../common/enums/member-status.enum';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
@@ -37,6 +44,8 @@ export class ServiceAttendanceService {
     private readonly groupModel: Model<GroupDocument>,
     @InjectModel(Role.name)
     private readonly roleModel: Model<RoleDocument>,
+    @InjectModel(ServiceSchedule.name)
+    private readonly scheduleModel: Model<ServiceScheduleDocument>,
   ) {}
 
   private async updateMemberEngagement(
@@ -134,10 +143,11 @@ export class ServiceAttendanceService {
       .exec();
     if (!group) throw new NotFoundException('Group not found');
 
-    const serviceType =
+    const serviceType = (dto.serviceType as ServiceType) || (
       group.type === GroupType.DISTRICT
         ? ServiceType.DISTRICT_MEETING
-        : ServiceType.UNIT_MEETING;
+        : ServiceType.UNIT_MEETING
+    );
 
     const allMemberIds = group.members.map((m) => m.toString());
     const presentSet = new Set(dto.presentMemberIds);
@@ -903,5 +913,285 @@ export class ServiceAttendanceService {
         );
       }
     }
+  }
+
+  // ─── Service Schedule CRUD ───────────────────────────────────────
+
+  async createSchedule(data: Partial<ServiceSchedule> & { createdBy?: string }) {
+    if (data.scope === ScheduleScope.BRANCH && !data.branch) {
+      throw new BadRequestException('Branch is required for branch-scoped schedules');
+    }
+    if (data.scope === ScheduleScope.GROUP && !data.group) {
+      throw new BadRequestException('Group is required for group-scoped schedules');
+    }
+    return this.scheduleModel.create(data);
+  }
+
+  async updateSchedule(id: string, data: Partial<ServiceSchedule>) {
+    const schedule = await this.scheduleModel.findByIdAndUpdate(id, data, { new: true });
+    if (!schedule) throw new NotFoundException('Schedule not found');
+    return schedule;
+  }
+
+  async deleteSchedule(id: string) {
+    const result = await this.scheduleModel.findByIdAndDelete(id);
+    if (!result) throw new NotFoundException('Schedule not found');
+  }
+
+  async getSchedules(filter: {
+    scope?: string;
+    branch?: string;
+    group?: string;
+    isActive?: boolean;
+  }) {
+    const query: any = {};
+    if (filter.scope) query.scope = filter.scope;
+    if (filter.branch) query.branch = new Types.ObjectId(filter.branch);
+    if (filter.group) query.group = new Types.ObjectId(filter.group);
+    if (filter.isActive !== undefined) query.isActive = filter.isActive;
+    return this.scheduleModel
+      .find(query)
+      .populate('branch', 'name')
+      .populate('group', 'name type')
+      .sort({ scope: 1, name: 1 })
+      .exec();
+  }
+
+  // ─── Public: email-only leader verification with active meetings ──
+
+  async publicVerifyLeaderByEmail(email: string) {
+    const member = await this.memberModel
+      .findOne({ email: email.toLowerCase(), isActive: true })
+      .select('_id firstName lastName branch district unit role additionalRoles')
+      .exec();
+    if (!member) {
+      throw new UnauthorizedException('No active account found with this email');
+    }
+
+    // Groups where this member is a formal leader
+    const leaderGroups = await this.groupModel
+      .find({
+        type: { $in: [GroupType.DISTRICT, GroupType.UNIT] },
+        isActive: true,
+        $or: [
+          { districtPastor: member._id },
+          { unitHead: member._id },
+          { assistantUnitHead: member._id },
+        ],
+      })
+      .select('_id name type members branch')
+      .exec();
+
+    // Also check permission-based access (same as publicVerifyLeader)
+    const leaderGroupIds = new Set(leaderGroups.map((g: any) => g._id.toString()));
+    const assignedGroupIds: string[] = [];
+    if (member.district && !leaderGroupIds.has(member.district.toString())) {
+      assignedGroupIds.push(member.district.toString());
+    }
+    if (member.unit && !leaderGroupIds.has(member.unit.toString())) {
+      assignedGroupIds.push(member.unit.toString());
+    }
+
+    let assignedGroups: GroupDocument[] = [];
+    if (assignedGroupIds.length > 0) {
+      const roleIds = [member.role, ...(member.additionalRoles || [])].filter(Boolean);
+      let hasPermission = false;
+      if (roleIds.length > 0) {
+        const roles = await this.roleModel
+          .find({ _id: { $in: roleIds } })
+          .populate('permissions', 'name')
+          .exec();
+        hasPermission = roles.some((r: any) =>
+          r.permissions?.some((p: any) => p.name === 'attendance:record'),
+        );
+      }
+      if (hasPermission) {
+        assignedGroups = await this.groupModel
+          .find({
+            _id: { $in: assignedGroupIds },
+            type: { $in: [GroupType.DISTRICT, GroupType.UNIT] },
+            isActive: true,
+          })
+          .select('_id name type members branch')
+          .exec();
+      }
+    }
+
+    const allGroups = [...leaderGroups, ...assignedGroups];
+    if (allGroups.length === 0) {
+      throw new UnauthorizedException(
+        'You are not a leader of any district or unit',
+      );
+    }
+
+    // Fetch member names
+    const allMemberIds = [
+      ...new Set(allGroups.flatMap((g: any) => g.members.map((m: any) => m.toString()))),
+    ];
+    const memberDocs = await this.memberModel
+      .find({ _id: { $in: allMemberIds } })
+      .select('_id firstName lastName')
+      .exec();
+    const memberMap = new Map(
+      memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName }]),
+    );
+
+    // Fetch applicable service schedules and compute active meeting windows
+    const now = new Date();
+    const branchIds = [...new Set(allGroups.map((g: any) => g.branch?.toString()).filter(Boolean))];
+    const groupIds = allGroups.map((g: any) => g._id.toString());
+
+    const schedules = await this.scheduleModel
+      .find({
+        isActive: true,
+        $or: [
+          { scope: ScheduleScope.GLOBAL },
+          { scope: ScheduleScope.BRANCH, branch: { $in: branchIds.map((id) => new Types.ObjectId(id)) } },
+          { scope: ScheduleScope.GROUP, group: { $in: groupIds.map((id) => new Types.ObjectId(id)) } },
+        ],
+      })
+      .exec();
+
+    // Build active meeting windows
+    const activeMeetings: Array<{
+      scheduleId: string;
+      scheduleName: string;
+      scope: string;
+      meetingDate: string;
+      meetingTime: string;
+      deadlineAt: string;
+      remainingMs: number;
+      applicableGroupIds: string[];
+    }> = [];
+
+    for (const schedule of schedules) {
+      const lastOccurrence = getLastOccurrence(schedule, now);
+      if (!lastOccurrence) continue;
+
+      const deadline = new Date(lastOccurrence.getTime() + schedule.attendanceWindowHours * 60 * 60 * 1000);
+      if (deadline <= now) continue; // window expired
+
+      // Determine which of the leader's groups this schedule applies to
+      let applicable: string[];
+      if (schedule.scope === ScheduleScope.GLOBAL) {
+        applicable = groupIds;
+      } else if (schedule.scope === ScheduleScope.BRANCH) {
+        applicable = allGroups
+          .filter((g: any) => g.branch?.toString() === schedule.branch?.toString())
+          .map((g: any) => g._id.toString());
+      } else {
+        applicable = groupIds.includes(schedule.group?.toString() || '')
+          ? [schedule.group!.toString()]
+          : [];
+      }
+      if (applicable.length === 0) continue;
+
+      activeMeetings.push({
+        scheduleId: (schedule as any)._id.toString(),
+        scheduleName: schedule.name,
+        scope: schedule.scope,
+        meetingDate: lastOccurrence.toISOString(),
+        meetingTime: schedule.time,
+        deadlineAt: deadline.toISOString(),
+        remainingMs: deadline.getTime() - now.getTime(),
+        applicableGroupIds: applicable,
+      });
+    }
+
+    return {
+      leader: {
+        _id: member._id,
+        firstName: member.firstName,
+        lastName: member.lastName,
+      },
+      groups: allGroups.map((g: any) => ({
+        _id: g._id,
+        name: g.name,
+        type: g.type,
+        members: g.members
+          .map((id: any) => memberMap.get(id.toString()))
+          .filter(Boolean),
+      })),
+      activeMeetings,
+    };
+  }
+
+  async publicRecordScheduledAttendance(body: {
+    email: string;
+    scheduleId: string;
+    groupId: string;
+    presentMemberIds: string[];
+    notes?: string;
+  }) {
+    // Verify leader by email
+    const member = await this.memberModel
+      .findOne({ email: body.email.toLowerCase(), isActive: true })
+      .select('_id')
+      .exec();
+    if (!member) throw new UnauthorizedException('Invalid email');
+
+    // Verify the schedule is active and the window is still open
+    const schedule = await this.scheduleModel.findById(body.scheduleId).exec();
+    if (!schedule || !schedule.isActive) {
+      throw new NotFoundException('Schedule not found');
+    }
+
+    const now = new Date();
+    const lastOccurrence = getLastOccurrence(schedule, now);
+    if (!lastOccurrence) {
+      throw new BadRequestException('Could not determine meeting date');
+    }
+
+    const deadline = new Date(lastOccurrence.getTime() + schedule.attendanceWindowHours * 60 * 60 * 1000);
+    if (deadline <= now) {
+      throw new BadRequestException('The attendance window for this meeting has closed');
+    }
+
+    // Verify the leader actually leads this group
+    const group = await this.groupModel
+      .findById(body.groupId)
+      .select('_id members branch type districtPastor unitHead assistantUnitHead')
+      .exec();
+    if (!group) throw new NotFoundException('Group not found');
+
+    const leaderId = member._id.toString();
+    const isLeader =
+      group.districtPastor?.toString() === leaderId ||
+      (group as any).unitHead?.toString() === leaderId ||
+      (group as any).assistantUnitHead?.toString() === leaderId;
+    if (!isLeader) {
+      // Check permission-based access
+      const fullMember = await this.memberModel.findById(member._id).select('role additionalRoles district unit').exec();
+      const memberGroupIds = [fullMember?.district?.toString(), fullMember?.unit?.toString()].filter(Boolean);
+      if (!memberGroupIds.includes(body.groupId)) {
+        throw new UnauthorizedException('You do not lead this group');
+      }
+    }
+
+    // Record attendance using existing method
+    const serviceType = group.type === GroupType.DISTRICT
+      ? ServiceType.DISTRICT_MEETING
+      : ServiceType.UNIT_MEETING;
+
+    // Map to the correct service type based on schedule scope
+    let resolvedServiceType = serviceType;
+    if (schedule.scope === ScheduleScope.GLOBAL || schedule.scope === ScheduleScope.BRANCH) {
+      const name = schedule.name.toLowerCase();
+      if (name.includes('sunday')) resolvedServiceType = ServiceType.SUNDAY_SERVICE;
+      else if (name.includes('bible study')) resolvedServiceType = ServiceType.BIBLE_STUDY;
+      else if (name.includes('worker')) resolvedServiceType = ServiceType.WORKERS_MEETING;
+      else resolvedServiceType = ServiceType.OTHER;
+    }
+
+    return this.recordGroupMeeting(
+      {
+        groupId: body.groupId,
+        meetingDate: lastOccurrence,
+        presentMemberIds: body.presentMemberIds,
+        notes: body.notes,
+        serviceType: resolvedServiceType,
+      },
+      leaderId,
+    );
   }
 }
