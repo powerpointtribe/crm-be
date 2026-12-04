@@ -34,6 +34,7 @@ export class WorkforceRatingService {
           { unitHead: oid },
           { assistantUnitHead: oid },
           { districtPastor: oid },
+          { ministryDirector: oid },
         ],
         isActive: true,
       })
@@ -54,6 +55,7 @@ export class WorkforceRatingService {
           { unitHead: oid },
           { assistantUnitHead: oid },
           { districtPastor: oid },
+          { ministryDirector: oid },
         ],
       })
       .lean();
