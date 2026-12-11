@@ -50,6 +50,23 @@ export class ServiceAttendanceService {
     private readonly scheduleModel: Model<ServiceScheduleDocument>,
   ) {}
 
+  async verifyGroupLeadership(groupId: string, userId: string): Promise<void> {
+    const group = await this.groupModel
+      .findById(groupId)
+      .select('districtPastor unitHead')
+      .exec();
+    if (!group) throw new NotFoundException('Group not found');
+
+    const leaders = [
+      group.districtPastor?.toString(),
+      group.unitHead?.toString(),
+    ].filter(Boolean);
+
+    if (!leaders.includes(userId)) {
+      throw new ForbiddenException('You are not a leader of this group');
+    }
+  }
+
   private async updateMemberEngagement(
     memberId: string,
     serviceDate: Date,
@@ -145,13 +162,48 @@ export class ServiceAttendanceService {
       .exec();
     if (!group) throw new NotFoundException('Group not found');
 
+    // --- Enforce attendance window via applicable schedules ---
+    const schedules = await this.getApplicableSchedulesForGroup(dto.groupId);
+    if (schedules.length > 0) {
+      const meetingDate =
+        dto.meetingDate instanceof Date
+          ? dto.meetingDate
+          : new Date(dto.meetingDate);
+
+      const maxWindowHrs = Math.max(
+        ...schedules.map((s) => s.attendanceWindowHours ?? 48),
+      );
+      const now = new Date();
+      if (meetingDate > now) {
+        throw new BadRequestException(
+          'Cannot record attendance for a future date',
+        );
+      }
+      const diffMs = now.getTime() - meetingDate.getTime();
+      const windowMs = maxWindowHrs * 60 * 60 * 1000;
+      if (diffMs > windowMs) {
+        throw new BadRequestException(
+          `Recording window closed. Attendance must be submitted within ${maxWindowHrs} hours of the meeting.`,
+        );
+      }
+    }
+
     const serviceType = (dto.serviceType as ServiceType) || (
       group.type === GroupType.DISTRICT
         ? ServiceType.DISTRICT_MEETING
         : ServiceType.UNIT_MEETING
     );
 
-    const allMemberIds = group.members.map((m) => m.toString());
+    // --- Filter out inactive members ---
+    const activeMemberIds = await this.memberModel
+      .find({
+        _id: { $in: group.members },
+        isActive: true,
+      })
+      .select('_id')
+      .lean()
+      .then((docs) => docs.map((d) => d._id.toString()));
+
     const presentSet = new Set(dto.presentMemberIds);
 
     const existing = await this.attendanceModel
@@ -163,7 +215,7 @@ export class ServiceAttendanceService {
       .select('member');
     const existingSet = new Set(existing.map((r) => r.member.toString()));
 
-    const records = allMemberIds
+    const records = activeMemberIds
       .filter((id) => !existingSet.has(id))
       .map((memberId) => ({
         member: new Types.ObjectId(memberId),
@@ -208,14 +260,11 @@ export class ServiceAttendanceService {
       {
         $match: {
           group: new Types.ObjectId(groupId),
-          serviceType: {
-            $in: [ServiceType.DISTRICT_MEETING, ServiceType.UNIT_MEETING],
-          },
         },
       },
       {
         $group: {
-          _id: '$serviceDate',
+          _id: { serviceDate: '$serviceDate', serviceType: '$serviceType' },
           present: {
             $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.PRESENT] }, 1, 0] },
           },
@@ -225,12 +274,13 @@ export class ServiceAttendanceService {
           total: { $sum: 1 },
         },
       },
-      { $sort: { _id: -1 } },
+      { $sort: { '_id.serviceDate': -1 } },
       { $limit: limit },
     ]);
 
     return meetings.map((m) => ({
-      date: m._id,
+      date: m._id.serviceDate,
+      serviceType: m._id.serviceType,
       present: m.present,
       absent: m.absent,
       total: m.total,
@@ -638,12 +688,15 @@ export class ServiceAttendanceService {
 
   async getRecentActivity(branch: string, limit = 20, page = 1, filter: 'all' | 'services' | 'meetings' = 'all') {
     const branchOid = new Types.ObjectId(branch);
+    const ninetyDaysAgo = new Date();
+    ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
 
     // 1. Service sessions (non-meeting types)
     const serviceSessions = filter === 'meetings' ? [] : await this.attendanceModel.aggregate([
       {
         $match: {
           branch: branchOid,
+          serviceDate: { $gte: ninetyDaysAgo },
           serviceType: { $nin: [ServiceType.DISTRICT_MEETING, ServiceType.UNIT_MEETING] },
         },
       },
@@ -664,6 +717,7 @@ export class ServiceAttendanceService {
       {
         $match: {
           branch: branchOid,
+          serviceDate: { $gte: ninetyDaysAgo },
           serviceType: { $in: [ServiceType.DISTRICT_MEETING, ServiceType.UNIT_MEETING] },
           group: { $exists: true, $ne: null },
         },
@@ -748,23 +802,29 @@ export class ServiceAttendanceService {
   async update(
     id: string,
     updates: Partial<CreateAttendanceDto>,
+    callerBranch?: string,
   ): Promise<ServiceAttendanceDocument> {
-    const record = await this.attendanceModel
-      .findByIdAndUpdate(id, { $set: updates }, { new: true, runValidators: true })
-      .exec();
-
+    const record = await this.attendanceModel.findById(id).exec();
     if (!record) {
       throw new NotFoundException('Attendance record not found');
     }
+    if (callerBranch && record.branch?.toString() !== callerBranch) {
+      throw new ForbiddenException('Cannot update attendance from another branch');
+    }
 
-    return record;
+    Object.assign(record, updates);
+    return record.save();
   }
 
-  async delete(id: string): Promise<void> {
-    const result = await this.attendanceModel.findByIdAndDelete(id).exec();
-    if (!result) {
+  async delete(id: string, callerBranch?: string): Promise<void> {
+    const record = await this.attendanceModel.findById(id).exec();
+    if (!record) {
       throw new NotFoundException('Attendance record not found');
     }
+    if (callerBranch && record.branch?.toString() !== callerBranch) {
+      throw new ForbiddenException('Cannot delete attendance from another branch');
+    }
+    await record.deleteOne();
   }
 
   async getStats(branch: string, startDate?: string, endDate?: string) {
@@ -1451,5 +1511,27 @@ export class ServiceAttendanceService {
     ).exec();
     if (!schedule) throw new NotFoundException('Schedule not found');
     return schedule;
+  }
+
+  async getApplicableSchedulesForGroup(groupId: string) {
+    const group = await this.groupModel
+      .findById(groupId)
+      .select('branch')
+      .exec();
+    if (!group) throw new NotFoundException('Group not found');
+
+    return this.scheduleModel
+      .find({
+        isActive: true,
+        status: ScheduleStatus.APPROVED,
+        $or: [
+          { scope: ScheduleScope.GLOBAL },
+          { scope: ScheduleScope.BRANCH, branch: group.branch },
+          { scope: ScheduleScope.GROUP, group: new Types.ObjectId(groupId) },
+        ],
+      })
+      .select('name scope dayOfWeek time frequency attendanceWindowHours')
+      .sort({ scope: 1, name: 1 })
+      .exec();
   }
 }

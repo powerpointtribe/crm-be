@@ -72,7 +72,9 @@ export class EntryImportController {
     }
 
     const csvContent = file.buffer.toString('utf-8');
-    const options = optionsStr ? JSON.parse(optionsStr) : undefined;
+    let options: Record<string, any> | undefined;
+    try { options = optionsStr ? JSON.parse(optionsStr) : undefined; }
+    catch { throw new BadRequestException('Invalid options JSON'); }
     const createdBy = req.user._id.toString();
 
     const entryImport = await this.entryImportService.createImport(

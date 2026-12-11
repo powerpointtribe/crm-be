@@ -9,7 +9,8 @@ export class QueryBuilder {
       return {};
     }
 
-    const searchRegex = new RegExp(searchTerm, 'i');
+    const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const searchRegex = new RegExp(escaped, 'i');
 
     return {
       $or: searchFields.map((field) => ({

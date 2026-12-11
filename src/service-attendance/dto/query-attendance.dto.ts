@@ -1,4 +1,4 @@
-import { IsEnum, IsMongoId, IsOptional, IsString, IsDateString } from 'class-validator';
+import { IsEnum, IsIn, IsMongoId, IsOptional, IsString, IsDateString } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { ServiceType } from '../schemas/service-attendance.schema';
 
@@ -40,7 +40,7 @@ export class QueryAttendanceDto {
 
   @ApiPropertyOptional({ default: 'serviceDate' })
   @IsOptional()
-  @IsString()
+  @IsIn(['serviceDate', 'checkInTime', 'status', 'serviceType', 'createdAt'])
   sortBy?: string;
 
   @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'desc' })

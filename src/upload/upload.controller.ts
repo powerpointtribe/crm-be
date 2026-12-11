@@ -18,8 +18,8 @@ import {
 } from '@nestjs/swagger';
 import { CloudinaryService } from '../common/services/cloudinary.service';
 import { StorageService } from '../common/services/storage.service';
-import { Public } from '../auth/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Public } from '../auth/decorators/public.decorator';
 
 @ApiTags('Upload')
 @Controller('upload')
@@ -48,7 +48,8 @@ export class UploadController {
     return cleaned || fallback;
   }
 
-  @Public()
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @Post('sign')
   @ApiOperation({
     summary: 'Get a Cloudinary upload signature for direct browser upload',

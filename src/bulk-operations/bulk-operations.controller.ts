@@ -78,7 +78,9 @@ export class BulkOperationsController {
       throw new BadRequestException('No file uploaded');
     }
 
-    const parsedOptions = options ? JSON.parse(options) : {};
+    let parsedOptions: any = {};
+    try { parsedOptions = options ? JSON.parse(options) : {}; }
+    catch { throw new BadRequestException('Invalid options JSON'); }
 
     const result = await this.bulkOperationsService.processBulkOperation(
       entityType,
@@ -145,7 +147,9 @@ export class BulkOperationsController {
       throw new BadRequestException('No file uploaded');
     }
 
-    const parsedOptions = options ? JSON.parse(options) : { dryRun: true };
+    let parsedOptions: any = { dryRun: true };
+    try { parsedOptions = options ? JSON.parse(options) : { dryRun: true }; }
+    catch { throw new BadRequestException('Invalid options JSON'); }
 
     const preview = await this.bulkOperationsService.processBulkOperation(
       entityType,
@@ -170,7 +174,9 @@ export class BulkOperationsController {
     @Res() res: Response,
     @CurrentUser() user: any,
   ) {
-    const parsedFilters = filters ? JSON.parse(filters) : {};
+    let parsedFilters: any = {};
+    try { parsedFilters = filters ? JSON.parse(filters) : {}; }
+    catch { throw new BadRequestException('Invalid filters JSON'); }
 
     const csvContent = await this.bulkOperationsService.exportEntities(
       entityType,

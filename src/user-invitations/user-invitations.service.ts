@@ -42,9 +42,10 @@ export class UserInvitationsService {
    */
   private generateTemporaryPassword(): string {
     const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+    const bytes = require('crypto').randomBytes(12);
     let password = '';
     for (let i = 0; i < 12; i++) {
-      password += charset.charAt(Math.floor(Math.random() * charset.length));
+      password += charset.charAt(bytes[i] % charset.length);
     }
     return password;
   }

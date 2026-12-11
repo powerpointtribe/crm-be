@@ -47,12 +47,16 @@ async function bootstrap() {
   app.use(compression());
 
   // Enable CORS - Configure for both development and production
-  const allowedOrigins = configService.get<string>('CORS_ORIGINS', '*');
+  const allowedOrigins = configService.get<string>('CORS_ORIGINS', '');
+
+  if (isProduction && !allowedOrigins) {
+    logger.error('CORS_ORIGINS must be set in production. Defaulting to no origins.');
+  }
 
   app.enableCors({
-    origin: allowedOrigins === '*'
-      ? true
-      : allowedOrigins.split(',').map(origin => origin.trim()),
+    origin: allowedOrigins
+      ? allowedOrigins.split(',').map(origin => origin.trim())
+      : (isProduction ? false : true),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
@@ -112,11 +116,9 @@ async function bootstrap() {
 
   app.use('/admin/queues', bullBoardAuth, bullBoardService.getRouter());
 
+  logger.log('🎛️  Bull Board secured with Basic Auth at /admin/queues');
   if (!isProduction) {
-    logger.log('🎛️  Bull Board secured with Basic Auth at /admin/queues');
-    logger.warn(`🔐 Bull Board credentials: ${bullBoardUsername} / ${bullBoardPassword}`);
-  } else {
-    logger.log('🎛️  Bull Board secured with authentication at /admin/queues');
+    logger.warn(`🔐 Bull Board user: ${bullBoardUsername}`);
   }
 
   const port = configService.get<number>('PORT', 3000);
