@@ -49,14 +49,10 @@ async function bootstrap() {
   // Enable CORS - Configure for both development and production
   const allowedOrigins = configService.get<string>('CORS_ORIGINS', '');
 
-  if (isProduction && !allowedOrigins) {
-    logger.error('CORS_ORIGINS must be set in production. Defaulting to no origins.');
-  }
-
   app.enableCors({
     origin: allowedOrigins
       ? allowedOrigins.split(',').map(origin => origin.trim())
-      : (isProduction ? false : true),
+      : true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
