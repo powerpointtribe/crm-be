@@ -81,7 +81,7 @@ export class EmailCampaignController {
 
   @Get(':id/details')
   @RequirePermission(BulkEmailPermission.VIEW_CAMPAIGNS)
-  async findOneWithStats(@Param('id') id: string) {
+  async findOneWithStats(@Param('id') id: string): Promise<any> {
     const campaign = await this.emailCampaignService.findByIdWithStats(id);
     if (!campaign) {
       throw new NotFoundException(`Campaign with ID ${id} not found`);

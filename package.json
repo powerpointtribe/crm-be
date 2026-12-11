@@ -62,7 +62,6 @@
     "@types/multer": "^1.4.12",
     "@types/nodemailer": "^7.0.3",
     "bcryptjs": "^3.0.2",
-    "bull-board": "^1.7.2",
     "bullmq": "^5.61.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",

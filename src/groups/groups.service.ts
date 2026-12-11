@@ -244,7 +244,7 @@ export class GroupsService {
       this.groupModel.countDocuments(filterQuery),
     ]);
 
-    return createPaginatedResult(groups, total, page, limit);
+    return createPaginatedResult(groups as any[], total, page, limit);
   }
 
   /**

@@ -48,7 +48,7 @@ export class LmsFacilitatorController {
 
   @Get('events/:eventId/modules')
   @RequirePermission(EventsPermission.VIEW_EVENT_DETAILS)
-  listModules(@Param('eventId') eventId: string) {
+  listModules(@Param('eventId') eventId: string): Promise<any> {
     return this.lms.listModules(eventId);
   }
 
@@ -390,7 +390,7 @@ export class LmsFacilitatorController {
 
   @Get('events/:eventId/assignments')
   @RequirePermission(EventsPermission.VIEW_EVENT_DETAILS)
-  listAssignments(@Param('eventId') eventId: string) {
+  listAssignments(@Param('eventId') eventId: string): Promise<any> {
     return this.lms.listAssignments(eventId);
   }
 

@@ -122,7 +122,7 @@ export class EmailCampaignService {
       .exec();
   }
 
-  async findByIdWithStats(id: string) {
+  async findByIdWithStats(id: string): Promise<any> {
     const campaign = await this.emailCampaignModel
       .findById(id)
       .populate('branch', 'name')

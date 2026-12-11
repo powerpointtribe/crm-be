@@ -896,7 +896,7 @@ export class CallReportsService {
 
       result.push({
         firstTimer: {
-          _id: firstTimer._id as string,
+          _id: firstTimer._id.toString(),
           firstName: firstTimer.firstName,
           lastName: firstTimer.lastName,
           phone: firstTimer.phone,

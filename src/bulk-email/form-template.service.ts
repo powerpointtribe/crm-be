@@ -120,7 +120,7 @@ export class FormTemplateService {
       .exec();
   }
 
-  async getActiveForms(branchId?: string): Promise<FormTemplateDocument[]> {
+  async getActiveForms(branchId?: string): Promise<any[]> {
     const filter: any = { isActive: true };
     if (branchId) {
       filter.$or = [

@@ -237,7 +237,7 @@ export class FirstTimersController {
       // Create first timer with branch assignment
       const firstTimer = await this.firstTimersService.createWithBranch(
         createFirstTimerDto,
-        branch._id as string,
+        branch._id.toString(),
       );
 
       return ResponseUtil.success(

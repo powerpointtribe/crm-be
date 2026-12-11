@@ -151,7 +151,7 @@ export class LmsService {
     return event;
   }
 
-  async listModules(eventId: string) {
+  async listModules(eventId: string): Promise<any> {
     await this.assertEvent(eventId);
     const eventOid = new Types.ObjectId(eventId);
     const [modules, lessons, summaryCounts] = await Promise.all([
@@ -986,7 +986,7 @@ export class LmsService {
 
   // ===================== FACILITATOR: assignments =====================
 
-  async listAssignments(eventId: string) {
+  async listAssignments(eventId: string): Promise<any> {
     await this.assertEvent(eventId);
     const eventOid = new Types.ObjectId(eventId);
     const assignments = await this.assignmentModel

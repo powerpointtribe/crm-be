@@ -88,7 +88,7 @@ export class LibraryBookController {
 
   @Get(':id/details')
   @RequirePermission(LibraryPermission.VIEW_BOOKS)
-  async findOneWithBorrowings(@Param('id') id: string) {
+  async findOneWithBorrowings(@Param('id') id: string): Promise<any> {
     const book = await this.libraryBookService.findByIdWithBorrowings(id);
     if (!book) {
       throw new NotFoundException(`Book with ID ${id} not found`);

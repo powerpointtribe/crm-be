@@ -505,7 +505,7 @@ export class BulkOperationsService {
           );
         }
         return await this.groupsService.update(
-          existingGroup._id as string,
+          existingGroup._id.toString(),
           groupData,
         );
       default:
@@ -543,7 +543,7 @@ export class BulkOperationsService {
           );
         }
         return await this.firstTimersService.update(
-          existingFirstTimer._id as string,
+          existingFirstTimer._id.toString(),
           firstTimerData,
         );
       default:
