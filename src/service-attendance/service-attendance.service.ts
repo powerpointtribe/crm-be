@@ -163,7 +163,7 @@ export class ServiceAttendanceService {
     if (!group) throw new NotFoundException('Group not found');
 
     // --- Enforce attendance window via applicable schedules ---
-    const schedules = await this.getApplicableSchedulesForGroup(dto.groupId);
+    const schedules = await this.getApplicableSchedulesForGroup(dto.groupId, group.branch);
     if (schedules.length > 0) {
       const meetingDate =
         dto.meetingDate instanceof Date
@@ -1513,12 +1513,16 @@ export class ServiceAttendanceService {
     return schedule;
   }
 
-  async getApplicableSchedulesForGroup(groupId: string) {
-    const group = await this.groupModel
-      .findById(groupId)
-      .select('branch')
-      .exec();
-    if (!group) throw new NotFoundException('Group not found');
+  async getApplicableSchedulesForGroup(groupId: string, branchId?: Types.ObjectId | string) {
+    let branch = branchId;
+    if (!branch) {
+      const group = await this.groupModel
+        .findById(groupId)
+        .select('branch')
+        .exec();
+      if (!group) throw new NotFoundException('Group not found');
+      branch = group.branch;
+    }
 
     return this.scheduleModel
       .find({
@@ -1526,7 +1530,7 @@ export class ServiceAttendanceService {
         status: ScheduleStatus.APPROVED,
         $or: [
           { scope: ScheduleScope.GLOBAL },
-          { scope: ScheduleScope.BRANCH, branch: group.branch },
+          { scope: ScheduleScope.BRANCH, branch },
           { scope: ScheduleScope.GROUP, group: new Types.ObjectId(groupId) },
         ],
       })

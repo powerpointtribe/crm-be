@@ -633,7 +633,7 @@ export class ServiceReportsService {
         monthlyTrend: monthlyTrend.length >= 2 ? monthlyTrend : undefined,
       };
     } catch (error) {
-      console.error('Error fetching PDF comparison stats:', error);
+      this.logger.error('Error fetching PDF comparison stats', error);
       return undefined;
     }
   }

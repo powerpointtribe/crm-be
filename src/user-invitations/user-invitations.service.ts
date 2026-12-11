@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -25,6 +26,8 @@ import { AccountType } from '../common/enums/account-type.enum';
 
 @Injectable()
 export class UserInvitationsService {
+  private readonly logger = new Logger(UserInvitationsService.name);
+
   constructor(
     @InjectModel(UserInvitation.name)
     private invitationModel: Model<UserInvitationDocument>,
@@ -168,7 +171,7 @@ export class UserInvitationsService {
         },
       });
     } catch (error) {
-      console.error('Failed to queue invitation email:', error);
+      this.logger.error('Failed to queue invitation email', error);
       // Don't fail the invitation creation if queueing fails
     }
 
@@ -272,7 +275,7 @@ export class UserInvitationsService {
         },
       });
     } catch (error) {
-      console.error('Failed to queue operational invitation email:', error);
+      this.logger.error('Failed to queue operational invitation email', error);
     }
 
     return invitation.populate(['member', 'role', 'branch', 'invitedBy']);
@@ -432,7 +435,7 @@ export class UserInvitationsService {
         temporaryPassword,
       });
     } catch (error) {
-      console.error('Failed to queue invitation resend email:', error);
+      this.logger.error('Failed to queue invitation resend email', error);
       // Don't fail the resend if queueing fails
     }
 

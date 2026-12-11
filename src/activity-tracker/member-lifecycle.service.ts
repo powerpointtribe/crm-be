@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -85,6 +85,8 @@ export interface LifecycleEventData {
 
 @Injectable()
 export class MemberLifecycleService {
+  private readonly logger = new Logger(MemberLifecycleService.name);
+
   constructor(
     @InjectModel(MemberActivity.name)
     private memberActivityModel: Model<MemberActivityDocument>,
@@ -589,7 +591,7 @@ export class MemberLifecycleService {
   }> {
     // Validate memberId format
     if (!memberId || !Types.ObjectId.isValid(memberId)) {
-      console.warn(`Invalid memberId provided to getMemberTimeline: ${memberId}`);
+      this.logger.warn(`Invalid memberId provided to getMemberTimeline: ${memberId}`);
       return { activities: [], total: 0 };
     }
 
@@ -622,7 +624,7 @@ export class MemberLifecycleService {
 
       return { activities: activities as MemberActivity[], total };
     } catch (error) {
-      console.error(`Error fetching member timeline for ${memberId}:`, error);
+      this.logger.error(`Error fetching member timeline for ${memberId}`, error);
       return { activities: [], total: 0 };
     }
   }

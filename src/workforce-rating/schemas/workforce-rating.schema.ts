@@ -36,6 +36,15 @@ export class WorkforceRating {
   overallRating: number;
 
   @Prop({ trim: true })
+  commitmentNote?: string;
+
+  @Prop({ trim: true })
+  characterNote?: string;
+
+  @Prop({ trim: true })
+  competenceNote?: string;
+
+  @Prop({ trim: true })
   notes?: string;
 
   createdAt: Date;

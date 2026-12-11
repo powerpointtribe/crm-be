@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
@@ -40,6 +41,8 @@ interface BulkOperationStats {
 
 @Injectable()
 export class BulkOperationsService {
+  private readonly logger = new Logger(BulkOperationsService.name);
+
   private templates = {
     members: {
       headers: [
@@ -836,11 +839,7 @@ export class BulkOperationsService {
     // In a real implementation, you would check user permissions
     // and filter based on district/unit access rights
 
-    console.log('Built filter query for export:', {
-      entityType,
-      filters,
-      query,
-    });
+    this.logger.debug(`Built filter query for export: ${entityType}`);
 
     return query;
   }
@@ -869,16 +868,9 @@ export class BulkOperationsService {
 
       await historyEntry.save();
 
-      console.log('Operation history recorded successfully:', {
-        entityType,
-        operation,
-        total: result.totalCount,
-        success: result.successCount,
-        errors: result.errorCount,
-        userId,
-      });
+      this.logger.log(`Operation history recorded: ${entityType}/${operation} (${result.successCount}/${result.totalCount})`);
     } catch (error) {
-      console.error('Failed to record operation history:', error);
+      this.logger.error('Failed to record operation history', error);
       // Don't throw error as this shouldn't fail the main operation
     }
   }

@@ -99,7 +99,7 @@ export class ServiceSchedule {
   @Prop({ type: Types.ObjectId, ref: 'Member' })
   proposedBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: Types.ObjectId, ref: 'Member' })
   approvedBy?: Types.ObjectId;
 
   @Prop({ trim: true })

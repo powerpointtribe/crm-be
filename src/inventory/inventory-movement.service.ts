@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
@@ -21,6 +22,8 @@ import { InventoryMovementValidator } from './validators/inventory-movement.vali
 
 @Injectable()
 export class InventoryMovementService {
+  private readonly logger = new Logger(InventoryMovementService.name);
+
   constructor(
     @InjectModel(InventoryMovement.name)
     private movementModel: Model<InventoryMovementDocument>,
@@ -58,7 +61,7 @@ export class InventoryMovementService {
 
     // Log warnings if any
     if (validationResult.warnings?.length) {
-      console.warn('Movement warnings:', validationResult.warnings);
+      this.logger.warn('Movement warnings', validationResult.warnings);
     }
 
     const previousStock = inventoryItem.currentStock;

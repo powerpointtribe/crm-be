@@ -120,6 +120,9 @@ export class WorkforceRatingService {
               character: rating.character,
               competence: rating.competence,
               overallRating: rating.overallRating,
+              commitmentNote: rating.commitmentNote,
+              characterNote: rating.characterNote,
+              competenceNote: rating.competenceNote,
               notes: rating.notes,
             }
           : null,
@@ -265,6 +268,9 @@ export class WorkforceRatingService {
       existing.character = dto.character;
       existing.competence = dto.competence;
       existing.overallRating = overallRating;
+      existing.commitmentNote = dto.commitmentNote;
+      existing.characterNote = dto.characterNote;
+      existing.competenceNote = dto.competenceNote;
       existing.notes = dto.notes;
       existing.ratedBy = new Types.ObjectId(leaderId);
       return existing.save();
@@ -281,6 +287,9 @@ export class WorkforceRatingService {
       character: dto.character,
       competence: dto.competence,
       overallRating,
+      commitmentNote: dto.commitmentNote,
+      characterNote: dto.characterNote,
+      competenceNote: dto.competenceNote,
       notes: dto.notes,
     });
   }
@@ -318,6 +327,9 @@ export class WorkforceRatingService {
             character: r.character,
             competence: r.competence,
             overallRating,
+            commitmentNote: r.commitmentNote,
+            characterNote: r.characterNote,
+            competenceNote: r.competenceNote,
             notes: r.notes,
             ratedBy: new Types.ObjectId(leaderId),
             branch: (group as any).branch,

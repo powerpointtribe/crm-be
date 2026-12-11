@@ -40,6 +40,18 @@ export class CreateWorkforceRatingDto {
 
   @IsOptional()
   @IsString()
+  commitmentNote?: string;
+
+  @IsOptional()
+  @IsString()
+  characterNote?: string;
+
+  @IsOptional()
+  @IsString()
+  competenceNote?: string;
+
+  @IsOptional()
+  @IsString()
   notes?: string;
 }
 
@@ -61,6 +73,9 @@ export class BulkRateDto {
     commitment: number;
     character: number;
     competence: number;
+    commitmentNote?: string;
+    characterNote?: string;
+    competenceNote?: string;
     notes?: string;
   }[];
 }

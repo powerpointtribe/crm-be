@@ -29,6 +29,9 @@ import { Event, EventDocument } from '../events/schemas/event.schema';
 
 @Injectable()
 export class DashboardService {
+  private cache = new Map<string, { data: any; expiry: number }>();
+  private readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
   constructor(
     @InjectModel(Member.name) private memberModel: Model<MemberDocument>,
     @InjectModel(FirstTimer.name)
@@ -37,6 +40,17 @@ export class DashboardService {
     @InjectModel(Event.name) private eventModel: Model<EventDocument>,
     // private queueService: QueueService,
   ) {}
+
+  private getCached<T>(key: string): T | null {
+    const entry = this.cache.get(key);
+    if (entry && entry.expiry > Date.now()) return entry.data as T;
+    this.cache.delete(key);
+    return null;
+  }
+
+  private setCache(key: string, data: any): void {
+    this.cache.set(key, { data, expiry: Date.now() + this.CACHE_TTL_MS });
+  }
 
   /**
    * Build a branch filter for MongoDB queries.
@@ -291,6 +305,10 @@ export class DashboardService {
   }
 
   private async getGeneralStats(branchId?: string): Promise<DashboardStatsDto> {
+    const cacheKey = `stats:${branchId || 'all'}`;
+    const cached = this.getCached<DashboardStatsDto>(cacheKey);
+    if (cached) return cached;
+
     const bf = this.branchFilter(branchId);
     const [
       totalMembers,
@@ -308,7 +326,7 @@ export class DashboardService {
       this.eventModel.countDocuments({ ...bf }),
     ]);
 
-    return {
+    const result = {
       totalMembers,
       activeMembers,
       totalFirstTimers,
@@ -316,6 +334,8 @@ export class DashboardService {
       totalGroups,
       totalEvents,
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
   private async getRecentActivity(): Promise<RecentActivityDto> {

@@ -97,3 +97,5 @@ ServiceAttendanceSchema.index(
 ServiceAttendanceSchema.index({ serviceDate: -1, branch: 1 });
 ServiceAttendanceSchema.index({ member: 1, serviceDate: -1 });
 ServiceAttendanceSchema.index({ checkedInBy: 1 });
+ServiceAttendanceSchema.index({ group: 1, serviceDate: -1, serviceType: 1 });
+ServiceAttendanceSchema.index({ branch: 1, serviceDate: -1, serviceType: 1 });
