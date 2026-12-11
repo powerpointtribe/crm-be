@@ -389,7 +389,7 @@ export class EventsService {
         'title type status startDate endDate registrationSlug registrationCount committee organizer bannerImage',
       )
       .sort({ startDate: -1 })
-      .limit(500)
+      .limit(100)
       .lean()
       .exec();
 
@@ -4236,7 +4236,7 @@ export class EventsService {
     const items = await this.announcementModel
       .find({ event: event._id })
       .sort({ createdAt: -1 })
-      .limit(500)
+      .limit(100)
       .lean();
     return {
       items: items.map((a) => ({
@@ -4499,6 +4499,7 @@ export class EventsService {
       .find(query)
       .populate('assignedTo', 'firstName lastName email')
       .sort({ submittedAt: -1 })
+      .limit(10000)
       .exec();
 
     // Define columns
@@ -4579,7 +4580,7 @@ export class EventsService {
           $lt: nextDay,
         },
         status: EventStatus.PUBLISHED,
-      });
+      }).limit(100);
 
       events.push(...upcomingEvents);
     }
@@ -4596,7 +4597,7 @@ export class EventsService {
     return this.registrationModel.find({
       event: eventId,
       status: RegistrationStatus.CONFIRMED,
-    });
+    }).limit(10000);
   }
 
   // ========== ACCOUNTABILITY TRACKING ==========
@@ -4660,6 +4661,7 @@ export class EventsService {
         registration: new Types.ObjectId(registrationId),
       })
       .sort({ week: 1 })
+      .limit(500)
       .exec();
   }
 
@@ -4683,6 +4685,7 @@ export class EventsService {
         select: 'attendeeInfo customFieldResponses checkInCode',
       })
       .sort({ week: 1, 'registration.attendeeInfo.firstName': 1 })
+      .limit(10000)
       .exec();
 
     // Calculate summary

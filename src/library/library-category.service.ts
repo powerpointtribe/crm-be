@@ -142,7 +142,7 @@ export class LibraryCategoryService {
     return this.bookCategoryModel
       .find({ branch: new Types.ObjectId(branchId), isActive: true })
       .sort({ sortOrder: 1, name: 1 })
-      .limit(500)
+      .limit(100)
       .exec();
   }
 }

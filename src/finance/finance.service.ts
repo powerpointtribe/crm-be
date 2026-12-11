@@ -998,7 +998,7 @@ export class FinanceService {
       .find({ branch: branch._id, isActive: true, type: 'unit' })
       .select('_id name')
       .sort({ name: 1 })
-      .limit(500)
+      .limit(100)
       .exec();
 
     return groups.map((g) => ({

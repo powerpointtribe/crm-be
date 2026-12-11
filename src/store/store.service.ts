@@ -172,7 +172,7 @@ export class StoreService {
     const products = await this.productModel
       .find({ isActive: true })
       .sort({ isFeatured: -1, createdAt: -1 })
-      .limit(500)
+      .limit(100)
       .lean();
     return products;
   }

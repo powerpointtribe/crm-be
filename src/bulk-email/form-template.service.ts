@@ -132,7 +132,7 @@ export class FormTemplateService {
       .find(filter)
       .select('name slug module description fields style allowAnonymous submitButtonText')
       .sort({ name: 1 })
-      .limit(200)
+      .limit(100)
       .lean()
       .exec();
   }

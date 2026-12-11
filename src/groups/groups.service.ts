@@ -621,7 +621,7 @@ export class GroupsService {
       .populate('districtPastor', 'firstName lastName')
       .populate('unitHead', 'firstName lastName')
       .sort({ name: 1 })
-      .limit(500)
+      .limit(100)
       .exec();
   }
 

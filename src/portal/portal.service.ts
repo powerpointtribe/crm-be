@@ -263,7 +263,7 @@ export class PortalService {
         'attendeeInfo.email': account.email,
         admissionStatus: 'accepted',
       })
-      .limit(500)
+      .limit(100)
       .populate('event', 'title registrationSlug startDate endDate status')
       .lean();
     return regs.map((r) => ({
