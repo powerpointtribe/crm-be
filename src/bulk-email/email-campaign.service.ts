@@ -404,9 +404,7 @@ export class EmailCampaignService {
       .find(filter)
       .select('firstName lastName email phone branch district unit membershipStatus');
 
-    if (limit) {
-      query = query.limit(limit);
-    }
+    query = query.limit(limit || 10000);
 
     return query.exec();
   }

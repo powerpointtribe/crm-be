@@ -276,6 +276,7 @@ export class GroupsService {
       .populate('unitHead', 'firstName lastName')
       .populate('ministryDirector', 'firstName lastName')
       .populate('branch', 'name')
+      .limit(2000)
       .lean()
       .exec();
 
@@ -620,6 +621,7 @@ export class GroupsService {
       .populate('districtPastor', 'firstName lastName')
       .populate('unitHead', 'firstName lastName')
       .sort({ name: 1 })
+      .limit(500)
       .exec();
   }
 
@@ -1297,10 +1299,10 @@ export class GroupsService {
   }> {
     const [districtsAsPastor, unitsAsHead, unitsAsAssistant, ministriesAsDirector] =
       await Promise.all([
-        this.groupModel.find({ districtPastor: leaderId, isActive: true }),
-        this.groupModel.find({ unitHead: leaderId, isActive: true }),
-        this.groupModel.find({ assistantUnitHead: leaderId, isActive: true }),
-        this.groupModel.find({ ministryDirector: leaderId, isActive: true }),
+        this.groupModel.find({ districtPastor: leaderId, isActive: true }).limit(50),
+        this.groupModel.find({ unitHead: leaderId, isActive: true }).limit(50),
+        this.groupModel.find({ assistantUnitHead: leaderId, isActive: true }).limit(50),
+        this.groupModel.find({ ministryDirector: leaderId, isActive: true }).limit(50),
       ]);
 
     return {
@@ -1624,7 +1626,7 @@ export class GroupsService {
       _id: { $in: unitIds },
       type: GroupType.UNIT,
       isActive: true,
-    });
+    }).limit(500);
 
     if (units.length !== unitIds.length) {
       throw new BadRequestException(
@@ -1680,7 +1682,7 @@ export class GroupsService {
     // Get all members from units being unlinked
     const unitsToUnlink = await this.groupModel.find({
       _id: { $in: unitIds.map((id) => new Types.ObjectId(id)) },
-    });
+    }).limit(500);
 
     // Collect all member IDs from units being unlinked
     const membersToRemove: Types.ObjectId[] = [];
@@ -1724,7 +1726,7 @@ export class GroupsService {
       type: GroupType.MINISTRY,
       linkedUnits: unitObjectId,
       isActive: true,
-    });
+    }).limit(100);
 
     for (const ministry of linkedMinistries) {
       if (action === 'add') {

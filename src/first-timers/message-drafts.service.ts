@@ -319,7 +319,7 @@ export class MessageDraftsService {
     const draftsDue = await this.messageDraftModel.find({
       status: { $in: ['draft', 'scheduled'] },
       scheduledTime: { $lte: now },
-    });
+    }).limit(500);
 
     this.logger.log(`Found ${draftsDue.length} draft(s) due to be sent`);
 
@@ -363,7 +363,7 @@ export class MessageDraftsService {
         firstTimers = await this.firstTimerModel.find({
           ...recipientFilter,
           _id: { $in: draft.recipientIds },
-        });
+        }).limit(5000);
       } else {
         if (!draft.scheduledDate) {
           throw new BadRequestException(
@@ -378,7 +378,7 @@ export class MessageDraftsService {
         firstTimers = await this.firstTimerModel.find({
           ...recipientFilter,
           dateOfVisit: { $gte: startOfDay, $lte: endOfDay },
-        });
+        }).limit(5000);
       }
 
       this.logger.log(

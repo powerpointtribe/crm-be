@@ -91,7 +91,7 @@ export class PermissionsService {
       if (filters.isPublic !== undefined) query.isPublic = filters.isPublic;
     }
 
-    return this.permissionModel.find(query).sort({ module: 1, resource: 1, action: 1 });
+    return this.permissionModel.find(query).sort({ module: 1, resource: 1, action: 1 }).limit(500);
   }
 
   /**
@@ -153,7 +153,7 @@ export class PermissionsService {
       return new Types.ObjectId(id);
     });
 
-    return this.permissionModel.find({ _id: { $in: objectIds } });
+    return this.permissionModel.find({ _id: { $in: objectIds } }).limit(500);
   }
 
   /**
@@ -164,7 +164,8 @@ export class PermissionsService {
   > {
     const permissions = await this.permissionModel
       .find({ isActive: true })
-      .sort({ module: 1, resource: 1, action: 1 });
+      .sort({ module: 1, resource: 1, action: 1 })
+      .limit(500);
 
     const grouped: Record<string, Permission[]> = {};
 
@@ -247,6 +248,6 @@ export class PermissionsService {
    * Get all public endpoints
    */
   async getPublicEndpoints(): Promise<Permission[]> {
-    return this.permissionModel.find({ isPublic: true, isActive: true });
+    return this.permissionModel.find({ isPublic: true, isActive: true }).limit(500);
   }
 }

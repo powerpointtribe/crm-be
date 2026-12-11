@@ -174,6 +174,7 @@ export class CallReportsService {
     const reports = await this.callReportModel
       .find({ firstTimerId: new Types.ObjectId(firstTimerId) })
       .sort({ reportNumber: 1, createdAt: 1 })
+      .limit(100)
       .populate([
         { path: 'callMadeBy', select: 'firstName lastName email' },
         { path: 'firstTimerId', select: 'firstName lastName phone email' },
@@ -286,6 +287,7 @@ export class CallReportsService {
     const reports = await this.callReportModel
       .find({ firstTimerId })
       .sort({ reportNumber: 1 })
+      .limit(100)
       .exec();
 
     const completedReports = reports.length;
@@ -851,6 +853,7 @@ export class CallReportsService {
         isActive: true,
         stage: { $ne: 'closed' },
       })
+      .limit(1000)
       .populate('assignedTo', 'firstName lastName email')
       .exec();
 

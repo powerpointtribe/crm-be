@@ -147,7 +147,7 @@ export class PermissionGuard implements CanActivate {
       const permissionDocs = await this.permissionModel.find({
         _id: { $in: role.permissions },
         isActive: true,
-      });
+      }).limit(500);
 
       permissionDocs.forEach(perm => {
         allPermissions.add(perm.name);

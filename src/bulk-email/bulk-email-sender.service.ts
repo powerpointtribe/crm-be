@@ -54,7 +54,8 @@ export class BulkEmailSenderService {
       const listIds = campaign.recipientFilter.mailingListIds || [];
       const lists = await this.mailingListModel
         .find({ _id: { $in: listIds.map(id => new Types.ObjectId(id)) } })
-        .select('contacts');
+        .select('contacts')
+        .limit(100);
       const seenEmails = new Set<string>();
       for (const list of lists) {
         for (const c of list.contacts) {
@@ -123,7 +124,8 @@ export class BulkEmailSenderService {
         const listIds = campaign.recipientFilter.mailingListIds || [];
         const lists = await this.mailingListModel
           .find({ _id: { $in: listIds.map(id => new Types.ObjectId(id)) } })
-          .select('contacts');
+          .select('contacts')
+          .limit(100);
 
         const contacts: Array<{ email: string; firstName?: string; lastName?: string; member?: Types.ObjectId }> = [];
         const seenEmails = new Set<string>();
@@ -170,7 +172,8 @@ export class BulkEmailSenderService {
         const listIds = campaign.recipientFilter.mailingListIds || [];
         const lists = await this.mailingListModel
           .find({ _id: { $in: listIds.map(id => new Types.ObjectId(id)) } })
-          .select('contacts');
+          .select('contacts')
+          .limit(100);
         const contactMap = new Map<string, any>();
         for (const list of lists) {
           for (const c of list.contacts) {
@@ -191,6 +194,7 @@ export class BulkEmailSenderService {
           const members = await this.memberModel
             .find({ _id: { $in: memberIds } })
             .select('firstName lastName email')
+            .limit(10000)
             .lean();
           const memberMap = new Map(members.map(m => [(m._id as any).toString(), m]));
           for (const r of recipientList) {
@@ -352,7 +356,7 @@ export class BulkEmailSenderService {
     const dueCampaigns = await this.emailCampaignModel.find({
       status: CampaignStatus.SCHEDULED,
       scheduledAt: { $lte: now },
-    });
+    }).limit(100);
 
     for (const campaign of dueCampaigns) {
       this.logger.log(`Processing scheduled campaign: ${campaign.name}`);

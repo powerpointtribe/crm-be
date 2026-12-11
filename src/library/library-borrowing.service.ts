@@ -317,6 +317,7 @@ export class LibraryBorrowingService {
       .populate('member', 'firstName lastName email phone')
       .populate('issuedBy', 'firstName lastName')
       .sort({ dueDate: 1 })
+      .limit(1000)
       .exec();
 
     // Add current overdue days calculation
@@ -346,6 +347,7 @@ export class LibraryBorrowingService {
       .populate('issuedBy', 'firstName lastName')
       .populate('returnedTo', 'firstName lastName')
       .sort({ borrowDate: -1 })
+      .limit(1000)
       .exec();
 
     const stats = {

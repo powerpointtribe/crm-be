@@ -17,7 +17,7 @@ export class BranchesService {
   }
 
   async findAll(): Promise<BranchDocument[]> {
-    return this.branchModel.find({ isActive: true }).exec();
+    return this.branchModel.find({ isActive: true }).limit(100).exec();
   }
 
   async findById(id: string): Promise<BranchDocument | null> {

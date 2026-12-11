@@ -237,6 +237,7 @@ export class FirstTimersService {
       .populate('giaLeader', 'firstName lastName')
       .populate('branch', 'name')
       .sort(sortQuery)
+      .limit(10000)
       .lean()
       .exec();
 
@@ -1594,7 +1595,7 @@ export class FirstTimersService {
       isActive: true,
       status: { $in: [EngagementStatus.NEW, EngagementStatus.ENGAGED] },
       lastStatusChange: { $lte: cutoffDate },
-    });
+    }).limit(1000);
   }
 
   async findInterestedFirstTimers(): Promise<FirstTimerDocument[]> {
@@ -1603,7 +1604,7 @@ export class FirstTimersService {
       interestedInJoining: true,
       status: { $nin: [EngagementStatus.CLOSED] },
       remindersSent: { $lt: 3 },
-    });
+    }).limit(1000);
   }
 
   private mapFollowUpOutcomeToCallReportStatus(outcome: string): string {
@@ -1912,7 +1913,7 @@ export class FirstTimersService {
       exemptFromAutoArchive: { $ne: true },
       followUpCount: { $gt: 3 },
       dateOfVisit: { $lte: sixMonthsAgo },
-    });
+    }).limit(1000);
   }
 
   /**
@@ -2431,6 +2432,7 @@ export class FirstTimersService {
       })
       .populate('assignedTo', 'firstName lastName email')
       .populate('followUps.contactedBy', 'firstName lastName email')
+      .limit(1000)
       .exec();
 
     // Extract the specific follow-ups that are due today
@@ -2504,7 +2506,7 @@ export class FirstTimersService {
     }
 
     // Get all first timers in the date range
-    const firstTimers = await this.firstTimerModel.find(dateFilter).exec();
+    const firstTimers = await this.firstTimerModel.find(dateFilter).limit(10000).exec();
     const totalFirstTimers = firstTimers.length;
 
     // Traffic Source by Service (grouped by date of visit)

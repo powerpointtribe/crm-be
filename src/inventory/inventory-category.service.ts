@@ -44,6 +44,7 @@ export class InventoryCategoryService {
       .populate('parentCategory', 'name code')
       .populate('createdBy', 'firstName lastName email')
       .sort({ sortOrder: 1, name: 1 })
+      .limit(500)
       .exec();
   }
 
@@ -105,6 +106,7 @@ export class InventoryCategoryService {
       .find({ isActive: true })
       .populate('parentCategory', 'name code')
       .sort({ sortOrder: 1, name: 1 })
+      .limit(500)
       .exec();
 
     const categoryMap = new Map<string, any>();

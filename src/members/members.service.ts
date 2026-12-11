@@ -343,6 +343,7 @@ export class MembersService {
     return this.memberModel
       .find(query)
       .select('firstName lastName email phone membershipStatus dateJoined')
+      .limit(100)
       .exec();
   }
 
@@ -455,7 +456,7 @@ export class MembersService {
     const duplicateMembers = await this.memberModel.find({
       _id: { $in: duplicateMemberIds },
       isActive: true,
-    });
+    }).limit(50);
 
     if (duplicateMembers.length !== duplicateMemberIds.length) {
       throw new BadRequestException('Some duplicate members not found');
@@ -535,6 +536,7 @@ export class MembersService {
         isActive: true,
       })
       .select('_id type')
+      .limit(100)
       .lean();
 
     if (leadGroups.length > 0) {
@@ -661,6 +663,7 @@ export class MembersService {
         const leaderGroups = await this.groupModel
           .find({ isActive: true, $or: orConditions })
           .select(roleFields.join(' '))
+          .limit(500)
           .exec();
 
         const memberIds = new Set<string>();
@@ -1214,6 +1217,7 @@ export class MembersService {
     const existingMembers = await this.memberModel
       .find(query)
       .select('firstName lastName email phone membershipStatus dateJoined')
+      .limit(50)
       .exec();
 
     if (existingMembers.length > 0) {
@@ -1508,13 +1512,15 @@ export class MembersService {
   async getDistrictMembers(districtId: string): Promise<MemberDocument[]> {
     return this.memberModel
       .find({ district: districtId, isActive: true, accountType: { $ne: AccountType.OPERATIONAL } })
-      .sort({ firstName: 1, lastName: 1 });
+      .sort({ firstName: 1, lastName: 1 })
+      .limit(5000);
   }
 
   async getUnitMembers(unitId: string): Promise<MemberDocument[]> {
     return this.memberModel
       .find({ unit: unitId, isActive: true, accountType: { $ne: AccountType.OPERATIONAL } })
-      .sort({ firstName: 1, lastName: 1 });
+      .sort({ firstName: 1, lastName: 1 })
+      .limit(5000);
   }
 
   async getNewMembersThisMonth(): Promise<MemberDocument[]> {

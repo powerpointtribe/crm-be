@@ -950,6 +950,7 @@ export class FinanceService {
       .find({ isActive: true })
       .select('_id name slug description address.city address.state')
       .sort({ name: 1 })
+      .limit(100)
       .exec();
 
     return branches.map((branch) => ({
@@ -997,6 +998,7 @@ export class FinanceService {
       .find({ branch: branch._id, isActive: true, type: 'unit' })
       .select('_id name')
       .sort({ name: 1 })
+      .limit(500)
       .exec();
 
     return groups.map((g) => ({

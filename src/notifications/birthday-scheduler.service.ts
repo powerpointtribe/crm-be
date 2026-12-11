@@ -282,6 +282,7 @@ export class BirthdaySchedulerService {
           isActive: true,
           isArchived: { $ne: true },
         })
+        .limit(1000)
         .populate('assignedTo', 'firstName lastName email')
         .populate('followUpPerson', 'firstName lastName email')
         .populate('giaLeader', 'firstName lastName email')

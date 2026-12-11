@@ -17,7 +17,7 @@ export class GisCronService {
   async weeklySnapshot() {
     this.logger.log('Running weekly GIS snapshot...');
 
-    const branches = await this.branchModel.find({ isActive: true }).select('_id name');
+    const branches = await this.branchModel.find({ isActive: true }).select('_id name').limit(100);
 
     for (const branch of branches) {
       try {
@@ -35,7 +35,7 @@ export class GisCronService {
   async monthlySnapshot() {
     this.logger.log('Running monthly GIS snapshot...');
 
-    const branches = await this.branchModel.find({ isActive: true }).select('_id name');
+    const branches = await this.branchModel.find({ isActive: true }).select('_id name').limit(100);
 
     for (const branch of branches) {
       try {

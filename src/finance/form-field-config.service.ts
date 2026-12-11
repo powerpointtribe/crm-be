@@ -62,6 +62,7 @@ export class FormFieldConfigService {
     const results = await this.formFieldConfigModel
       .find(query)
       .sort({ step: 1, sortOrder: 1 })
+      .limit(500)
       .exec();
 
     this.logger.debug(`findByFormType results count: ${results.length}`);

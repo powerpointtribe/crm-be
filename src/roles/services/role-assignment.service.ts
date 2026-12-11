@@ -210,6 +210,7 @@ export class RoleAssignmentService {
 
     return this.roleAssignmentModel
       .find(filter)
+      .limit(1000)
       .populate('member', 'firstName lastName email')
       .populate('role', 'name displayName level')
       .populate('scopeId')
@@ -240,6 +241,7 @@ export class RoleAssignmentService {
 
     return this.roleAssignmentModel
       .find(filter)
+      .limit(500)
       .populate('role', 'name displayName level permissions')
       .populate('scopeId')
       .sort({ isPrimary: -1, createdAt: -1 })
@@ -298,6 +300,7 @@ export class RoleAssignmentService {
 
     return this.roleAssignmentModel
       .find(filter)
+      .limit(5000)
       .populate('member', 'firstName lastName email phone')
       .populate('role', 'name displayName')
       .exec();
@@ -333,6 +336,7 @@ export class RoleAssignmentService {
           },
         ],
       })
+      .limit(5000)
       .populate('member', 'firstName lastName email')
       .populate('role', 'name displayName level')
       .exec();

@@ -202,6 +202,7 @@ export class WorkerTraineeService {
       .populate('cohort', 'name code type status startDate endDate')
       .populate('assignedMentor', 'firstName lastName email')
       .sort({ enrollmentDate: -1 })
+      .limit(50)
       .exec();
   }
 

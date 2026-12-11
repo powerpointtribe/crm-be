@@ -218,6 +218,7 @@ export class EmailTemplateService {
     return this.emailTemplateModel
       .find({ branch: new Types.ObjectId(branchId), isActive: true })
       .sort({ name: 1 })
+      .limit(200)
       .exec();
   }
 

@@ -40,6 +40,7 @@ export class EmailTemplateSharedModule implements OnApplicationBootstrap {
       const existing = await this.emailTemplateModel
         .find({ isSystem: true })
         .select('slug')
+        .limit(500)
         .lean();
       const existingSlugs = new Set(existing.map((t) => t.slug));
       const missing = templates.filter((t) => !existingSlugs.has(t.slug));

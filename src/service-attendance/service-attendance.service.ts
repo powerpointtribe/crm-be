@@ -119,7 +119,7 @@ export class ServiceAttendanceService {
       member: { $in: dto.memberIds },
       serviceDate: dto.serviceDate,
       serviceType: dto.serviceType,
-    }).select('member');
+    }).select('member').limit(5000);
 
     const existingMemberIds = new Set(
       existing.map((r) => r.member.toString()),
@@ -204,6 +204,7 @@ export class ServiceAttendanceService {
         isActive: true,
       })
       .select('_id')
+      .limit(5000)
       .lean()
       .then((docs) => docs.map((d) => d._id.toString()));
 
@@ -215,7 +216,8 @@ export class ServiceAttendanceService {
         serviceDate: dto.meetingDate,
         serviceType,
       })
-      .select('member');
+      .select('member')
+      .limit(5000);
     const existingSet = new Set(existing.map((r) => r.member.toString()));
 
     const records = activeMemberIds
@@ -302,6 +304,7 @@ export class ServiceAttendanceService {
         ...branchFilter,
       })
       .select('_id name type members districtPastor unitHead')
+      .limit(500)
       .exec();
 
     if (groups.length === 0) return [];
@@ -355,6 +358,7 @@ export class ServiceAttendanceService {
       ? await this.memberModel
           .find({ _id: { $in: uniqueLeaderIds } })
           .select('_id firstName lastName')
+          .limit(500)
           .exec()
       : [];
     const leaderMap = new Map(
@@ -415,6 +419,7 @@ export class ServiceAttendanceService {
         ],
       })
       .select('_id name type members')
+      .limit(100)
       .exec();
 
     // Also check if member has attendance:record permission and a district/unit assigned
@@ -435,6 +440,7 @@ export class ServiceAttendanceService {
         const roles = await this.roleModel
           .find({ _id: { $in: roleIds } })
           .populate('permissions', 'name')
+          .limit(50)
           .exec();
         hasPermission = roles.some((r: any) =>
           r.permissions?.some((p: any) => p.name === 'attendance:record'),
@@ -448,6 +454,7 @@ export class ServiceAttendanceService {
             isActive: true,
           })
           .select('_id name type members')
+          .limit(50)
           .exec();
       }
     }
@@ -466,6 +473,7 @@ export class ServiceAttendanceService {
     const memberDocs = await this.memberModel
       .find({ _id: { $in: allMemberIds } })
       .select('_id firstName lastName membershipStatus')
+      .limit(5000)
       .exec();
     const memberMap = new Map(
       memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName, membershipStatus: (m as any).membershipStatus }]),
@@ -738,7 +746,7 @@ export class ServiceAttendanceService {
     // Look up group names for meeting sessions
     const groupIds = [...new Set(meetingSessions.map((m) => m._id.group.toString()))];
     const groups = groupIds.length > 0
-      ? await this.groupModel.find({ _id: { $in: groupIds } }).select('_id name type').exec()
+      ? await this.groupModel.find({ _id: { $in: groupIds } }).select('_id name type').limit(500).exec()
       : [];
     const groupMap = new Map(groups.map((g: any) => [g._id.toString(), { name: g.name, type: g.type }]));
 
@@ -799,6 +807,7 @@ export class ServiceAttendanceService {
       .find(filter)
       .populate('member', 'firstName lastName email phone profilePicture')
       .sort({ checkInTime: 1 })
+      .limit(5000)
       .exec();
   }
 
@@ -1016,7 +1025,7 @@ export class ServiceAttendanceService {
         membershipStatus: { $nin: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
       },
       '_id',
-    );
+    ).limit(10000);
 
     const absentRecords = activeMembers
       .filter((m) => !presentSet.has(m._id.toString()))
@@ -1121,6 +1130,7 @@ export class ServiceAttendanceService {
       .populate('proposedBy', 'firstName lastName')
       .populate('approvedBy', 'firstName lastName')
       .sort({ status: 1, scope: 1, name: 1 })
+      .limit(500)
       .exec();
   }
 
@@ -1147,6 +1157,7 @@ export class ServiceAttendanceService {
         ],
       })
       .select('_id name type members branch')
+      .limit(100)
       .exec();
 
     // Also check permission-based access (same as publicVerifyLeader)
@@ -1167,6 +1178,7 @@ export class ServiceAttendanceService {
         const roles = await this.roleModel
           .find({ _id: { $in: roleIds } })
           .populate('permissions', 'name')
+          .limit(50)
           .exec();
         hasPermission = roles.some((r: any) =>
           r.permissions?.some((p: any) => p.name === 'attendance:record'),
@@ -1180,6 +1192,7 @@ export class ServiceAttendanceService {
             isActive: true,
           })
           .select('_id name type members branch')
+          .limit(50)
           .exec();
       }
     }
@@ -1198,6 +1211,7 @@ export class ServiceAttendanceService {
     const memberDocs = await this.memberModel
       .find({ _id: { $in: allMemberIds } })
       .select('_id firstName lastName membershipStatus')
+      .limit(5000)
       .exec();
     const memberMap = new Map(
       memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName, membershipStatus: (m as any).membershipStatus }]),
@@ -1218,6 +1232,7 @@ export class ServiceAttendanceService {
           { scope: ScheduleScope.GROUP, group: { $in: groupIds.map((id) => new Types.ObjectId(id)) } },
         ],
       })
+      .limit(500)
       .exec();
 
     // Build active meeting windows
@@ -1385,6 +1400,7 @@ export class ServiceAttendanceService {
       })
       .select('_id name type branch')
       .populate('branch', 'name')
+      .limit(100)
       .exec();
   }
 
@@ -1475,6 +1491,7 @@ export class ServiceAttendanceService {
         ],
       })
       .select('_id')
+      .limit(100)
       .exec();
 
     if (groups.length === 0) return [];
@@ -1485,6 +1502,7 @@ export class ServiceAttendanceService {
       .populate('group', 'name type')
       .populate('proposedBy', 'firstName lastName')
       .sort({ createdAt: -1 })
+      .limit(500)
       .exec();
   }
 
@@ -1539,6 +1557,7 @@ export class ServiceAttendanceService {
       })
       .select('name scope dayOfWeek time frequency attendanceWindowHours')
       .sort({ scope: 1, name: 1 })
+      .limit(500)
       .exec();
   }
 }

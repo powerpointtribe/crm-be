@@ -172,6 +172,7 @@ export class StoreService {
     const products = await this.productModel
       .find({ isActive: true })
       .sort({ isFeatured: -1, createdAt: -1 })
+      .limit(500)
       .lean();
     return products;
   }
@@ -465,6 +466,7 @@ export class StoreService {
       .find({ couponCode: couponCode.toUpperCase(), paymentStatus: PaymentStatus.SUCCESSFUL })
       .select('orderNumber customerEmail delivery.fullName delivery.phone discountAmount totalAmount createdAt')
       .sort({ createdAt: -1 })
+      .limit(1000)
       .lean();
     return orders;
   }
@@ -1019,6 +1021,7 @@ export class StoreService {
     const orders = await this.orderModel
       .find({ paymentStatus: PaymentStatus.SUCCESSFUL })
       .sort({ createdAt: 1 })
+      .limit(10000)
       .exec();
 
     const allRows: Record<string, any>[] = [];
@@ -1049,6 +1052,7 @@ export class StoreService {
     const orders = await this.orderModel
       .find({ orderNumber: { $in: orderNumbers } })
       .sort({ createdAt: 1 })
+      .limit(1000)
       .exec();
 
     if (!orders.length) {

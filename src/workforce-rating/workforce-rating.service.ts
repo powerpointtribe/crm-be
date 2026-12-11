@@ -40,6 +40,7 @@ export class WorkforceRatingService {
       })
       .select('_id name type branch')
       .populate('branch', '_id name')
+      .limit(50)
       .lean();
     return groups;
   }
@@ -77,6 +78,7 @@ export class WorkforceRatingService {
     const members = await this.memberModel
       .find({ _id: { $in: memberIds } })
       .select('_id firstName lastName email profilePicture membershipStatus')
+      .limit(5000)
       .lean();
 
     const gid = new Types.ObjectId(groupId);
@@ -84,6 +86,7 @@ export class WorkforceRatingService {
     // Fetch existing ratings for this month/year
     const ratings = await this.ratingModel
       .find({ group: gid, month, year })
+      .limit(5000)
       .lean();
     const ratingMap = new Map(
       ratings.map((r) => [r.member.toString(), r]),
@@ -201,6 +204,7 @@ export class WorkforceRatingService {
         status: { $in: ['present', 'late'] },
       })
       .select('member serviceDate')
+      .limit(50000)
       .lean();
 
     // Build member → set of weeks present
@@ -373,6 +377,7 @@ export class WorkforceRatingService {
         group: gid,
         $or: periods.map((p) => ({ month: p.month, year: p.year })),
       })
+      .limit(10000)
       .lean();
 
     // Aggregate per period
@@ -414,19 +419,21 @@ export class WorkforceRatingService {
       .populate('unitHead', 'firstName lastName')
       .populate('districtPastor', 'firstName lastName')
       .populate('branch', '_id name')
+      .limit(1000)
       .lean();
 
     const groupIds = groups.map((g) => g._id);
-    const ratings = await this.ratingModel
+    const allRatings = await this.ratingModel
       .find({
         group: { $in: groupIds },
         month,
         year,
       })
+      .limit(10000)
       .lean();
 
     const ratingsByGroup = new Map<string, any[]>();
-    for (const r of ratings) {
+    for (const r of allRatings) {
       const gid = r.group.toString();
       if (!ratingsByGroup.has(gid)) ratingsByGroup.set(gid, []);
       ratingsByGroup.get(gid)!.push(r);
@@ -463,6 +470,7 @@ export class WorkforceRatingService {
     return this.ratingModel
       .find(filter)
       .sort({ year: -1, month: -1 })
+      .limit(100)
       .populate('ratedBy', 'firstName lastName')
       .populate('group', 'name type')
       .lean();

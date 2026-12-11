@@ -595,6 +595,7 @@ export class GisService {
       .find(filter)
       .sort({ snapshotDate: 1 })
       .select('snapshotDate branch metrics funnelCounts')
+      .limit(1000)
       .exec();
 
     if (!branch && snapshots.length > 0) {
@@ -639,7 +640,7 @@ export class GisService {
       branch: directorateGroup.branch,
       type: GroupType.DISTRICT,
       isActive: true,
-    });
+    }).limit(500);
 
     const districtViews = await Promise.all(
       districts.map((d) => this.getDistrictView((d as any)._id.toString())),
@@ -671,7 +672,7 @@ export class GisService {
       branch,
       type: GroupType.DISTRICT,
       isActive: true,
-    });
+    }).limit(500);
 
     const districtBreakdowns = await Promise.all(
       districts.map(async (d) => {
@@ -704,7 +705,7 @@ export class GisService {
   }
 
   async takeSnapshotAllBranches(period: 'weekly' | 'monthly' = 'weekly') {
-    const branches = await this.branchModel.find({ isActive: true }).select('_id name');
+    const branches = await this.branchModel.find({ isActive: true }).select('_id name').limit(100);
     const results: any[] = [];
     for (const branch of branches) {
       const snapshot = await this.takeSnapshot(branch._id.toString(), period);

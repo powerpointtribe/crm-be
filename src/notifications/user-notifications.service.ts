@@ -58,6 +58,7 @@ export class UserNotificationsService {
     const dismissedNotifications = await this.notificationDismissalModel
       .find({ userId: new Types.ObjectId(userId) })
       .select('notificationId')
+      .limit(1000)
       .lean()
       .exec();
     const dismissedIds = new Set(dismissedNotifications.map((d) => d.notificationId));
@@ -387,6 +388,7 @@ export class UserNotificationsService {
           { ministryDirector: userObjectId },
         ],
       })
+      .limit(50)
       .exec();
   }
 

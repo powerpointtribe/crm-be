@@ -360,6 +360,7 @@ export class CohortService {
       .populate('coordinator', 'firstName lastName email')
       .populate('supervisor', 'firstName lastName email')
       .sort({ startDate: -1 })
+      .limit(100)
       .exec();
   }
 

@@ -96,6 +96,7 @@ export class ExpenseCategoryService {
       .find(filter)
       .populate('createdBy', 'firstName lastName email')
       .sort({ sortOrder: 1, name: 1 })
+      .limit(500)
       .exec();
   }
 
@@ -261,6 +262,7 @@ export class ExpenseCategoryService {
       })
       .select('_id name description')
       .sort({ sortOrder: 1, name: 1 })
+      .limit(500)
       .exec();
   }
 }

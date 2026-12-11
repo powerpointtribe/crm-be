@@ -276,7 +276,7 @@ export class EntryImportService {
     const items = await this.entryImportItemModel.find({
       entryImport: new Types.ObjectId(importId),
       status: EntryImportItemStatus.PENDING,
-    });
+    }).limit(10000);
 
     for (const item of items) {
       await this.entryImportQueue.add(

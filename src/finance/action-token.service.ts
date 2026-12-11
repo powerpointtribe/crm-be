@@ -217,7 +217,7 @@ export class ActionTokenService {
       requisitionId: new Types.ObjectId(requisitionId.toString()),
       isUsed: false,
       expiresAt: { $gt: new Date() },
-    });
+    }).limit(100);
   }
 
   /**

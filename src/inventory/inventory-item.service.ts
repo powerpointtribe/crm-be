@@ -294,6 +294,7 @@ export class InventoryItemService {
       .populate('assignedUnit', 'name type')
       .populate('assignedDistrict', 'name type')
       .sort({ currentStock: 1 })
+      .limit(500)
       .exec();
   }
 
@@ -319,6 +320,7 @@ export class InventoryItemService {
       .populate('assignedUnit', 'name type')
       .populate('assignedDistrict', 'name type')
       .sort({ expiryDate: 1 })
+      .limit(500)
       .exec();
   }
 

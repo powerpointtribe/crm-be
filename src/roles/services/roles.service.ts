@@ -102,7 +102,8 @@ export class RolesService {
       .find(query)
       .populate('permissions')
       .populate('parentRole')
-      .sort({ level: -1, name: 1 });
+      .sort({ level: -1, name: 1 })
+      .limit(100);
   }
 
   /**

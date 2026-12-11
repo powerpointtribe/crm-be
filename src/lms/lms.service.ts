@@ -155,8 +155,8 @@ export class LmsService {
     await this.assertEvent(eventId);
     const eventOid = new Types.ObjectId(eventId);
     const [modules, lessons, summaryCounts] = await Promise.all([
-      this.moduleModel.find({ event: eventOid }).sort({ order: 1 }).lean(),
-      this.lessonModel.find({ event: eventOid }).sort({ order: 1 }).lean(),
+      this.moduleModel.find({ event: eventOid }).sort({ order: 1 }).limit(5000).lean(),
+      this.lessonModel.find({ event: eventOid }).sort({ order: 1 }).limit(5000).lean(),
       this.sermonSummaryModel.aggregate([
         { $match: { event: eventOid, submittedAt: { $ne: null } } },
         { $group: { _id: '$module', n: { $sum: 1 } } },
@@ -336,12 +336,12 @@ export class LmsService {
     if (!mod) throw new NotFoundException('Module not found');
     const summaries = await this.sermonSummaryModel
       .find({ module: mod._id, submittedAt: { $ne: null } })
-      .lean();
+      .limit(1000).lean();
     const regIds = summaries.map((s) => s.registration);
     const regs = await this.registrationModel
       .find({ _id: { $in: regIds } })
       .select('attendeeInfo')
-      .lean();
+      .limit(5000).lean();
     const byId = new Map(regs.map((r) => [String(r._id), r]));
     const items = summaries
       .map((s) => {
@@ -380,12 +380,12 @@ export class LmsService {
     const progresses = await this.progressModel
       .find({ lesson: lesson._id, reflection: { $nin: [null, ''] } })
       .select('registration reflection updatedAt')
-      .lean();
+      .limit(5000).lean();
     const regIds = progresses.map((p) => p.registration);
     const regs = await this.registrationModel
       .find({ _id: { $in: regIds } })
       .select('attendeeInfo')
-      .lean();
+      .limit(5000).lean();
     const byId = new Map(regs.map((r) => [String(r._id), r]));
 
     const items = progresses
@@ -459,7 +459,7 @@ export class LmsService {
         await this.sermonSummaryModel
           .find({ module: mod._id })
           .select('_id')
-          .lean()
+          .limit(5000).lean()
       ).map((s) => String(s._id)),
     );
 
@@ -574,7 +574,7 @@ export class LmsService {
     const posts = await this.qaPostModel
       .find({ event: new Types.ObjectId(eventId) })
       .sort({ createdAt: -1 })
-      .lean();
+      .limit(5000).lean();
     return { items: posts.map((p) => this.shapeQaPost(p)) };
   }
 
@@ -592,7 +592,7 @@ export class LmsService {
     const posts = await this.qaPostModel
       .find({ event: event._id })
       .sort({ createdAt: -1 })
-      .lean();
+      .limit(5000).lean();
     const myReg = String(registration._id);
     return {
       supportEmail: 'cmithub@gmail.com',
@@ -615,7 +615,7 @@ export class LmsService {
     const posts = await this.qaPostModel
       .find({ event: event._id })
       .sort({ createdAt: -1 })
-      .lean();
+      .limit(5000).lean();
     return {
       supportEmail: 'cmithub@gmail.com',
       items: posts.map((p) => this.shapeQaPost(p)),
@@ -938,7 +938,7 @@ export class LmsService {
       .find({ quiz: quiz._id })
       .populate('registration', 'attendeeInfo')
       .sort({ updatedAt: -1 })
-      .lean();
+      .limit(1000).lean();
 
     const questions = quiz.questions || [];
     const format = (q: any, resp: any): string => {
@@ -992,7 +992,7 @@ export class LmsService {
     const assignments = await this.assignmentModel
       .find({ event: eventOid })
       .sort({ createdAt: -1 })
-      .lean();
+      .limit(5000).lean();
     const counts = await this.submissionModel.aggregate([
       { $match: { event: eventOid } },
       {
@@ -1057,7 +1057,7 @@ export class LmsService {
       .find({ assignment: assignment._id })
       .populate('registration', 'attendeeInfo')
       .sort({ submittedAt: -1 })
-      .lean();
+      .limit(1000).lean();
     return {
       assignment,
       submissions: subs.map((s: any) => ({
@@ -1250,7 +1250,7 @@ export class LmsService {
         .find({ event: event._id, status: 'published' })
         .select('title summary')
         .sort({ order: 1 })
-        .lean();
+        .limit(5000).lean();
       context =
         'Course lessons:\n' +
         lessons.map((l) => `- ${l.title}: ${l.summary || ''}`).join('\n');
@@ -1293,10 +1293,10 @@ export class LmsService {
       this.assignmentModel
         .find({ event: event._id, status: 'published' })
         .sort({ dueDate: 1, createdAt: -1 })
-        .lean(),
+        .limit(5000).lean(),
       this.submissionModel
         .find({ event: event._id, registration: registration._id })
-        .lean(),
+        .limit(5000).lean(),
     ]);
     const byAssignment: Record<string, any> = {};
     for (const s of mySubs) byAssignment[String(s.assignment)] = s;
@@ -1591,7 +1591,7 @@ export class LmsService {
         isSessionRecording: { $ne: true },
       })
       .select('_id')
-      .lean();
+      .limit(5000).lean();
     const countingIds = countingLessons.map((l) => l._id);
     const totalLessons = countingIds.length;
     const completedLessons = totalLessons
@@ -1640,7 +1640,7 @@ export class LmsService {
       this.moduleModel
         .find({ event: eventOid, status: 'published' })
         .sort({ order: 1 })
-        .lean(),
+        .limit(5000).lean(),
       this.lessonModel
         .find({
           event: eventOid,
@@ -1650,15 +1650,15 @@ export class LmsService {
           isSessionRecording: { $ne: true },
         })
         .select('_id module')
-        .lean(),
+        .limit(5000).lean(),
       this.progressModel
         .find({ registration: registrationId, status: 'completed' })
         .select('lesson')
-        .lean(),
+        .limit(5000).lean(),
       this.sermonSummaryModel
         .find({ registration: registrationId, submittedAt: { $ne: null } })
         .select('module')
-        .lean(),
+        .limit(5000).lean(),
     ]);
 
     const completedSet = new Set(completed.map((p) => String(p.lesson)));
@@ -1705,7 +1705,7 @@ export class LmsService {
         .find({ event: event._id, status: 'published' })
         .sort({ order: 1 })
         .select('-content')
-        .lean(),
+        .limit(5000).lean(),
       this.computeModuleProgress(
         event._id as Types.ObjectId,
         registration._id as Types.ObjectId,
@@ -1721,7 +1721,7 @@ export class LmsService {
           ],
         })
         .select('title date startTime endTime location recording moduleId')
-        .lean(),
+        .limit(5000).lean(),
     ]);
 
     // One linked session per module — surfaces "Join live" until its recording
@@ -1834,7 +1834,7 @@ export class LmsService {
       .find({ event: lesson.event, status: 'published' })
       .sort({ order: 1 })
       .select('title module order')
-      .lean();
+      .limit(5000).lean();
     const flat: any[] = [];
     for (const m of modules) {
       const mid = String(m._id);
@@ -1886,7 +1886,7 @@ export class LmsService {
     const { registration } = await this.resolveLearner(account, eventSlug);
     const entries = await this.progressModel
       .find({ registration: registration._id })
-      .lean();
+      .limit(5000).lean();
     const progress: Record<string, any> = {};
     for (const e of entries) {
       progress[String(e.lesson)] = {
@@ -2122,15 +2122,15 @@ export class LmsService {
           isSessionRecording: { $ne: true },
         })
         .select('_id module')
-        .lean(),
+        .limit(5000).lean(),
       this.progressModel
         .find({ registration: registration._id, status: 'completed' })
         .select('lesson completedAt')
-        .lean(),
+        .limit(5000).lean(),
       this.moduleModel
         .find({ event: event._id })
         .select('_id status')
-        .lean(),
+        .limit(5000).lean(),
     ]);
 
     // The certificate is only awarded once the WHOLE programme has been
@@ -2200,8 +2200,8 @@ export class LmsService {
           ],
         })
         .sort({ order: 1, date: 1 })
-        .lean(),
-      this.attendanceModel.find({ registration: registration._id }).lean(),
+        .limit(5000).lean(),
+      this.attendanceModel.find({ registration: registration._id }).limit(5000).lean(),
     ]);
     const bySession: Record<string, any> = {};
     for (const a of attendance) bySession[String(a.session)] = a;
@@ -2593,7 +2593,7 @@ export class LmsService {
     });
     if (!session) throw new NotFoundException('Session not found');
 
-    const rows = await this.attendanceModel.find({ session: session._id });
+    const rows = await this.attendanceModel.find({ session: session._id }).limit(5000);
     const threshold = this.presentThresholdFor(session);
     const counts: Record<string, number> = {
       present: 0,
@@ -2721,7 +2721,7 @@ export class LmsService {
     const regs = await this.registrationModel
       .find({ event: session.event, admissionStatus: 'accepted' })
       .select('attendeeInfo')
-      .lean();
+      .limit(5000).lean();
     const normName = (s: string) =>
       (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const regByEmail = new Map<string, any>();
@@ -2797,7 +2797,7 @@ export class LmsService {
 
     const existing = await this.attendanceModel
       .find({ session: session._id })
-      .lean();
+      .limit(5000).lean();
     const platformByReg = new Map<string, any>();
     for (const a of existing) platformByReg.set(String(a.registration), a);
 
@@ -3127,7 +3127,7 @@ export class LmsService {
     const id = (meetingId || '').replace(/\s+/g, '');
     if (!id) return { updated: 0 };
     const now = new Date();
-    const sessions = await this.sessionModel.find({ zoomMeetingId: id });
+    const sessions = await this.sessionModel.find({ zoomMeetingId: id }).limit(100);
     const targets = sessions.filter(
       (s) =>
         !(s as any).liveEndedAt &&
@@ -3169,7 +3169,7 @@ export class LmsService {
         'registrationSettings.applicationBaseUrl': { $exists: true, $ne: '' },
       })
       .select('registrationSettings')
-      .lean();
+      .limit(500).lean();
     if (!events.length) return;
     const baseByEvent = new Map(
       events.map((e) => [
@@ -3307,7 +3307,7 @@ export class LmsService {
     const regs = await this.registrationModel
       .find({ event: ev._id, 'attendeeInfo.email': { $exists: true, $ne: null } })
       .select('attendeeInfo')
-      .lean();
+      .limit(5000).lean();
     const emails = [
       ...new Set(
         regs
@@ -3417,7 +3417,7 @@ export class LmsService {
         ],
       })
       .select('registrationSettings')
-      .lean();
+      .limit(1000).lean();
     if (!events.length) return;
     const eventIds = events.map((e) => e._id);
 
@@ -3587,7 +3587,7 @@ export class LmsService {
       const members = await this.memberModel
         .find({ _id: { $in: memberIds } })
         .select('email firstName')
-        .lean();
+        .limit(5000).lean();
       for (const m of members) {
         if (m.email) byEmail.set(m.email, m.firstName || 'there');
       }
@@ -3643,7 +3643,7 @@ export class LmsService {
       .find({
         'registrationSettings.applicationBaseUrl': { $exists: true, $ne: '' },
       })
-      .lean();
+      .limit(500).lean();
     for (const event of events) {
       try {
         await this.remindFinalDeadline(event as any);
@@ -3671,7 +3671,7 @@ export class LmsService {
         excludeFromReminders: { $ne: true },
       })
       .sort({ order: 1 })
-      .lean();
+      .limit(5000).lean();
     if (!modules.length) return null;
 
     // Released weeks = published modules not opted out of reminders (facilitators
@@ -3691,7 +3691,7 @@ export class LmsService {
       })
       .select('_id title order module')
       .sort({ order: 1 })
-      .lean();
+      .limit(5000).lean();
     const lessonsByModule = new Map<string, any[]>();
     for (const l of lessons) {
       const k = String(l.module);
@@ -3705,7 +3705,7 @@ export class LmsService {
     const regs = await this.registrationModel
       .find({ event: eventOid, admissionStatus: 'accepted' })
       .select('attendeeInfo')
-      .lean();
+      .limit(5000).lean();
     if (!regs.length) return { event, targets, recipients: [] };
 
     const regIds = regs.map((r) => r._id);
@@ -3717,7 +3717,7 @@ export class LmsService {
               lesson: { $in: lessons.map((l) => l._id) },
             })
             .select('registration lesson status')
-            .lean()
+            .limit(5000).lean()
         : [],
       summaryModuleIds.length
         ? this.sermonSummaryModel
@@ -3727,7 +3727,7 @@ export class LmsService {
               submittedAt: { $ne: null },
             })
             .select('registration module')
-            .lean()
+            .limit(5000).lean()
         : [],
     ]);
 
@@ -4176,7 +4176,7 @@ export class LmsService {
       const regs = await this.registrationModel
         .find({ event: eventOid, admissionStatus: 'accepted' })
         .select('_id')
-        .lean();
+        .limit(5000).lean();
       if (!regs.length) return;
 
       const now = new Date();
@@ -4217,13 +4217,13 @@ export class LmsService {
     const recordings = await this.lessonModel
       .find({ event: eventOid, isSessionRecording: true, status: 'published' })
       .select('_id')
-      .lean();
+      .limit(5000).lean();
     if (!recordings.length) return { updated: 0, lessons: 0 };
 
     const regs = await this.registrationModel
       .find({ event: eventOid, admissionStatus: 'accepted' })
       .select('_id')
-      .lean();
+      .limit(5000).lean();
     if (!regs.length) return { updated: 0, lessons: recordings.length };
 
     const now = new Date();
@@ -4286,7 +4286,7 @@ export class LmsService {
       const regs = await this.registrationModel
         .find({ event: event._id, admissionStatus: 'accepted' })
         .select('attendeeInfo')
-        .lean();
+        .limit(5000).lean();
 
       const recipients = regs
         .map((r) => ({
@@ -4381,20 +4381,20 @@ export class LmsService {
       this.registrationModel
         .find({ event: eventOid, admissionStatus: 'accepted' })
         .select('_id')
-        .lean(),
+        .limit(5000).lean(),
       this.progressModel
         .find({ event: eventOid })
         .select('registration status reflection')
-        .lean(),
+        .limit(5000).lean(),
       this.attendanceModel
         .find({ event: eventOid, status: { $in: ['present', 'late'] } })
         .select('registration')
-        .lean(),
-      this.submissionModel.find({ event: eventOid }).select('grade').lean(),
+        .limit(5000).lean(),
+      this.submissionModel.find({ event: eventOid }).select('grade').limit(5000).lean(),
       this.registrationModel
         .find({ event: eventOid })
         .select('customFieldResponses')
-        .lean(),
+        .limit(5000).lean(),
     ]);
 
     const admissions = { pending: 0, accepted: 0, rejected: 0, waitlisted: 0 };
@@ -4501,17 +4501,17 @@ export class LmsService {
       await Promise.all([
         this.registrationModel
           .find({ event: eventOid, admissionStatus: 'accepted' })
-          .lean(),
+          .limit(5000).lean(),
         this.lessonModel
           .find({ event: eventOid, status: 'published' })
           .select('_id module')
-          .lean(),
-        this.moduleModel.find({ event: eventOid }).sort({ order: 1 }).lean(),
+          .limit(5000).lean(),
+        this.moduleModel.find({ event: eventOid }).sort({ order: 1 }).limit(5000).lean(),
         this.sessionModel.countDocuments({ event: eventOid }),
-        this.progressModel.find({ event: eventOid }).lean(),
+        this.progressModel.find({ event: eventOid }).limit(5000).lean(),
         this.attendanceModel
           .find({ event: eventOid, status: { $in: ['present', 'late'] } })
-          .lean(),
+          .limit(5000).lean(),
       ]);
 
     const lessonCount = lessons.length;
@@ -4664,7 +4664,7 @@ export class LmsService {
         attendanceDiscrepancy: { $ne: null },
         discrepancyResolved: { $ne: true },
       })
-      .select(
+      .limit(5000).select(
         'registration session attendanceDiscrepancy liveMinutes zoomMinutes status',
       )
       .lean();
@@ -4676,8 +4676,8 @@ export class LmsService {
       this.registrationModel
         .find({ _id: { $in: regIds } })
         .select('attendeeInfo')
-        .lean(),
-      this.sessionModel.find({ _id: { $in: sessIds } }).select('title').lean(),
+        .limit(5000).lean(),
+      this.sessionModel.find({ _id: { $in: sessIds } }).select('title').limit(5000).lean(),
     ]);
     const nameById = new Map(
       regs.map((r) => [
@@ -4734,7 +4734,7 @@ export class LmsService {
         .find({ event: eventOid })
         .sort({ order: 1, date: 1 })
         .select('title order date startTime endTime')
-        .lean(),
+        .limit(5000).lean(),
       this.registrationModel.countDocuments({
         event: eventOid,
         admissionStatus: 'accepted',
@@ -4742,7 +4742,7 @@ export class LmsService {
       this.attendanceModel
         .find({ event: eventOid })
         .select('session status')
-        .lean(),
+        .limit(5000).lean(),
     ]);
 
     const bySession = new Map<string, any[]>();
@@ -4908,8 +4908,8 @@ export class LmsService {
       this.registrationModel
         .find({ event: session.event, admissionStatus: 'accepted' })
         .select('attendeeInfo')
-        .lean(),
-      this.attendanceModel.find({ session: session._id }).lean(),
+        .limit(5000).lean(),
+      this.attendanceModel.find({ session: session._id }).limit(5000).lean(),
     ]);
     const attByReg = new Map(attendance.map((a) => [String(a.registration), a]));
 
@@ -4993,7 +4993,7 @@ export class LmsService {
     const members = await this.memberModel
       .find({ _id: { $in: ids } })
       .select('email')
-      .lean();
+      .limit(5000).lean();
     return members
       .map((m) => String((m as any).email || '').trim().toLowerCase())
       .filter(Boolean);
@@ -5061,11 +5061,11 @@ export class LmsService {
       await Promise.all([
         this.registrationModel
           .find({ event: eventOid, admissionStatus: 'accepted' })
-          .lean(),
+          .limit(5000).lean(),
         this.moduleModel
           .find({ event: eventOid, status: 'published' })
           .select('_id title order')
-          .lean(),
+          .limit(5000).lean(),
         this.lessonModel
           .find({
             event: eventOid,
@@ -5074,19 +5074,19 @@ export class LmsService {
             excludeFromCompletion: { $ne: true },
           })
           .select('_id module')
-          .lean(),
+          .limit(5000).lean(),
         this.progressModel
           .find({ event: eventOid, status: 'completed' })
           .select('registration lesson completedAt')
-          .lean(),
+          .limit(5000).lean(),
         this.quizAttemptModel
           .find({ event: eventOid, passed: true })
           .select('registration score updatedAt')
-          .lean(),
+          .limit(5000).lean(),
         this.sermonSummaryModel
           .find({ event: eventOid, grade: { $ne: null } })
           .select('registration grade gradedAt')
-          .lean(),
+          .limit(5000).lean(),
       ]);
 
     // Countable lessons + module membership.
@@ -5500,7 +5500,7 @@ export class LmsService {
       ? await this.registrationModel
           .find({ _id: { $in: regIds } })
           .select('customFieldResponses.headshotUrl')
-          .lean()
+          .limit(5000).lean()
       : [];
     const headshotMap = new Map(
       regs.map((r) => [

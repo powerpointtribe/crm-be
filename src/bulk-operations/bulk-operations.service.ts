@@ -573,6 +573,7 @@ export class BulkOperationsService {
           .find(finalFilters)
           .populate('district', 'name')
           .populate('unit', 'name')
+          .limit(10000)
           .lean();
         data = members.map((member) => ({
           firstName: member.firstName,
@@ -595,6 +596,7 @@ export class BulkOperationsService {
           .find(finalFilters)
           .populate('districtPastor', 'firstName lastName')
           .populate('unitHead', 'firstName lastName')
+          .limit(5000)
           .lean();
         data = groups.map((group) => ({
           name: group.name,
@@ -619,6 +621,7 @@ export class BulkOperationsService {
           .find(finalFilters)
           .populate('assignedTo', 'firstName lastName')
           .populate('invitedByMember', 'firstName lastName')
+          .limit(10000)
           .lean();
         data = firstTimers.map((ft) => ({
           firstName: ft.firstName,
