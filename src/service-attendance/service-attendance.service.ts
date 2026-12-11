@@ -50,10 +50,10 @@ export class ServiceAttendanceService {
     private readonly scheduleModel: Model<ServiceScheduleDocument>,
   ) {}
 
-  async verifyGroupLeadership(groupId: string, userId: string): Promise<void> {
+  async verifyGroupLeadership(groupId: string, userId: string) {
     const group = await this.groupModel
       .findById(groupId)
-      .select('districtPastor unitHead')
+      .select('districtPastor unitHead members branch type')
       .exec();
     if (!group) throw new NotFoundException('Group not found');
 
@@ -65,6 +65,8 @@ export class ServiceAttendanceService {
     if (!leaders.includes(userId)) {
       throw new ForbiddenException('You are not a leader of this group');
     }
+
+    return group;
   }
 
   private async updateMemberEngagement(
@@ -155,8 +157,9 @@ export class ServiceAttendanceService {
   async recordGroupMeeting(
     dto: GroupMeetingAttendanceDto,
     checkedInBy: string,
+    prefetchedGroup?: any,
   ): Promise<{ present: number; absent: number; skipped: number }> {
-    const group = await this.groupModel
+    const group = prefetchedGroup ?? await this.groupModel
       .findById(dto.groupId)
       .select('members branch type')
       .exec();

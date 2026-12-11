@@ -180,8 +180,8 @@ export class ServiceAttendanceController {
     @Body() dto: GroupMeetingAttendanceDto,
     @CurrentUser() user: any,
   ) {
-    await this.attendanceService.verifyGroupLeadership(dto.groupId, user._id?.toString() ?? user.sub);
-    const result = await this.attendanceService.recordGroupMeeting(dto, user.sub);
+    const group = await this.attendanceService.verifyGroupLeadership(dto.groupId, user._id?.toString() ?? user.sub);
+    const result = await this.attendanceService.recordGroupMeeting(dto, user.sub, group);
     return { data: result };
   }
 

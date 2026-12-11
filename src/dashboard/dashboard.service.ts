@@ -493,23 +493,24 @@ export class DashboardService {
   }
 
   private async getMembershipTrends(branchId?: string): Promise<MembershipTrendsDto> {
+    const cacheKey = `trends:${branchId || 'all'}`;
+    const cached = this.getCached<MembershipTrendsDto>(cacheKey);
+    if (cached) return cached;
+
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
 
-    // Get monthly growth data
     const monthlyGrowth = await this.getMonthlyGrowthData(sixMonthsAgo, branchId);
-
-    // Get age distribution
     const ageDistribution = await this.getAgeDistribution(branchId);
-
-    // Get gender distribution
     const genderDistribution = await this.getGenderDistribution(branchId);
 
-    return {
+    const result = {
       monthlyGrowth,
       ageDistribution,
       genderDistribution,
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
   private async getMonthlyGrowthData(startDate: Date, branchId?: string) {
@@ -742,6 +743,10 @@ export class DashboardService {
     period: 'week' | 'month' | 'quarter' | 'year' = 'month',
     branchId?: string,
   ): Promise<GrowthAnalyticsDto> {
+    const cacheKey = `growth:${period}:${branchId || 'all'}`;
+    const cached = this.getCached<GrowthAnalyticsDto>(cacheKey);
+    if (cached) return cached;
+
     const { startDate, endDate, previousStartDate } =
       this.getDateRanges(period);
 
@@ -752,7 +757,7 @@ export class DashboardService {
         this.getDetailedMonthlyGrowth(period, branchId),
       ]);
 
-    return {
+    const result = {
       memberGrowth: this.createGrowthMetrics(
         currentPeriodData.members,
         previousPeriodData.members,
@@ -773,6 +778,8 @@ export class DashboardService {
       period,
       dateRange: { start: startDate, end: endDate },
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
   async getRecentActivityAnalytics(
@@ -780,6 +787,10 @@ export class DashboardService {
     days: number = 7,
     branchId?: string,
   ): Promise<RecentActivityAnalyticsDto> {
+    const cacheKey = `activity:${limit}:${days}:${branchId || 'all'}`;
+    const cached = this.getCached<RecentActivityAnalyticsDto>(cacheKey);
+    if (cached) return cached;
+
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
@@ -788,7 +799,7 @@ export class DashboardService {
     const trends = await this.calculateActivityTrends();
     const mostActiveUsers = await this.getMostActiveUsers(startDate, 5);
 
-    return {
+    const result = {
       activities,
       summary,
       trends,
@@ -796,9 +807,15 @@ export class DashboardService {
       period: `Last ${days} days`,
       lastUpdated: new Date(),
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
   async getDemographicsAnalytics(branchId?: string): Promise<DemographicsDto> {
+    const cacheKey = `demographics:${branchId || 'all'}`;
+    const cached = this.getCached<DemographicsDto>(cacheKey);
+    if (cached) return cached;
+
     const bf = this.branchFilter(branchId);
     const [
       ageDistribution,
@@ -814,7 +831,7 @@ export class DashboardService {
       this.memberModel.countDocuments({ ...bf }),
     ]);
 
-    return {
+    const result = {
       ageDistribution,
       genderDistribution,
       maritalStatusDistribution: maritalStatus,
@@ -822,6 +839,8 @@ export class DashboardService {
       totalMembers,
       analysisDate: new Date(),
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
   private getDateRanges(period: string) {

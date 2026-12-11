@@ -14,6 +14,7 @@ import {
   RequisitionStatus,
 } from './schemas/requisition.schema';
 import { ActionTokenType } from './schemas/action-token.schema';
+import { Counter, CounterDocument } from './schemas/counter.schema';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { Member, MemberDocument } from '../members/schemas/member.schema';
 import { Group, GroupDocument } from '../groups/schemas/group.schema';
@@ -45,6 +46,8 @@ export class FinanceService {
     private memberModel: Model<MemberDocument>,
     @InjectModel(Group.name)
     private groupModel: Model<GroupDocument>,
+    @InjectModel(Counter.name)
+    private counterModel: Model<CounterDocument>,
     private userPermissionsService: UserPermissionsService,
     private emailProvider: EmailProvider,
     private actionTokenService: ActionTokenService,
@@ -61,27 +64,13 @@ export class FinanceService {
    */
   private async generateReferenceNumber(): Promise<string> {
     const year = new Date().getFullYear();
-    const prefix = `REQ-${year}-`;
-
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const lastRequisition = await this.requisitionModel
-        .findOne({ referenceNumber: { $regex: `^${prefix}` } })
-        .sort({ referenceNumber: -1 })
-        .select('referenceNumber');
-
-      let nextNumber = 1;
-      if (lastRequisition?.referenceNumber) {
-        const lastNumberStr = lastRequisition.referenceNumber.replace(prefix, '');
-        nextNumber = parseInt(lastNumberStr, 10) + 1;
-      }
-
-      const refNumber = `${prefix}${nextNumber.toString().padStart(6, '0')}`;
-      const existing = await this.requisitionModel.findOne({ referenceNumber: refNumber }).select('_id').lean();
-      if (!existing) return refNumber;
-    }
-
-    const fallback = Date.now().toString(36).toUpperCase();
-    return `${prefix}${fallback}`;
+    const counterId = `requisition-${year}`;
+    const counter = await this.counterModel.findOneAndUpdate(
+      { _id: counterId },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: 'after' },
+    );
+    return `REQ-${year}-${counter.seq.toString().padStart(6, '0')}`;
   }
 
   /**

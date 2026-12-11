@@ -165,7 +165,7 @@ export class MembersService {
     // Use the provided user ID or fall back to the member's own ID
     const effectiveInitiatorId = initiatedByUserId || savedMember._id.toString();
     this.logMemberCreationEvents(savedMember, createMemberDto, effectiveInitiatorId).catch((err) => {
-      console.error('Error logging member creation events:', err);
+      this.logger.error('Error logging member creation events:', err);
     });
 
     return savedMember;
@@ -189,9 +189,9 @@ export class MembersService {
         'member-creation',
         member.dateJoined,
       );
-      console.log(`Activity logged: Member registration for ${memberId}, dateJoined: ${member.dateJoined}`);
+      this.logger.log(`Activity logged: Member registration for ${memberId}, dateJoined: ${member.dateJoined}`);
     } catch (error) {
-      console.error(`Failed to log member registration for ${memberId}:`, error);
+      this.logger.error(`Failed to log member registration for ${memberId}:`, error);
     }
 
     // 2. Log district assignment if provided
@@ -205,10 +205,10 @@ export class MembersService {
             district.name,
             initiatedBy,
           );
-          console.log(`Activity logged: District assignment for ${memberId}`);
+          this.logger.log(`Activity logged: District assignment for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log district assignment for ${memberId}:`, error);
+        this.logger.error(`Failed to log district assignment for ${memberId}:`, error);
       }
     }
 
@@ -226,10 +226,10 @@ export class MembersService {
             undefined, // no previous unit name
             true, // is first unit assignment (DC enrollment)
           );
-          console.log(`Activity logged: Unit assignment (DC enrollment) for ${memberId}`);
+          this.logger.log(`Activity logged: Unit assignment (DC enrollment) for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log unit assignment for ${memberId}:`, error);
+        this.logger.error(`Failed to log unit assignment for ${memberId}:`, error);
       }
     }
   }
@@ -1055,7 +1055,7 @@ export class MembersService {
     // Use the provided user ID or fall back to the member's own ID
     const effectiveInitiatorId = initiatedByUserId || member._id.toString();
     this.logMemberUpdateEvents(existingMember, member, updateMemberDto, isFirstUnitAssignment, effectiveInitiatorId).catch((err) => {
-      console.error('Error logging member update events:', err);
+      this.logger.error('Error logging member update events:', err);
     });
 
     return member;
@@ -1082,16 +1082,16 @@ export class MembersService {
             'Member deactivated',
             initiatedBy,
           );
-          console.log(`Activity logged: Member deactivation for ${memberId}`);
+          this.logger.log(`Activity logged: Member deactivation for ${memberId}`);
         } else {
           await this.memberLifecycleService.logMemberReactivation(
             memberId,
             initiatedBy,
           );
-          console.log(`Activity logged: Member reactivation for ${memberId}`);
+          this.logger.log(`Activity logged: Member reactivation for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log isActive change for ${memberId}:`, error);
+        this.logger.error(`Failed to log isActive change for ${memberId}:`, error);
       }
     }
 
@@ -1113,10 +1113,10 @@ export class MembersService {
             newBranch.name,
             initiatedBy,
           );
-          console.log(`Activity logged: Branch transfer for ${memberId}`);
+          this.logger.log(`Activity logged: Branch transfer for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log branch transfer for ${memberId}:`, error);
+        this.logger.error(`Failed to log branch transfer for ${memberId}:`, error);
       }
     }
 
@@ -1138,10 +1138,10 @@ export class MembersService {
             oldDistrictId,
             oldDistrict?.name,
           );
-          console.log(`Activity logged: District change for ${memberId}`);
+          this.logger.log(`Activity logged: District change for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log district change for ${memberId}:`, error);
+        this.logger.error(`Failed to log district change for ${memberId}:`, error);
       }
     }
 
@@ -1164,10 +1164,10 @@ export class MembersService {
             oldUnit?.name,
             isFirstUnitAssignment, // Mark as DC enrollment if first unit
           );
-          console.log(`Activity logged: Unit change for ${memberId}`);
+          this.logger.log(`Activity logged: Unit change for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log unit change for ${memberId}:`, error);
+        this.logger.error(`Failed to log unit change for ${memberId}:`, error);
       }
     }
 
@@ -1184,9 +1184,9 @@ export class MembersService {
           initiatedBy,
           'Membership status updated',
         );
-        console.log(`Activity logged: Membership status change for ${memberId}`);
+        this.logger.log(`Activity logged: Membership status change for ${memberId}`);
       } catch (error) {
-        console.error(`Failed to log membership status change for ${memberId}:`, error);
+        this.logger.error(`Failed to log membership status change for ${memberId}:`, error);
       }
     }
   }
@@ -2049,7 +2049,7 @@ export class MembersService {
         throw new NotFoundException('Member not found for update');
       }
     } catch (error) {
-      console.error('Error in setPasswordResetOtp:', error);
+      this.logger.error('Error in setPasswordResetOtp:', error);
       if (error instanceof NotFoundException) {
         throw error;
       }

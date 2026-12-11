@@ -17,6 +17,7 @@ import {
   Request,
   Res,
   Header,
+  Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -68,6 +69,8 @@ import { BranchFilterContext } from '../common/services/branch-access.service';
 @UseInterceptors(AuditLogInterceptor)
 @Controller('first-timers')
 export class FirstTimersController {
+  private readonly logger = new Logger(FirstTimersController.name);
+
   constructor(
     private readonly firstTimersService: FirstTimersService,
     private readonly callReportsService: CallReportsService,
@@ -256,7 +259,7 @@ export class FirstTimersController {
       ) {
         throw error;
       }
-      console.error('Error in createPublicWithBranch:', error);
+      this.logger.error('Error in createPublicWithBranch', error);
       throw new BadRequestException(
         'We encountered an issue while processing your registration. Please try again.',
       );
@@ -345,7 +348,7 @@ export class FirstTimersController {
       }
 
       // Log the error for debugging
-      console.error('Error in createPublic:', error);
+      this.logger.error('Error in createPublic', error);
 
       // For other errors, return a user-friendly error response
       throw new BadRequestException(
@@ -1147,8 +1150,8 @@ export class FirstTimersController {
         }
       } catch (error: any) {
         // Log error but don't fail the assignment
-        console.error(
-          `Failed to send notification to member ${memberId}:`,
+        this.logger.error(
+          `Failed to send notification to member ${memberId}`,
           error.message,
         );
       }
@@ -1547,7 +1550,7 @@ export class FirstTimersController {
         });
       }
     } catch (error) {
-      console.error('Failed to queue ready for integration notification:', error);
+      this.logger.error('Failed to queue ready for integration notification', error);
     }
 
     return ResponseUtil.success(

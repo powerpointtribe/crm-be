@@ -14,6 +14,7 @@ import {
   NotFoundException,
   BadRequestException,
   UseInterceptors,
+  Logger,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MembersService } from './members.service';
@@ -40,6 +41,8 @@ import { Public } from '../auth/decorators/public.decorator';
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @UseInterceptors(AuditLogInterceptor)
 export class MembersController {
+  private readonly logger = new Logger(MembersController.name);
+
   constructor(
     private readonly membersService: MembersService,
     private readonly accessControlService: AccessControlService,
@@ -199,7 +202,7 @@ export class MembersController {
 
       return data;
     } catch (error) {
-      console.log(error);
+      this.logger.error('Failed to fetch members', error);
       throw new BadRequestException('Failed to fetch members');
     }
   }

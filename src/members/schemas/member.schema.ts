@@ -461,7 +461,9 @@ MemberSchema.index({ membershipStatus: 1 });
 MemberSchema.index({ dateJoined: -1 });
 MemberSchema.index({ firstName: 1, lastName: 1 });
 MemberSchema.index({ branch: 1 }); // Branch index for RBAC filtering
-MemberSchema.index({ branch: 1, district: 1 }); // Compound index for branch+district queries
+MemberSchema.index({ branch: 1, district: 1 });
+MemberSchema.index({ branch: 1, unit: 1 });
+MemberSchema.index({ branch: 1, membershipStatus: 1 });
 MemberSchema.index({ district: 1 });
 MemberSchema.index({ unit: 1 });
 MemberSchema.index({ unitType: 1 });
