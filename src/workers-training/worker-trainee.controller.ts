@@ -5,284 +5,159 @@ import {
   Body,
   Patch,
   Param,
+  Delete,
   Query,
   UseGuards,
   Request,
-  HttpStatus,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiBearerAuth,
-  ApiQuery,
-  ApiParam,
-} from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../roles/guards/permission.guard';
 import { RequirePermission } from '../roles/decorators/require-permission.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { UserPermissionsService } from '../roles/services/user-permissions.service';
 import { WorkerTraineeService } from './worker-trainee.service';
-import { CreateWorkerTraineeDto } from './dto/create-worker-trainee.dto';
+import {
+  CreateWorkerTraineeDto,
+  BulkEnrollDto,
+  UpdateWorkerTraineeDto,
+} from './dto/create-worker-trainee.dto';
+import { PublicEnrollmentDto } from './dto/public-enrollment.dto';
 import { TraineeQueryDto } from './dto/trainee-query.dto';
 import {
-  WorkersTrainingStatus,
-  TrainingOutcome,
   AttendanceStatus,
+  TrainingOutcome,
 } from '../common/enums/workers-training.enum';
 import { WorkersTrainingPermission } from './permissions';
 
-@ApiTags('Workers Training - Trainees')
+@ApiTags('Workers Training — Trainees')
 @Controller('workers-training/trainees')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @ApiBearerAuth()
 export class WorkerTraineeController {
   constructor(
-    private readonly workerTraineeService: WorkerTraineeService,
+    private readonly traineeService: WorkerTraineeService,
     private readonly userPermissionsService: UserPermissionsService,
   ) {}
 
-  private async getUserBranchId(user: any): Promise<string | undefined> {
+  private async getBranchScope(user: any): Promise<string | undefined> {
     const roleId = user.role?._id || user.role;
-    const result = await this.userPermissionsService.getUserPermissions(roleId);
-    const allPermissions = [...result.permissions];
-    if (user.additionalRoles?.length > 0) {
-      for (const addRole of user.additionalRoles) {
-        try {
-          const addResult = await this.userPermissionsService.getUserPermissions(addRole._id || addRole);
-          allPermissions.push(...addResult.permissions);
-        } catch {}
-      }
-    }
-    if (allPermissions.includes('branches:view-all')) return undefined;
+    const { permissions } = await this.userPermissionsService.getUserPermissions(roleId);
+    if (permissions.includes('branches:view-all')) return undefined;
     return (user.branch?._id || user.branch)?.toString();
   }
+
+  // ── Enrollment ────────────────────────────────────────────
 
   @Post('enroll')
   @RequirePermission(WorkersTrainingPermission.CREATE_TRAINEE)
   @ApiOperation({ summary: 'Enroll a member in a cohort' })
-  @ApiResponse({
-    status: HttpStatus.CREATED,
-    description: 'Trainee enrolled successfully',
-  })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Registration not open or cohort full',
-  })
-  @ApiResponse({
-    status: HttpStatus.CONFLICT,
-    description: 'Member already enrolled',
-  })
-  async enrollTrainee(
-    @Body() createTraineeDto: CreateWorkerTraineeDto,
-    @Request() req,
-  ) {
-    return this.workerTraineeService.enrollTrainee(createTraineeDto, req.user);
+  enroll(@Body() dto: CreateWorkerTraineeDto, @Request() req) {
+    return this.traineeService.enroll(dto, req.user);
   }
 
-  @Post('public-enrollment')
-  @Public()
-  @ApiOperation({
-    summary: 'Public enrollment form (no authentication required)',
-  })
-  @ApiResponse({
-    status: HttpStatus.CREATED,
-    description: 'Enrollment request submitted successfully',
-  })
-  async publicEnrollment(@Body() enrollmentData: any) {
-    return this.workerTraineeService.bulkEnrollFromForm(enrollmentData);
+  @Post('bulk-enroll')
+  @RequirePermission(WorkersTrainingPermission.CREATE_TRAINEE)
+  @ApiOperation({ summary: 'Bulk-enroll multiple members in a cohort' })
+  bulkEnroll(@Body() dto: BulkEnrollDto, @Request() req) {
+    return this.traineeService.bulkEnroll(dto, req.user);
   }
+
+  @Post('public-enroll')
+  @Public()
+  @ApiOperation({ summary: 'Public enrollment (gated by cohort registration window)' })
+  publicEnroll(@Body() dto: PublicEnrollmentDto) {
+    return this.traineeService.publicEnroll(dto);
+  }
+
+  // ── Read ──────────────────────────────────────────────────
 
   @Get()
   @RequirePermission(WorkersTrainingPermission.VIEW_TRAINEES)
-  @ApiOperation({ summary: 'Get all trainees with filtering and pagination' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Trainees retrieved successfully',
-  })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  @ApiQuery({ name: 'search', required: false, type: String })
-  @ApiQuery({ name: 'cohort', required: false, type: String })
-  @ApiQuery({ name: 'status', required: false, enum: WorkersTrainingStatus })
-  async findAll(@Query() query: TraineeQueryDto) {
-    return this.workerTraineeService.findAll(query);
+  @ApiOperation({ summary: 'List trainees with search and filters' })
+  findAll(@Query() query: TraineeQueryDto) {
+    return this.traineeService.findAll(query);
   }
 
   @Get('statistics')
   @RequirePermission(WorkersTrainingPermission.VIEW_TRAINEE_STATS)
-  @ApiOperation({ summary: 'Get trainee statistics' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Statistics retrieved successfully',
-  })
-  @ApiQuery({ name: 'cohortId', required: false, type: String })
-  async getStatistics(
-    @Query('cohortId') cohortId?: string,
-    @Request() req?,
-  ) {
-    const branchId = await this.getUserBranchId(req.user);
-    return this.workerTraineeService.getTraineeStatistics(cohortId, branchId);
+  @ApiOperation({ summary: 'Trainee statistics' })
+  async getStatistics(@Query('cohortId') cohortId?: string, @Request() req?) {
+    const branchId = await this.getBranchScope(req.user);
+    return this.traineeService.getStatistics(cohortId, branchId);
   }
 
   @Get('cohort/:cohortId')
   @RequirePermission(WorkersTrainingPermission.VIEW_COHORT_TRAINEES)
-  @ApiOperation({ summary: 'Get all trainees in a specific cohort' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Cohort trainees retrieved successfully',
-  })
-  @ApiParam({ name: 'cohortId', description: 'Cohort ID' })
-  async findByCohort(
-    @Param('cohortId') cohortId: string,
-    @Query() query: TraineeQueryDto,
-  ) {
-    return this.workerTraineeService.findByCohort(cohortId, query);
+  @ApiOperation({ summary: 'List trainees in a specific cohort' })
+  findByCohort(@Param('cohortId') cohortId: string, @Query() query: TraineeQueryDto) {
+    return this.traineeService.findAll({ ...query, cohort: cohortId });
   }
 
   @Get('member/:memberId')
   @RequirePermission(WorkersTrainingPermission.VIEW_MEMBER_TRAINING)
-  @ApiOperation({ summary: 'Get all training records for a specific member' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Member training records retrieved successfully',
-  })
-  @ApiParam({ name: 'memberId', description: 'Member ID' })
-  async findByMember(@Param('memberId') memberId: string) {
-    return this.workerTraineeService.findByMember(memberId);
+  @ApiOperation({ summary: 'Training history for a member' })
+  findByMember(@Param('memberId') memberId: string) {
+    return this.traineeService.findByMember(memberId);
   }
 
   @Get(':id')
   @RequirePermission(WorkersTrainingPermission.VIEW_TRAINEE_DETAILS)
-  @ApiOperation({ summary: 'Get a specific trainee by ID' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Trainee retrieved successfully',
-  })
-  @ApiResponse({
-    status: HttpStatus.NOT_FOUND,
-    description: 'Trainee not found',
-  })
-  async findOne(@Param('id') id: string) {
-    return this.workerTraineeService.findOne(id);
+  @ApiOperation({ summary: 'Get trainee details' })
+  findOne(@Param('id') id: string) {
+    return this.traineeService.findOne(id);
   }
 
-  @Patch(':id/status')
-  @RequirePermission(WorkersTrainingPermission.UPDATE_TRAINEE_STATUS)
-  @ApiOperation({ summary: 'Update trainee status' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Trainee status updated successfully',
-  })
-  @ApiResponse({
-    status: HttpStatus.NOT_FOUND,
-    description: 'Trainee not found',
-  })
-  async updateStatus(
-    @Param('id') id: string,
-    @Body()
-    updateData: {
-      status: WorkersTrainingStatus;
-      reason?: string;
-    },
-    @Request() req,
-  ) {
-    return this.workerTraineeService.updateStatus(
-      id,
-      updateData.status,
-      req.user,
-      updateData.reason,
-    );
+  // ── Update ────────────────────────────────────────────────
+
+  @Patch(':id')
+  @RequirePermission(WorkersTrainingPermission.UPDATE_TRAINEE)
+  @ApiOperation({ summary: 'Update trainee (status, mentor, notes, tags)' })
+  update(@Param('id') id: string, @Body() dto: UpdateWorkerTraineeDto, @Request() req) {
+    return this.traineeService.update(id, dto, req.user);
   }
 
   @Patch(':id/assign-unit')
   @RequirePermission(WorkersTrainingPermission.ASSIGN_TRAINEE_TO_UNIT)
-  @ApiOperation({ summary: 'Assign trainee to a unit for internship' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Trainee assigned to unit successfully',
-  })
-  @ApiResponse({
-    status: HttpStatus.NOT_FOUND,
-    description: 'Trainee not found',
-  })
-  async assignToUnit(
+  @ApiOperation({ summary: 'Post-training unit placement' })
+  assignToUnit(
     @Param('id') id: string,
-    @Body()
-    assignmentData: {
-      unitId: string;
-      outcome: TrainingOutcome;
-    },
+    @Body() body: { unitId: string; outcome: TrainingOutcome },
     @Request() req,
   ) {
-    return this.workerTraineeService.assignToUnit(
-      id,
-      assignmentData.unitId,
-      assignmentData.outcome,
-      req.user,
-    );
+    return this.traineeService.assignToUnit(id, body.unitId, body.outcome, req.user);
   }
+
+  // ── Attendance & Grading ──────────────────────────────────
 
   @Post(':id/attendance')
   @RequirePermission(WorkersTrainingPermission.RECORD_ATTENDANCE)
-  @ApiOperation({ summary: 'Record attendance for a trainee' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Attendance recorded successfully',
-  })
-  @ApiResponse({
-    status: HttpStatus.NOT_FOUND,
-    description: 'Trainee not found',
-  })
-  async recordAttendance(
+  @ApiOperation({ summary: 'Record session attendance' })
+  recordAttendance(
     @Param('id') id: string,
-    @Body()
-    attendanceData: {
-      sessionId: string;
-      sessionDate: Date;
-      status: AttendanceStatus;
-      checkinTime?: Date;
-      checkoutTime?: Date;
-      notes?: string;
-    },
+    @Body() data: { sessionId: string; sessionDate: Date; status: AttendanceStatus; checkinTime?: Date; checkoutTime?: Date; notes?: string },
     @Request() req,
   ) {
-    return this.workerTraineeService.recordAttendance(
-      id,
-      attendanceData,
-      req.user,
-    );
+    return this.traineeService.recordAttendance(id, data, req.user);
   }
 
-  @Post(':id/grade-assignment')
+  @Post(':id/grade')
   @RequirePermission(WorkersTrainingPermission.GRADE_ASSIGNMENT)
-  @ApiOperation({ summary: 'Grade an assignment for a trainee' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Assignment graded successfully',
-  })
-  @ApiResponse({
-    status: HttpStatus.NOT_FOUND,
-    description: 'Trainee or assignment not found',
-  })
-  async gradeAssignment(
+  @ApiOperation({ summary: 'Grade an assignment' })
+  gradeAssignment(
     @Param('id') id: string,
-    @Body()
-    gradingData: {
-      assignmentId: string;
-      title: string;
-      score: number;
-      maxScore: number;
-      grade?: string;
-      feedback?: string;
-    },
+    @Body() data: { assignmentId: string; title: string; score: number; maxScore: number; grade?: string; feedback?: string },
     @Request() req,
   ) {
-    return this.workerTraineeService.recordAssignmentGrade(
-      id,
-      gradingData,
-      req.user,
-    );
+    return this.traineeService.gradeAssignment(id, data, req.user);
+  }
+
+  // ── Delete ────────────────────────────────────────────────
+
+  @Delete(':id')
+  @RequirePermission(WorkersTrainingPermission.DELETE_TRAINEE)
+  @ApiOperation({ summary: 'Remove trainee from cohort' })
+  remove(@Param('id') id: string, @Request() req) {
+    return this.traineeService.remove(id, req.user);
   }
 }

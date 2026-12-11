@@ -5,13 +5,15 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, FilterQuery, Types } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   WorkerTrainee,
   WorkerTraineeDocument,
 } from './schemas/worker-trainee.schema';
 import { Cohort, CohortDocument } from './schemas/cohort.schema';
-import { CreateWorkerTraineeDto } from './dto/create-worker-trainee.dto';
+import { Member } from '../members/schemas/member.schema';
+import { CreateWorkerTraineeDto, BulkEnrollDto, UpdateWorkerTraineeDto } from './dto/create-worker-trainee.dto';
+import { PublicEnrollmentDto } from './dto/public-enrollment.dto';
 import { TraineeQueryDto } from './dto/trainee-query.dto';
 import {
   WorkersTrainingStatus,
@@ -21,229 +23,280 @@ import {
   CohortStatus,
 } from '../common/enums/workers-training.enum';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { NotificationsService } from '../notifications/notifications.service';
 import { AuditAction, AuditEntity } from '../common/enums/audit-action.enum';
 import { CohortService } from './cohort.service';
+import { MembersService } from '../members/members.service';
 
 @Injectable()
 export class WorkerTraineeService {
   constructor(
-    @InjectModel(WorkerTrainee.name)
-    private workerTraineeModel: Model<WorkerTraineeDocument>,
-    @InjectModel(Cohort.name)
-    private cohortModel: Model<CohortDocument>,
+    @InjectModel(WorkerTrainee.name) private traineeModel: Model<WorkerTraineeDocument>,
+    @InjectModel(Cohort.name) private cohortModel: Model<CohortDocument>,
     private auditLogsService: AuditLogsService,
-    private notificationsService: NotificationsService,
     private cohortService: CohortService,
+    private membersService: MembersService,
   ) {}
 
-  async enrollTrainee(
-    createTraineeDto: CreateWorkerTraineeDto,
-    enrolledBy?: any,
-  ): Promise<WorkerTrainee> {
-    const cohort = await this.cohortModel.findById(createTraineeDto.cohort);
-    if (!cohort) {
-      throw new NotFoundException('Cohort not found');
-    }
+  // ── Enrollment ────────────────────────────────────────────
 
-    if (cohort.status !== CohortStatus.REGISTRATION_OPEN) {
-      throw new BadRequestException('Registration is not open for this cohort');
-    }
+  async enroll(dto: CreateWorkerTraineeDto, enrolledBy: any): Promise<WorkerTrainee> {
+    const cohort = await this.cohortModel.findById(dto.cohort);
+    if (!cohort) throw new NotFoundException('Cohort not found');
 
-    if (
-      cohort.maxParticipants > 0 &&
-      cohort.currentParticipants >= cohort.maxParticipants
-    ) {
+    if (cohort.maxParticipants > 0 && cohort.currentParticipants >= cohort.maxParticipants) {
       throw new BadRequestException('Cohort is at maximum capacity');
     }
 
-    if (
-      cohort.registrationEndDate &&
-      new Date() > cohort.registrationEndDate
-    ) {
-      throw new BadRequestException('Registration period has ended');
+    if (await this.traineeModel.exists({ member: dto.member, cohort: dto.cohort })) {
+      throw new ConflictException('Member is already enrolled in this cohort');
     }
 
-    const existingEnrollment = await this.workerTraineeModel.findOne({
-      member: createTraineeDto.member,
-      cohort: createTraineeDto.cohort,
-    });
+    const trainee = await new this.traineeModel({
+      ...dto,
+      status: dto.status || WorkersTrainingStatus.REGISTERED,
+      enrolledBy: enrolledBy._id,
+    }).save();
 
-    if (existingEnrollment) {
-      throw new ConflictException(
-        'Member is already enrolled in this cohort',
-      );
-    }
+    await this.cohortService.updateParticipantCount(dto.cohort, 1);
 
-    const trainee = new this.workerTraineeModel({
-      ...createTraineeDto,
-      enrolledBy: enrolledBy?._id || createTraineeDto.member,
-      status: WorkersTrainingStatus.REGISTERED,
-    });
-
-    const savedTrainee = await trainee.save();
-
-    await this.cohortService.updateParticipantCount(
-      createTraineeDto.cohort.toString(),
-      1,
+    await this.auditLogsService.logAction(
+      AuditAction.CREATE, AuditEntity.MEMBER, trainee._id.toString(), enrolledBy,
+      { description: `Enrolled member in ${cohort.name}`, newValues: { member: dto.member, cohort: dto.cohort }, severity: 'medium' },
     );
-
-    if (enrolledBy) {
-      await this.auditLogsService.logAction(
-        AuditAction.CREATE,
-        AuditEntity.MEMBER,
-        savedTrainee._id.toString(),
-        enrolledBy,
-        {
-          description: `Enrolled trainee in cohort: ${cohort.name}`,
-          newValues: savedTrainee.toObject(),
-          severity: 'medium',
-        },
-      );
-    }
-
-    // TODO: Implement notification system
-    // await this.notificationsService.createNotification({
-    //   title: 'Training Enrollment Successful',
-    //   message: `You have been successfully enrolled in ${cohort.name}`,
-    //   type: 'info',
-    //   priority: 'medium',
-    //   recipients: [createTraineeDto.member.toString()],
-    //   data: {
-    //     cohortId: cohort._id.toString(),
-    //     cohortName: cohort.name,
-    //     startDate: cohort.startDate,
-    //   },
-    // });
-
-    return savedTrainee;
-  }
-
-  async findAll(queryDto: TraineeQueryDto) {
-    const {
-      page = 1,
-      limit = 20,
-      sortBy = 'enrollmentDate',
-      sortOrder = 'desc',
-      search,
-      cohort,
-      ...filters
-    } = queryDto;
-
-    const query: FilterQuery<WorkerTraineeDocument> = {};
-
-    if (cohort) {
-      query.cohort = cohort;
-    }
-
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        query[key] = value;
-      }
-    });
-
-    const sortOptions: Record<string, 1 | -1> = {
-      [sortBy]: sortOrder === 'desc' ? -1 : 1,
-    };
-
-    const [trainees, total] = await Promise.all([
-      this.workerTraineeModel
-        .find(query)
-        .populate('member', 'firstName lastName email phone')
-        .populate('cohort', 'name code type status startDate endDate')
-        .populate('assignedMentor', 'firstName lastName email')
-        .populate('supervisor', 'firstName lastName email')
-        .populate('assignedUnit', 'name type')
-        .populate('assignedDistrict', 'name type')
-        .sort(sortOptions)
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .exec(),
-      this.workerTraineeModel.countDocuments(query).exec(),
-    ]);
-
-    return {
-      trainees,
-      pagination: {
-        current: page,
-        pages: Math.ceil(total / limit),
-        count: trainees.length,
-        total,
-      },
-    };
-  }
-
-  async findOne(id: string): Promise<WorkerTrainee> {
-    const trainee = await this.workerTraineeModel
-      .findById(id)
-      .populate('member', 'firstName lastName email phone address')
-      .populate('cohort')
-      .populate('assignedMentor', 'firstName lastName email systemRoles')
-      .populate('supervisor', 'firstName lastName email systemRoles')
-      .populate('assignedUnit', 'name type leader')
-      .populate('assignedDistrict', 'name type leader')
-      .populate('assignedMinistries', 'name type leader')
-      .exec();
-
-    if (!trainee) {
-      throw new NotFoundException('Worker trainee not found');
-    }
 
     return trainee;
   }
 
-  async findByCohort(cohortId: string, queryDto: Partial<TraineeQueryDto> = {}) {
-    return this.findAll({ ...queryDto, cohort: cohortId });
-  }
+  async bulkEnroll(dto: BulkEnrollDto, enrolledBy: any) {
+    const cohort = await this.cohortModel.findById(dto.cohort);
+    if (!cohort) throw new NotFoundException('Cohort not found');
 
-  async findByMember(memberId: string) {
-    return this.workerTraineeModel
-      .find({ member: memberId })
-      .populate('cohort', 'name code type status startDate endDate')
-      .populate('assignedMentor', 'firstName lastName email')
-      .sort({ enrollmentDate: -1 })
-      .limit(50)
-      .exec();
-  }
+    const existing = await this.traineeModel
+      .find({ cohort: dto.cohort, member: { $in: dto.members } })
+      .select('member')
+      .lean();
+    const existingSet = new Set(existing.map(e => e.member.toString()));
 
-  async updateStatus(
-    id: string,
-    status: WorkersTrainingStatus,
-    updatedBy: any,
-    reason?: string,
-  ): Promise<WorkerTrainee> {
-    const trainee = await this.workerTraineeModel.findById(id);
-    if (!trainee) {
-      throw new NotFoundException('Worker trainee not found');
+    const results = { enrolled: [] as string[], skipped: [] as string[] };
+    const status = dto.status || WorkersTrainingStatus.REGISTERED;
+
+    for (const memberId of dto.members) {
+      if (existingSet.has(memberId)) {
+        results.skipped.push(memberId);
+        continue;
+      }
+      await new this.traineeModel({
+        member: memberId,
+        cohort: dto.cohort,
+        status,
+        enrolledBy: enrolledBy._id,
+      }).save();
+      results.enrolled.push(memberId);
     }
 
-    const oldStatus = trainee.status;
-    trainee.status = status;
-    trainee.updatedBy = updatedBy._id;
-
-    if (status === WorkersTrainingStatus.COMPLETED) {
-      trainee.completionDate = new Date();
-    } else if (status === WorkersTrainingStatus.DROPPED_OUT) {
-      trainee.dropoutDate = new Date();
-      trainee.dropoutReason = reason;
+    if (results.enrolled.length > 0) {
+      await this.cohortService.updateParticipantCount(dto.cohort, results.enrolled.length);
     }
-
-    const savedTrainee = await trainee.save();
 
     await this.auditLogsService.logAction(
-      AuditAction.UPDATE,
-      AuditEntity.MEMBER,
-      savedTrainee._id.toString(),
-      updatedBy,
+      AuditAction.CREATE, AuditEntity.MEMBER, cohort._id.toString(), enrolledBy,
+      { description: `Bulk enrolled ${results.enrolled.length} members in ${cohort.name}`, newValues: results, severity: 'medium' },
+    );
+
+    return results;
+  }
+
+  async publicEnroll(dto: PublicEnrollmentDto) {
+    const cohort = await this.cohortModel.findById(dto.cohort);
+    if (!cohort) throw new NotFoundException('Cohort not found');
+
+    if (cohort.status !== CohortStatus.REGISTRATION_OPEN) {
+      throw new BadRequestException('Registration is not currently open for this cohort');
+    }
+
+    const now = new Date();
+    if (cohort.registrationStartDate && now < cohort.registrationStartDate) {
+      throw new BadRequestException('Registration has not started yet');
+    }
+    if (cohort.registrationEndDate && now > cohort.registrationEndDate) {
+      throw new BadRequestException('Registration period has ended');
+    }
+
+    if (cohort.maxParticipants > 0 && cohort.currentParticipants >= cohort.maxParticipants) {
+      throw new BadRequestException('Cohort is at maximum capacity');
+    }
+
+    let member: any;
+    try {
+      member = await this.membersService.findByEmail(dto.email);
+    } catch {
+      member = await this.membersService.create({
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        email: dto.email,
+        phone: dto.phone,
+      } as any);
+    }
+
+    if (await this.traineeModel.exists({ member: member._id, cohort: dto.cohort })) {
+      throw new ConflictException('You are already enrolled in this cohort');
+    }
+
+    const trainee = await new this.traineeModel({
+      member: member._id,
+      cohort: dto.cohort,
+      status: WorkersTrainingStatus.REGISTERED,
+      enrolledBy: member._id,
+      emergencyContact: dto.emergencyContact,
+      emergencyPhone: dto.emergencyPhone,
+      hasTransportation: dto.hasTransportation ?? false,
+      needsAccommodation: dto.needsAccommodation ?? false,
+      accommodationDetails: dto.accommodationDetails,
+    }).save();
+
+    await this.cohortService.updateParticipantCount(dto.cohort, 1);
+
+    return { traineeId: trainee._id, cohort: { name: cohort.name, startDate: cohort.startDate } };
+  }
+
+  // ── Read ──────────────────────────────────────────────────
+
+  async findAll(query: TraineeQueryDto) {
+    const { page = 1, limit = 25, sortBy = 'enrollmentDate', sortOrder = 'desc', search, cohort, status, outcome } = query;
+    const cappedLimit = Math.min(limit, 100);
+
+    const matchStage: any = {};
+    if (cohort) matchStage.cohort = new Types.ObjectId(cohort);
+    if (status) matchStage.status = status;
+    if (outcome) matchStage.outcome = outcome;
+
+    const pipeline: any[] = [
+      { $match: matchStage },
       {
-        description: `Changed trainee status from ${oldStatus} to ${status}`,
-        oldValues: { status: oldStatus },
-        newValues: { status, reason },
-        severity: 'medium',
+        $lookup: {
+          from: 'members',
+          localField: 'member',
+          foreignField: '_id',
+          as: 'memberDoc',
+          pipeline: [{ $project: { firstName: 1, lastName: 1, email: 1, phone: 1, membershipStatus: 1, isActive: 1 } }],
+        },
+      },
+      { $unwind: { path: '$memberDoc', preserveNullAndEmptyArrays: true } },
+    ];
+
+    if (search) {
+      const regex = { $regex: search, $options: 'i' };
+      pipeline.push({
+        $match: {
+          $or: [
+            { 'memberDoc.firstName': regex },
+            { 'memberDoc.lastName': regex },
+            { 'memberDoc.email': regex },
+          ],
+        },
+      });
+    }
+
+    const countPipeline = [...pipeline, { $count: 'total' }];
+    pipeline.push(
+      {
+        $lookup: {
+          from: 'cohorts',
+          localField: 'cohort',
+          foreignField: '_id',
+          as: 'cohortDoc',
+          pipeline: [{ $project: { name: 1, code: 1, type: 1, status: 1 } }],
+        },
+      },
+      { $unwind: { path: '$cohortDoc', preserveNullAndEmptyArrays: true } },
+      { $sort: { [sortBy]: sortOrder === 'desc' ? -1 : 1 } },
+      { $skip: (page - 1) * cappedLimit },
+      { $limit: cappedLimit },
+      {
+        $project: {
+          _id: 1,
+          member: '$memberDoc',
+          cohort: '$cohortDoc',
+          status: 1,
+          enrollmentDate: 1,
+          completionDate: 1,
+          'attendance.attendancePercentage': 1,
+          'academicPerformance.overallGrade': 1,
+          outcome: 1,
+          tags: 1,
+        },
       },
     );
 
-    return savedTrainee;
+    const [data, countResult] = await Promise.all([
+      this.traineeModel.aggregate(pipeline),
+      this.traineeModel.aggregate(countPipeline),
+    ]);
+
+    const total = countResult[0]?.total || 0;
+    return {
+      data,
+      pagination: { page, limit: cappedLimit, pages: Math.ceil(total / cappedLimit), total },
+    };
+  }
+
+  async findOne(id: string): Promise<WorkerTrainee> {
+    const trainee = await this.traineeModel
+      .findById(id)
+      .populate('member', 'firstName lastName email phone membershipStatus isActive')
+      .populate('cohort', 'name code type status startDate endDate modules assignments')
+      .populate('assignedMentor', 'firstName lastName')
+      .populate('supervisor', 'firstName lastName')
+      .populate('assignedUnit', 'name type')
+      .populate('enrolledBy', 'firstName lastName')
+      .lean();
+    if (!trainee) throw new NotFoundException('Trainee not found');
+    return trainee as any;
+  }
+
+  async findByMember(memberId: string) {
+    return this.traineeModel
+      .find({ member: memberId })
+      .populate('cohort', 'name code type status startDate endDate')
+      .select('cohort status enrollmentDate completionDate attendance.attendancePercentage academicPerformance.overallGrade outcome')
+      .sort({ enrollmentDate: -1 })
+      .limit(50)
+      .lean();
+  }
+
+  // ── Update ────────────────────────────────────────────────
+
+  async update(id: string, dto: UpdateWorkerTraineeDto, updatedBy: any): Promise<WorkerTrainee> {
+    const trainee = await this.traineeModel.findById(id);
+    if (!trainee) throw new NotFoundException('Trainee not found');
+
+    const oldStatus = trainee.status;
+
+    if (dto.status) {
+      trainee.status = dto.status;
+      if (dto.status === WorkersTrainingStatus.COMPLETED && !trainee.completionDate) {
+        trainee.completionDate = new Date();
+      }
+      if (dto.status === WorkersTrainingStatus.DROPPED_OUT) {
+        trainee.dropoutDate = new Date();
+        if (dto.dropoutReason) trainee.dropoutReason = dto.dropoutReason;
+      }
+    }
+
+    if (dto.assignedMentor !== undefined) trainee.assignedMentor = dto.assignedMentor as any;
+    if (dto.supervisor !== undefined) trainee.supervisor = dto.supervisor as any;
+    if (dto.notes !== undefined) trainee.notes = dto.notes;
+    if (dto.tags) trainee.tags = dto.tags;
+    trainee.updatedBy = updatedBy._id;
+
+    const saved = await trainee.save();
+
+    await this.auditLogsService.logAction(
+      AuditAction.UPDATE, AuditEntity.MEMBER, saved._id.toString(), updatedBy,
+      { description: `Updated trainee${dto.status && dto.status !== oldStatus ? `: ${oldStatus} → ${dto.status}` : ''}`, severity: 'medium' },
+    );
+
+    return saved;
   }
 
   async assignToUnit(
@@ -252,306 +305,143 @@ export class WorkerTraineeService {
     outcome: TrainingOutcome,
     assignedBy: any,
   ): Promise<WorkerTrainee> {
-    const trainee = await this.workerTraineeModel.findById(traineeId);
-    if (!trainee) {
-      throw new NotFoundException('Worker trainee not found');
-    }
+    const trainee = await this.traineeModel.findById(traineeId);
+    if (!trainee) throw new NotFoundException('Trainee not found');
 
     trainee.assignedUnit = unitId as any;
     trainee.outcome = outcome;
     trainee.placementDate = new Date();
     trainee.placementApprovedBy = assignedBy._id;
     trainee.updatedBy = assignedBy._id;
-
-    const savedTrainee = await trainee.save();
+    const saved = await trainee.save();
 
     await this.auditLogsService.logAction(
-      AuditAction.UPDATE,
-      AuditEntity.MEMBER,
-      savedTrainee._id.toString(),
-      assignedBy,
-      {
-        description: `Assigned trainee to unit with outcome: ${outcome}`,
-        newValues: {
-          assignedUnit: unitId,
-          outcome,
-          placementDate: trainee.placementDate,
-        },
-        severity: 'medium',
-      },
+      AuditAction.UPDATE, AuditEntity.MEMBER, saved._id.toString(), assignedBy,
+      { description: `Assigned trainee to unit, outcome: ${outcome}`, severity: 'medium' },
     );
-
-    return savedTrainee;
+    return saved;
   }
+
+  async remove(id: string, deletedBy: any): Promise<void> {
+    const trainee = await this.traineeModel.findById(id);
+    if (!trainee) throw new NotFoundException('Trainee not found');
+
+    await this.traineeModel.deleteOne({ _id: id });
+    await this.cohortService.updateParticipantCount(trainee.cohort.toString(), -1);
+
+    await this.auditLogsService.logAction(
+      AuditAction.DELETE, AuditEntity.MEMBER, id, deletedBy,
+      { description: 'Removed trainee from cohort', oldValues: trainee.toObject(), severity: 'high' },
+    );
+  }
+
+  // ── Attendance & Grading ──────────────────────────────────
 
   async recordAttendance(
     traineeId: string,
-    sessionData: {
-      sessionId: string;
-      sessionDate: Date;
-      status: AttendanceStatus;
-      checkinTime?: Date;
-      checkoutTime?: Date;
-      notes?: string;
-    },
+    data: { sessionId: string; sessionDate: Date; status: AttendanceStatus; checkinTime?: Date; checkoutTime?: Date; notes?: string },
     markedBy: any,
   ): Promise<WorkerTrainee> {
-    const trainee = await this.workerTraineeModel.findById(traineeId);
-    if (!trainee) {
-      throw new NotFoundException('Worker trainee not found');
-    }
+    const trainee = await this.traineeModel.findById(traineeId);
+    if (!trainee) throw new NotFoundException('Trainee not found');
 
-    const attendanceRecord = {
-      ...sessionData,
-      sessionId: sessionData.sessionId as any,
-      markedBy: markedBy._id,
-    };
+    const record = { ...data, sessionId: data.sessionId as any, markedBy: markedBy._id };
+    const idx = trainee.attendanceRecords.findIndex(r => r.sessionId.toString() === data.sessionId);
 
-    const existingRecordIndex = trainee.attendanceRecords.findIndex(
-      (record) => record.sessionId.toString() === sessionData.sessionId,
-    );
-
-    if (existingRecordIndex >= 0) {
-      trainee.attendanceRecords[existingRecordIndex] = attendanceRecord;
+    if (idx >= 0) {
+      trainee.attendanceRecords[idx] = record;
     } else {
-      trainee.attendanceRecords.push(attendanceRecord);
+      trainee.attendanceRecords.push(record);
       trainee.attendance.totalSessions += 1;
     }
 
-    if (sessionData.status === AttendanceStatus.PRESENT) {
-      trainee.attendance.attendedSessions += 1;
-    } else if (sessionData.status === AttendanceStatus.EXCUSED) {
-      trainee.attendance.excusedAbsences += 1;
-    }
+    const attended = trainee.attendanceRecords.filter(r => r.status === AttendanceStatus.PRESENT || r.status === AttendanceStatus.LATE).length;
+    trainee.attendance.attendedSessions = attended;
+    trainee.attendance.attendancePercentage = trainee.attendance.totalSessions > 0
+      ? Math.round((attended / trainee.attendance.totalSessions) * 100)
+      : 0;
+    trainee.attendance.excusedAbsences = trainee.attendanceRecords.filter(r => r.status === AttendanceStatus.EXCUSED).length;
 
-    trainee.attendance.attendancePercentage =
-      trainee.attendance.totalSessions > 0
-        ? (trainee.attendance.attendedSessions /
-            trainee.attendance.totalSessions) *
-          100
-        : 0;
-
-    const savedTrainee = await trainee.save();
-
-    await this.auditLogsService.logAction(
-      AuditAction.UPDATE,
-      AuditEntity.MEMBER,
-      savedTrainee._id.toString(),
-      markedBy,
-      {
-        description: `Recorded attendance: ${sessionData.status}`,
-        newValues: { attendanceRecord, attendance: trainee.attendance },
-        severity: 'low',
-      },
-    );
-
-    return savedTrainee;
+    return trainee.save();
   }
 
-  async recordAssignmentGrade(
+  async gradeAssignment(
     traineeId: string,
-    assignmentData: {
-      assignmentId: string;
-      title: string;
-      score: number;
-      maxScore: number;
-      grade?: string;
-      feedback?: string;
-    },
+    data: { assignmentId: string; title: string; score: number; maxScore: number; grade?: string; feedback?: string },
     gradedBy: any,
   ): Promise<WorkerTrainee> {
-    const trainee = await this.workerTraineeModel.findById(traineeId);
-    if (!trainee) {
-      throw new NotFoundException('Worker trainee not found');
-    }
+    const trainee = await this.traineeModel.findById(traineeId);
+    if (!trainee) throw new NotFoundException('Trainee not found');
 
-    const existingAssignmentIndex = trainee.assignments.findIndex(
-      (assignment) =>
-        assignment.assignmentId.toString() === assignmentData.assignmentId,
-    );
+    const idx = trainee.assignments.findIndex(a => a.assignmentId.toString() === data.assignmentId);
+    if (idx < 0) throw new NotFoundException('Assignment not found for this trainee');
 
-    if (existingAssignmentIndex >= 0) {
-      const existingAssignment = trainee.assignments[existingAssignmentIndex];
-      trainee.assignments[existingAssignmentIndex] = {
-        ...existingAssignment,
-        ...assignmentData,
-        assignmentId: assignmentData.assignmentId as any,
-        status: AssignmentStatus.GRADED,
-        gradedBy: gradedBy._id,
-      };
-    } else {
-      throw new NotFoundException('Assignment not found for this trainee');
-    }
+    trainee.assignments[idx] = {
+      ...trainee.assignments[idx],
+      ...data,
+      assignmentId: data.assignmentId as any,
+      status: AssignmentStatus.GRADED,
+      gradedBy: gradedBy._id,
+    };
 
-    this.calculateAcademicPerformance(trainee);
-
-    const savedTrainee = await trainee.save();
-
-    await this.auditLogsService.logAction(
-      AuditAction.UPDATE,
-      AuditEntity.MEMBER,
-      savedTrainee._id.toString(),
-      gradedBy,
-      {
-        description: `Graded assignment: ${assignmentData.title} - ${assignmentData.score}/${assignmentData.maxScore}`,
-        newValues: {
-          assignment: assignmentData,
-          academicPerformance: trainee.academicPerformance,
-        },
-        severity: 'low',
-      },
-    );
-
-    return savedTrainee;
+    this.recalcAcademics(trainee);
+    return trainee.save();
   }
 
-  private calculateAcademicPerformance(trainee: WorkerTrainee): void {
-    const gradedAssignments = trainee.assignments.filter(
-      (a) => a.status === AssignmentStatus.GRADED && a.score !== undefined,
-    );
+  private recalcAcademics(trainee: WorkerTrainee): void {
+    const graded = trainee.assignments.filter(a => a.status === AssignmentStatus.GRADED && a.score !== undefined);
+    if (!graded.length) return;
 
-    if (gradedAssignments.length === 0) {
-      return;
-    }
+    const totalScore = graded.reduce((s, a) => s + (a.score || 0), 0);
+    const totalMax = graded.reduce((s, a) => s + a.maxScore, 0);
+    const pct = totalMax > 0 ? (totalScore / totalMax) * 100 : 0;
 
-    const totalScore = gradedAssignments.reduce((sum, a) => sum + (a.score || 0), 0);
-    const totalMaxScore = gradedAssignments.reduce(
-      (sum, a) => sum + a.maxScore,
-      0,
-    );
-
-    trainee.academicPerformance.totalAssignments = trainee.assignments.length;
-    trainee.academicPerformance.gradedAssignments = gradedAssignments.length;
-    trainee.academicPerformance.averageScore =
-      totalMaxScore > 0 ? (totalScore / totalMaxScore) * 100 : 0;
-    trainee.academicPerformance.overallGrade =
-      trainee.academicPerformance.averageScore;
-    trainee.academicPerformance.passedAssignments = gradedAssignments.filter(
-      (a) => ((a.score || 0) / a.maxScore) * 100 >= 60,
-    ).length;
+    trainee.academicPerformance = {
+      totalAssignments: trainee.assignments.length,
+      submittedAssignments: trainee.assignments.filter(a => a.status !== AssignmentStatus.NOT_SUBMITTED).length,
+      gradedAssignments: graded.length,
+      passedAssignments: graded.filter(a => ((a.score || 0) / a.maxScore) * 100 >= 60).length,
+      averageScore: Math.round(pct * 10) / 10,
+      overallGrade: Math.round(pct * 10) / 10,
+    };
   }
 
-  async getTraineeStatistics(cohortId?: string, branchId?: string) {
-    const matchStage: any = {};
-    if (branchId) matchStage.branch = new Types.ObjectId(branchId);
-    if (cohortId) matchStage.cohort = cohortId;
+  // ── Statistics ─────────────────────────────────────────────
 
-    const pipeline: any[] = [
-      { $match: matchStage },
+  async getStatistics(cohortId?: string, branchId?: string) {
+    const match: any = {};
+    if (branchId) match.branch = new Types.ObjectId(branchId);
+    if (cohortId) match.cohort = new Types.ObjectId(cohortId);
+
+    const [result] = await this.traineeModel.aggregate([
+      { $match: match },
       {
         $facet: {
-          statusCounts: [
-            { $group: { _id: '$status', count: { $sum: 1 } } },
-            { $sort: { count: -1 } },
-          ],
-          outcomeCounts: [
-            { $match: { outcome: { $exists: true } } },
+          byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+          byOutcome: [
+            { $match: { outcome: { $exists: true, $ne: null } } },
             { $group: { _id: '$outcome', count: { $sum: 1 } } },
-            { $sort: { count: -1 } },
           ],
-          performanceStats: [
-            {
-              $group: {
-                _id: null,
-                averageAttendance: { $avg: '$attendance.attendancePercentage' },
-                averageGrade: { $avg: '$academicPerformance.overallGrade' },
-                totalTrainees: { $sum: 1 },
-              },
+          totals: [{
+            $group: {
+              _id: null,
+              total: { $sum: 1 },
+              avgAttendance: { $avg: '$attendance.attendancePercentage' },
+              avgGrade: { $avg: '$academicPerformance.overallGrade' },
             },
-          ],
-          placementStats: [
-            { $match: { assignedUnit: { $exists: true } } },
-            {
-              $group: {
-                _id: '$assignedUnit',
-                count: { $sum: 1 },
-              },
-            },
-            { $sort: { count: -1 } },
-          ],
+          }],
         },
       },
-    ];
+    ]);
 
-    const [result] = await this.workerTraineeModel.aggregate(pipeline).exec();
+    const totals = result.totals[0] || { total: 0, avgAttendance: 0, avgGrade: 0 };
 
     return {
-      statusCounts: result.statusCounts,
-      outcomeCounts: result.outcomeCounts,
-      performanceStats: result.performanceStats[0] || {
-        averageAttendance: 0,
-        averageGrade: 0,
-        totalTrainees: 0,
-      },
-      placementStats: result.placementStats,
+      totalTrainees: totals.total,
+      avgAttendance: Math.round((totals.avgAttendance || 0) * 10) / 10,
+      avgGrade: Math.round((totals.avgGrade || 0) * 10) / 10,
+      byStatus: result.byStatus,
+      byOutcome: result.byOutcome,
     };
-  }
-
-  async bulkEnrollFromForm(enrollmentData: {
-    cohortId: string;
-    trainees: Array<{
-      firstName: string;
-      lastName: string;
-      email: string;
-      phone: string;
-      emergencyContact?: string;
-      emergencyPhone?: string;
-      medicalNotes?: string;
-      dietaryRestrictions?: string;
-      hasTransportation?: boolean;
-      needsAccommodation?: boolean;
-      accommodationDetails?: string;
-    }>;
-  }) {
-    const cohort = await this.cohortModel.findById(enrollmentData.cohortId);
-    if (!cohort) {
-      throw new NotFoundException('Cohort not found');
-    }
-
-    if (cohort.status !== CohortStatus.REGISTRATION_OPEN) {
-      throw new BadRequestException('Registration is not open for this cohort');
-    }
-
-    const results = {
-      successful: [],
-      failed: [],
-      total: enrollmentData.trainees.length,
-    };
-
-    for (const traineeData of enrollmentData.trainees) {
-      try {
-        const trainee = new this.workerTraineeModel({
-          member: null,
-          cohort: enrollmentData.cohortId,
-          status: WorkersTrainingStatus.REGISTERED,
-          enrolledBy: null,
-          emergencyContact: traineeData.emergencyContact,
-          emergencyPhone: traineeData.emergencyPhone,
-          medicalNotes: traineeData.medicalNotes,
-          dietaryRestrictions: traineeData.dietaryRestrictions,
-          hasTransportation: traineeData.hasTransportation || false,
-          needsAccommodation: traineeData.needsAccommodation || false,
-          accommodationDetails: traineeData.accommodationDetails,
-        });
-
-        const savedTrainee = await trainee.save();
-        (results.successful as any[]).push({
-          ...traineeData,
-          traineeId: savedTrainee._id,
-        });
-
-        await this.cohortService.updateParticipantCount(
-          enrollmentData.cohortId,
-          1,
-        );
-      } catch (error) {
-        (results.failed as any[]).push({
-          ...traineeData,
-          error: error.message,
-        });
-      }
-    }
-
-    return results;
   }
 }

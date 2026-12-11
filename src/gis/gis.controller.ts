@@ -1,8 +1,6 @@
 import {
   Controller,
   Get,
-  Post,
-  Body,
   Param,
   Query,
   UseGuards,
@@ -14,7 +12,7 @@ import { RequirePermission } from '../roles/decorators/require-permission.decora
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { GisService } from './gis.service';
 import { GisPermission } from './permissions';
-import { QueryGisDashboardDto, QueryGisTrendsDto } from './dto/query-gis.dto';
+import { QueryGisDashboardDto } from './dto/query-gis.dto';
 
 @ApiTags('Growth Intelligence System')
 @ApiBearerAuth()
@@ -34,22 +32,6 @@ export class GisController {
     const startDate = query.startDate ? new Date(query.startDate) : undefined;
     const endDate = query.endDate ? new Date(query.endDate) : undefined;
     const data = await this.gisService.getDashboard(branch, startDate, endDate);
-    return { data };
-  }
-
-  @Get('trends')
-  @ApiOperation({ summary: 'Trend data from snapshots' })
-  @RequirePermission(GisPermission.VIEW_TRENDS)
-  async getTrends(
-    @CurrentUser() user: any,
-    @Query() query: QueryGisTrendsDto,
-  ) {
-    const branch = query.branch || undefined;
-    const data = await this.gisService.getTrends(
-      branch,
-      query.months ? parseInt(query.months, 10) : 6,
-      query.period || 'weekly',
-    );
     return { data };
   }
 
@@ -83,19 +65,5 @@ export class GisController {
   async getMemberJourney(@Param('id') id: string) {
     const data = await this.gisService.getMemberJourney(id);
     return { data };
-  }
-
-  @Post('snapshot')
-  @ApiOperation({ summary: 'Manually trigger a GIS snapshot (admin)' })
-  @RequirePermission(GisPermission.VIEW_DASHBOARD)
-  async triggerSnapshot(
-    @Body() body: { branch?: string },
-  ) {
-    if (body.branch) {
-      const data = await this.gisService.takeSnapshot(body.branch, 'weekly');
-      return { data, message: 'Snapshot created' };
-    }
-    const data = await this.gisService.takeSnapshotAllBranches('weekly');
-    return { data, message: 'Snapshots created for all branches' };
   }
 }

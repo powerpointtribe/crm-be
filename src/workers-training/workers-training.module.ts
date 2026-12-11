@@ -8,8 +8,6 @@ import { Cohort, CohortSchema } from './schemas/cohort.schema';
 import { WorkerTrainee, WorkerTraineeSchema } from './schemas/worker-trainee.schema';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { MembersModule } from '../members/members.module';
-import { GroupsModule } from '../groups/groups.module';
-import { NotificationsModule } from '../notifications/notifications.module';
 import { RolesModule } from '../roles/roles.module';
 
 @Module({
@@ -21,8 +19,6 @@ import { RolesModule } from '../roles/roles.module';
     ]),
     AuditLogsModule,
     MembersModule,
-    GroupsModule,
-    NotificationsModule,
   ],
   controllers: [CohortController, WorkerTraineeController],
   providers: [CohortService, WorkerTraineeService],

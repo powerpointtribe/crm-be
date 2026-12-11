@@ -2,8 +2,6 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { GisController } from './gis.controller';
 import { GisService } from './gis.service';
-import { GisCronService } from './gis-cron.service';
-import { GisSnapshot, GisSnapshotSchema } from './schemas/gis-snapshot.schema';
 import { Member, MemberSchema } from '../members/schemas/member.schema';
 import { FirstTimer, FirstTimerSchema } from '../first-timers/schemas/first-timer.schema';
 import {
@@ -20,13 +18,16 @@ import {
   WorkerTraineeSchema,
 } from '../workers-training/schemas/worker-trainee.schema';
 import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
+import {
+  WorkforceRating,
+  WorkforceRatingSchema,
+} from '../workforce-rating/schemas/workforce-rating.schema';
 import { RolesModule } from '../roles/roles.module';
 import { CommonModule } from '../common/common.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
-      { name: GisSnapshot.name, schema: GisSnapshotSchema },
       { name: Member.name, schema: MemberSchema },
       { name: FirstTimer.name, schema: FirstTimerSchema },
       { name: ServiceAttendance.name, schema: ServiceAttendanceSchema },
@@ -34,12 +35,13 @@ import { CommonModule } from '../common/common.module';
       { name: Group.name, schema: GroupSchema },
       { name: WorkerTrainee.name, schema: WorkerTraineeSchema },
       { name: Branch.name, schema: BranchSchema },
+      { name: WorkforceRating.name, schema: WorkforceRatingSchema },
     ]),
     RolesModule,
     CommonModule,
   ],
   controllers: [GisController],
-  providers: [GisService, GisCronService],
+  providers: [GisService],
   exports: [GisService],
 })
 export class GisModule {}
