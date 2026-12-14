@@ -61,16 +61,41 @@ export class FinanceService {
    * Generate a unique reference number for requisitions
    * Format: REQ-YYYY-NNNNNN (e.g., REQ-2024-000123)
    * Uses atomic findOneAndUpdate to prevent race conditions.
+   * Retries on duplicate key errors by re-syncing the counter.
    */
-  private async generateReferenceNumber(): Promise<string> {
+  private async generateReferenceNumber(retries = 3): Promise<string> {
     const year = new Date().getFullYear();
     const counterId = `requisition-${year}`;
-    const counter = await this.counterModel.findOneAndUpdate(
-      { _id: counterId },
-      { $inc: { seq: 1 } },
-      { upsert: true, returnDocument: 'after' },
-    );
-    return `REQ-${year}-${counter.seq.toString().padStart(6, '0')}`;
+
+    for (let attempt = 0; attempt < retries; attempt++) {
+      const counter = await this.counterModel.findOneAndUpdate(
+        { _id: counterId },
+        { $inc: { seq: 1 } },
+        { upsert: true, returnDocument: 'after' },
+      );
+      const ref = `REQ-${year}-${counter.seq.toString().padStart(6, '0')}`;
+
+      const exists = await this.requisitionModel.exists({ referenceNumber: ref });
+      if (!exists) return ref;
+
+      this.logger.warn(`Reference ${ref} already exists, re-syncing counter (attempt ${attempt + 1})`);
+      const highest = await this.requisitionModel
+        .findOne({ referenceNumber: { $regex: `^REQ-${year}-` } })
+        .sort({ referenceNumber: -1 })
+        .select('referenceNumber')
+        .lean();
+      if (highest?.referenceNumber) {
+        const maxSeq = parseInt(highest.referenceNumber.replace(`REQ-${year}-`, ''), 10);
+        if (maxSeq >= counter.seq) {
+          await this.counterModel.updateOne(
+            { _id: counterId },
+            { $set: { seq: maxSeq } },
+          );
+        }
+      }
+    }
+
+    throw new BadRequestException('Unable to generate a unique reference number. Please try again.');
   }
 
   /**
