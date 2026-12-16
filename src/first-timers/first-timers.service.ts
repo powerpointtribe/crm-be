@@ -20,6 +20,7 @@ import {
 import { QueryBuilder } from '../common/utils/query-builder.util';
 import { CSVParserUtil } from '../common/utils/csv-parser.util';
 import { EngagementStatus } from '../common/enums/engagement-status.enum';
+import { IntegrationStage } from '../common/enums/integration-stage.enum';
 import { MembershipStatus } from '../common/enums/member-status.enum';
 import { validate } from 'class-validator';
 import { plainToClass } from 'class-transformer';
@@ -124,7 +125,7 @@ export class FirstTimersService {
       servingInterests: createFirstTimerDto.servingInterests || [],
       followUpCount: 0,
       lastStatusChange: new Date(),
-      interestedInJoining: createFirstTimerDto.interestedInJoining || false,
+      interestedInJoining: createFirstTimerDto.interestedInJoining,
       // Include duplicate tracking information
       hasDuplicatePhone: duplicateTracking.hasDuplicatePhone,
       hasDuplicateEmail: duplicateTracking.hasDuplicateEmail,
@@ -1601,7 +1602,7 @@ export class FirstTimersService {
   async findInterestedFirstTimers(): Promise<FirstTimerDocument[]> {
     return this.firstTimerModel.find({
       isActive: true,
-      interestedInJoining: true,
+      interestedInJoining: 'yes',
       status: { $nin: [EngagementStatus.CLOSED] },
       remindersSent: { $lt: 3 },
     }).limit(1000);
@@ -2376,7 +2377,7 @@ export class FirstTimersService {
             memberCreatedAt: new Date(),
             assignedDistrict: districtId,
             districtAssignmentDate: new Date(),
-            integrationStage: 'assigned_to_district',
+            integrationStage: IntegrationStage.ASSIGNED_TO_DISTRICT,
             integrationStageDate: new Date(),
           },
         },

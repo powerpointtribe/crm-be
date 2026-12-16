@@ -291,6 +291,10 @@ export class WorkerTraineeService {
 
     const saved = await trainee.save();
 
+    if (dto.status === WorkersTrainingStatus.COMPLETED && oldStatus !== WorkersTrainingStatus.COMPLETED) {
+      await this.membersService.markFoundationClassCompleted(trainee.member.toString());
+    }
+
     await this.auditLogsService.logAction(
       AuditAction.UPDATE, AuditEntity.MEMBER, saved._id.toString(), updatedBy,
       { description: `Updated trainee${dto.status && dto.status !== oldStatus ? `: ${oldStatus} → ${dto.status}` : ''}`, severity: 'medium' },
@@ -313,7 +317,21 @@ export class WorkerTraineeService {
     trainee.placementDate = new Date();
     trainee.placementApprovedBy = assignedBy._id;
     trainee.updatedBy = assignedBy._id;
+
+    if (!trainee.completionDate) {
+      trainee.completionDate = new Date();
+    }
+    if (trainee.status !== WorkersTrainingStatus.COMPLETED) {
+      trainee.status = WorkersTrainingStatus.COMPLETED;
+    }
+
     const saved = await trainee.save();
+
+    const memberId = trainee.member.toString();
+    await Promise.all([
+      this.membersService.assignToUnit(memberId, unitId),
+      this.membersService.markFoundationClassCompleted(memberId),
+    ]);
 
     await this.auditLogsService.logAction(
       AuditAction.UPDATE, AuditEntity.MEMBER, saved._id.toString(), assignedBy,

@@ -22,6 +22,7 @@ import {
   WorkforceRating,
   WorkforceRatingDocument,
 } from '../workforce-rating/schemas/workforce-rating.schema';
+import { FunnelStage } from '../common/enums/funnel-stage.enum';
 import { MembershipStatus } from '../common/enums/member-status.enum';
 import { GroupType } from '../common/enums/group-types.enum';
 import { WorkersTrainingStatus } from '../common/enums/workers-training.enum';
@@ -277,23 +278,19 @@ export class GisService {
     const dateRange = rangeStart ? { $gte: rangeStart, $lte: now } : { $gte: periodStart };
     const attendanceDateRange = rangeStart ? { $gte: rangeStart, $lte: now } : { $gte: attendanceWindow };
 
+    const firstTimerPeriodFilter = { ...branchFilter, dateOfVisit: dateRange };
+    const presentStatuses = [AttendanceStatus.PRESENT, AttendanceStatus.LATE];
+
     const [
       totalActiveMembers,
       sundayAttendance,
-      firstTimerCount,
-      firstTimerConverted,
-      firstTimerTotal,
-      attendedInPeriod,
+      firstTimerStats,
+      distinctAttendanceCounts,
       newMembersThisMonth,
-      districtMeetingAttendees,
-      unitMeetingAttendees,
-      unitServiceAttendees,
       lxlAndAboveCount,
       inTraining,
       workforceRating,
       attritionCount,
-      followedUp,
-      totalFirstTimersMonth,
     ] = await Promise.all([
       // 1. Total active members
       this.memberModel.countDocuments(activeFilter),
@@ -301,52 +298,79 @@ export class GisService {
       // 2. Average Sunday attendance from actual records
       this.deriveAvgSundayAttendance(branchFilter, attendanceDateRange),
 
-      // 3. First-timer count in period
-      this.firstTimerModel.countDocuments({ ...branchFilter, dateOfVisit: dateRange }),
+      // 3+4+13. First-timer counts in a single aggregation (total, converted, followed-up)
+      this.firstTimerModel.aggregate([
+        { $match: firstTimerPeriodFilter },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            converted: { $sum: { $cond: ['$converted', 1, 0] } },
+            followedUp: { $sum: { $cond: [{ $gte: ['$followUpCount', 1] }, 1, 0] } },
+          },
+        },
+      ]).then((r) => r[0] || { total: 0, converted: 0, followedUp: 0 }),
 
-      // 4a. First-timers converted in the SAME date range (not hardcoded 90 days)
-      this.firstTimerModel.countDocuments({ ...branchFilter, dateOfVisit: dateRange, converted: true }),
-
-      // 4b. Total first-timers in period (for conversion rate)
-      this.firstTimerModel.countDocuments({ ...branchFilter, dateOfVisit: dateRange }),
-
-      // 5. Members who attended at least once in period (for retention)
-      this.attendanceModel
-        .distinct('member', { ...branchFilter, serviceDate: dateRange })
-        .then((ids) => ids.length),
+      // 5+7a+7b. Distinct member attendance counts in a single aggregation
+      this.attendanceModel.aggregate([
+        {
+          $match: {
+            ...branchFilter,
+            serviceDate: dateRange,
+          },
+        },
+        {
+          $group: {
+            _id: '$member',
+            hadPresent: {
+              $max: {
+                $cond: [{ $in: ['$status', presentStatuses] }, 1, 0],
+              },
+            },
+            hadDistrictPresent: {
+              $max: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$serviceType', ServiceType.DISTRICT_MEETING] },
+                      { $in: ['$status', presentStatuses] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            hadUnitPresent: {
+              $max: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$serviceType', ServiceType.UNIT_MEETING] },
+                      { $in: ['$status', presentStatuses] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            count: { $sum: 1 },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            attendedInPeriod: { $sum: '$hadPresent' },
+            districtMeetingAttendees: { $sum: '$hadDistrictPresent' },
+            unitMeetingAttendees: { $sum: '$hadUnitPresent' },
+            regularAttendees: { $sum: { $cond: [{ $gte: ['$count', 4] }, 1, 0] } },
+          },
+        },
+      ]).then((r) => r[0] || { attendedInPeriod: 0, districtMeetingAttendees: 0, unitMeetingAttendees: 0, regularAttendees: 0 }),
 
       // 6. New members in period
       this.memberModel.countDocuments({ ...activeFilter, dateJoined: dateRange }),
-
-      // 7a. District participation: distinct members attending DISTRICT_MEETING
-      this.attendanceModel
-        .distinct('member', {
-          ...branchFilter,
-          serviceType: ServiceType.DISTRICT_MEETING,
-          status: { $in: [AttendanceStatus.PRESENT, AttendanceStatus.LATE] },
-          serviceDate: dateRange,
-        })
-        .then((ids) => ids.length),
-
-      // 7b. Unit participation: distinct members attending UNIT_MEETING
-      this.attendanceModel
-        .distinct('member', {
-          ...branchFilter,
-          serviceType: ServiceType.UNIT_MEETING,
-          status: { $in: [AttendanceStatus.PRESENT, AttendanceStatus.LATE] },
-          serviceDate: dateRange,
-        })
-        .then((ids) => ids.length),
-
-      // 8. Serving: distinct members who attended unit meetings (actual service participation)
-      this.attendanceModel
-        .distinct('member', {
-          ...branchFilter,
-          serviceType: ServiceType.UNIT_MEETING,
-          status: { $in: [AttendanceStatus.PRESENT, AttendanceStatus.LATE] },
-          serviceDate: dateRange,
-        })
-        .then((ids) => ids.length),
 
       // 9. LXL and above (leadership count)
       this.memberModel.countDocuments({
@@ -369,13 +393,17 @@ export class GisService {
         membershipStatus: { $in: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
         exitDate: dateRange,
       }),
-
-      // 13a. First-timers who got at least one follow-up in period
-      this.firstTimerModel.countDocuments({ ...branchFilter, dateOfVisit: dateRange, followUpCount: { $gte: 1 } }),
-
-      // 13b. Total first-timers in period (for follow-up rate)
-      this.firstTimerModel.countDocuments({ ...branchFilter, dateOfVisit: dateRange }),
     ]);
+
+    const firstTimerCount = firstTimerStats.total;
+    const firstTimerConverted = firstTimerStats.converted;
+    const firstTimerTotal = firstTimerStats.total;
+    const followedUp = firstTimerStats.followedUp;
+    const totalFirstTimersMonth = firstTimerStats.total;
+    const attendedInPeriod = distinctAttendanceCounts.attendedInPeriod;
+    const districtMeetingAttendees = distinctAttendanceCounts.districtMeetingAttendees;
+    const unitMeetingAttendees = distinctAttendanceCounts.unitMeetingAttendees;
+    const unitServiceAttendees = unitMeetingAttendees;
 
     // Inactive: not present 1+ meeting/week for at least 4 of the last 10 weeks
     const inactiveMembers = await this.computeInactiveCount(branchFilter, activeFilter, now);
@@ -409,26 +437,19 @@ export class GisService {
     const followUpRate =
       totalFirstTimersMonth > 0 ? Math.round((followedUp / totalFirstTimersMonth) * 1000) / 10 : 0;
 
-    const [regularAttendees, exitReasons] = await Promise.all([
-      this.attendanceModel.aggregate([
-        { $match: { ...branchFilter, serviceDate: dateRange } },
-        { $group: { _id: '$member', count: { $sum: 1 } } },
-        { $match: { count: { $gte: 4 } } },
-        { $count: 'total' },
-      ]).then((r) => r[0]?.total || 0),
+    const regularAttendees = distinctAttendanceCounts.regularAttendees;
 
-      this.memberModel.aggregate([
-        {
-          $match: {
-            ...branchFilter,
-            membershipStatus: { $in: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
-            exitDate: dateRange,
-          },
+    const exitReasons = await this.memberModel.aggregate([
+      {
+        $match: {
+          ...branchFilter,
+          membershipStatus: { $in: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
+          exitDate: dateRange,
         },
-        { $group: { _id: { $ifNull: ['$exitReason', 'Not specified'] }, count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-      ]).then((r) => r.map((item) => ({ reason: item._id, count: item.count }))),
-    ]);
+      },
+      { $group: { _id: { $ifNull: ['$exitReason', 'Not specified'] }, count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+    ]).then((r) => r.map((item) => ({ reason: item._id, count: item.count })));
 
     return {
       totalActiveMembers,
@@ -467,38 +488,32 @@ export class GisService {
       membershipStatus: { $nin: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
     };
 
-    const [
-      reachCount,
-      visitCount,
-      allMembers,
-      membersInDistricts,
-      completedFoundation,
-      membersInUnits,
-      leadersCount,
-    ] = await Promise.all([
+    const [reachCount, visitCount, memberCounts] = await Promise.all([
       this.deriveTotalReach(branchFilter, dateRange),
       this.firstTimerModel.countDocuments({ ...branchFilter, dateOfVisit: dateRange }),
-      this.memberModel.countDocuments(activeFilter),
-      this.memberModel.countDocuments({ ...activeFilter, district: { $ne: null } }),
-      this.memberModel.countDocuments({
-        ...activeFilter,
-        'spiritualJourney.foundationClass.completed': true,
-      }),
-      this.memberModel.countDocuments({ ...activeFilter, unit: { $ne: null } }),
-      this.memberModel.countDocuments({
-        ...activeFilter,
-        membershipStatus: { $in: LEADER_STATUSES },
-      }),
+      this.memberModel.aggregate([
+        { $match: activeFilter },
+        {
+          $group: {
+            _id: null,
+            connect: { $sum: 1 },
+            belong: { $sum: { $cond: [{ $ne: ['$district', null] }, 1, 0] } },
+            grow: { $sum: { $cond: [{ $eq: ['$spiritualJourney.foundationClass.completed', true] }, 1, 0] } },
+            serve: { $sum: { $cond: [{ $ne: ['$unit', null] }, 1, 0] } },
+            lead: { $sum: { $cond: [{ $in: ['$membershipStatus', LEADER_STATUSES] }, 1, 0] } },
+          },
+        },
+      ]).then((r) => r[0] || { connect: 0, belong: 0, grow: 0, serve: 0, lead: 0 }),
     ]);
 
     return {
       reach: reachCount,
       visit: visitCount,
-      connect: allMembers,
-      belong: membersInDistricts,
-      grow: completedFoundation,
-      serve: membersInUnits,
-      lead: leadersCount,
+      connect: memberCounts.connect,
+      belong: memberCounts.belong,
+      grow: memberCounts.grow,
+      serve: memberCounts.serve,
+      lead: memberCounts.lead,
       multiply: 0,
     };
   }
@@ -705,19 +720,19 @@ export class GisService {
     member: MemberDocument,
     attendanceCount: number,
     inTraining: any,
-  ): string {
+  ): FunnelStage {
     const status = member.membershipStatus;
 
-    if (LEADER_STATUSES.includes(status as MembershipStatus)) return 'lead';
-    if (member.unit) return 'serve';
+    if (LEADER_STATUSES.includes(status as MembershipStatus)) return FunnelStage.LEAD;
+    if (member.unit) return FunnelStage.SERVE;
     if (
       member.spiritualJourney?.foundationClass?.completed ||
       member.spiritualJourney?.baptismClass?.completed ||
       inTraining
     )
-      return 'grow';
-    if (member.district) return 'belong';
-    return 'connect';
+      return FunnelStage.GROW;
+    if (member.district) return FunnelStage.BELONG;
+    return FunnelStage.CONNECT;
   }
 
   // --- Directorate view ---

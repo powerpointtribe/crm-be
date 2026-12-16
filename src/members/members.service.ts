@@ -1321,6 +1321,25 @@ export class MembersService {
       .exec() as Promise<MemberDocument>;
   }
 
+  async markFoundationClassCompleted(memberId: string): Promise<MemberDocument> {
+    const member = await this.memberModel.findByIdAndUpdate(
+      memberId,
+      {
+        $set: {
+          'spiritualJourney.foundationClass.completed': true,
+          'spiritualJourney.foundationClass.completionDate': new Date(),
+        },
+      },
+      { new: true },
+    );
+
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+
+    return member;
+  }
+
   async removeFromUnit(memberId: string): Promise<MemberDocument> {
     const member = await this.memberModel.findByIdAndUpdate(
       memberId,

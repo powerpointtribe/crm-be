@@ -175,15 +175,19 @@ export class R2StorageService {
     folder = 'church-management',
     filename = 'file',
     contentType = 'application/octet-stream',
+    exactKey?: string,
   ): Promise<{ uploadUrl: string; key: string; publicUrl: string }> {
-    const key = this.buildKey(folder, filename);
+    const key = exactKey || this.buildKey(folder, filename);
+    const cacheControl = exactKey
+      ? 'public, max-age=60, s-maxage=0, must-revalidate'
+      : 'public, max-age=31536000, immutable';
     const uploadUrl = await getSignedUrl(
       this.s3,
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
         ContentType: contentType,
-        CacheControl: 'public, max-age=31536000, immutable',
+        CacheControl: cacheControl,
       }),
       { expiresIn: 600 },
     );

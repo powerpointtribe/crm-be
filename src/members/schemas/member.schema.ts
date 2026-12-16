@@ -473,3 +473,11 @@ MemberSchema.index({ isActive: 1 });
 MemberSchema.index({ accountType: 1 });
 MemberSchema.index({ exitDate: -1 });
 MemberSchema.index({ exitReason: 1 });
+
+// GIS funnel indexes
+MemberSchema.index({ isActive: 1, membershipStatus: 1, branch: 1 }); // activeFilter base
+MemberSchema.index({ isActive: 1, membershipStatus: 1, district: 1 }); // Belong stage
+MemberSchema.index({ isActive: 1, membershipStatus: 1, unit: 1 }); // Serve stage
+MemberSchema.index({ isActive: 1, membershipStatus: 1, 'spiritualJourney.foundationClass.completed': 1 }); // Grow stage
+MemberSchema.index({ isActive: 1, membershipStatus: 1, dateJoined: -1 }); // New members in period
+MemberSchema.index({ membershipStatus: 1, exitDate: -1 }); // Attrition query
