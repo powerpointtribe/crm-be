@@ -38,10 +38,28 @@ export class WorkforceRatingService {
         ],
         isActive: true,
       })
-      .select('_id name type branch')
+      .select('_id name type branch linkedUnits members currentMemberCount')
       .populate('branch', '_id name')
       .limit(50)
       .lean();
+
+    // For ministry groups, populate linkedUnits with unit details
+    for (const g of groups) {
+      if (
+        (g.type === 'ministry' || g.type === 'committee') &&
+        g.linkedUnits?.length
+      ) {
+        const unitIds = g.linkedUnits.map(
+          (id) => new Types.ObjectId(String(id)),
+        );
+        g.linkedUnits = await this.groupModel
+          .find({ _id: { $in: unitIds }, isActive: true })
+          .select('_id name type members currentMemberCount unitHead')
+          .populate('unitHead', '_id firstName lastName')
+          .lean();
+      }
+    }
+
     return groups;
   }
 

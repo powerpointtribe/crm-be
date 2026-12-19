@@ -55,18 +55,85 @@ export class GisService {
     @InjectModel(WorkforceRating.name) private readonly workforceRatingModel: Model<WorkforceRatingDocument>,
   ) {}
 
-  async getDashboard(branch?: string, startDate?: Date, endDate?: Date) {
+  async getDashboard(
+    branch?: string,
+    startDate?: Date,
+    endDate?: Date,
+    scope: { type: 'global' | 'district' | 'unit' | 'ministry'; id?: string } = { type: 'global' },
+  ) {
     const branchId = branch ? new Types.ObjectId(branch) : undefined;
     const end = endDate || new Date();
     const start = startDate || undefined;
 
+    const scopeMemberIds = await this.resolveScopeMemberIds(scope);
+
     const [metrics, funnel, dataFlags] = await Promise.all([
-      this.computeMetrics(branchId, end, start),
-      this.computeFunnel(branchId, end, start),
-      this.checkDataIntegrity(branchId, end, start),
+      this.computeMetrics(branchId, end, start, scopeMemberIds),
+      this.computeFunnel(branchId, end, start, scopeMemberIds),
+      this.checkDataIntegrity(branchId, end, start, scopeMemberIds),
     ]);
 
-    return { metrics, funnel, dataFlags };
+    return { metrics, funnel, dataFlags, scope: scope.type };
+  }
+
+  private async resolveScopeMemberIds(
+    scope: { type: string; id?: string },
+  ): Promise<Types.ObjectId[] | undefined> {
+    if (scope.type === 'global' || !scope.id) return undefined;
+
+    if (scope.type === 'district' || scope.type === 'unit') {
+      const group = await this.groupModel.findById(scope.id).select('members').lean();
+      if (!group || !group.members?.length) return [];
+      return group.members.map((m) => new Types.ObjectId(m.toString()));
+    }
+
+    if (scope.type === 'ministry') {
+      const ministry = await this.groupModel.findById(scope.id).select('linkedUnits members').lean();
+      if (!ministry) return [];
+      const allMemberIds = [...(ministry.members || [])];
+      if (ministry.linkedUnits?.length) {
+        const units = await this.groupModel.find({ _id: { $in: ministry.linkedUnits } }).select('members').lean();
+        for (const unit of units) {
+          if (unit.members?.length) allMemberIds.push(...unit.members);
+        }
+      }
+      const unique = [...new Set(allMemberIds.map((m) => m.toString()))];
+      return unique.map((id) => new Types.ObjectId(id));
+    }
+
+    return undefined;
+  }
+
+  async verifyMemberInScope(
+    memberId: string,
+    scope: { type: string; id?: string },
+  ): Promise<void> {
+    const scopeIds = await this.resolveScopeMemberIds(scope);
+    if (!scopeIds) return;
+    const found = scopeIds.some((id) => id.toString() === memberId);
+    if (!found) {
+      throw new NotFoundException('Member not found in your scope');
+    }
+  }
+
+  async findMinistryByDirector(userId: string) {
+    return this.groupModel.findOne({
+      type: GroupType.MINISTRY,
+      ministryDirector: userId,
+      isActive: true,
+    }).select('_id name').lean();
+  }
+
+  private emptyMetrics() {
+    return {
+      totalActiveMembers: 0, avgSundayAttendance: 0, sundaysTracked: 0,
+      firstTimerCount: 0, firstTimerConversionRate: 0, retentionRate: 0,
+      districtParticipationRate: 0, unitParticipationRate: 0, servingRate: 0,
+      newMembersThisMonth: 0, inactiveMembers: 0, leadershipPipelineRatio: 0,
+      inTrainingCount: 0, lxlAndAboveCount: 0, growthRate: 0,
+      avgWorkforceRating: 0, workforceRatingsCount: 0, attritionCount: 0,
+      followUpRate: 0, regularAttendees: 0, exitReasons: [],
+    };
   }
 
   // --- Attendance derivation helpers ---
@@ -207,15 +274,18 @@ export class GisService {
     branchId: Types.ObjectId | undefined,
     now: Date,
     rangeStart?: Date,
+    scopeMemberIds?: Types.ObjectId[],
   ) {
-    const branchFilter = branchId ? { branch: branchId } : {};
+    const isScoped = !!scopeMemberIds;
+    const branchOnly = branchId ? { branch: branchId } : {};
+    const attendanceFilter = isScoped ? { member: { $in: scopeMemberIds } } : branchOnly;
     const attendanceWindow = rangeStart || new Date(now.getTime() - 28 * 86400000);
     const dateRange = rangeStart ? { $gte: rangeStart, $lte: now } : { $gte: attendanceWindow };
 
-    const derived = await this.deriveAvgSundayAttendance(branchFilter, dateRange);
+    const derived = await this.deriveAvgSundayAttendance(attendanceFilter, dateRange);
 
     const reports = await this.serviceReportModel
-      .find({ ...branchFilter, date: dateRange })
+      .find({ ...branchOnly, date: dateRange })
       .select('date totalAttendance branch serviceTitle')
       .sort({ date: -1 })
       .limit(100)
@@ -264,13 +334,20 @@ export class GisService {
 
   // --- Main metrics ---
 
-  async computeMetrics(branchId: Types.ObjectId | undefined, now: Date, rangeStart?: Date) {
+  async computeMetrics(branchId: Types.ObjectId | undefined, now: Date, rangeStart?: Date, scopeMemberIds?: Types.ObjectId[]) {
     const periodStart = rangeStart || new Date(now.getFullYear(), now.getMonth(), 1);
     const attendanceWindow = rangeStart || new Date(now.getTime() - 28 * 86400000);
 
-    const branchFilter = branchId ? { branch: branchId } : {};
+    if (scopeMemberIds && scopeMemberIds.length === 0) {
+      return this.emptyMetrics();
+    }
+
+    const isScoped = !!scopeMemberIds;
+    const branchOnly = branchId ? { branch: branchId } : {};
+    const attendanceFilter = isScoped ? { member: { $in: scopeMemberIds } } : branchOnly;
+    const memberFilter = isScoped ? { _id: { $in: scopeMemberIds } } : branchOnly;
     const activeFilter = {
-      ...branchFilter,
+      ...memberFilter,
       isActive: true,
       membershipStatus: { $nin: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
     };
@@ -278,7 +355,9 @@ export class GisService {
     const dateRange = rangeStart ? { $gte: rangeStart, $lte: now } : { $gte: periodStart };
     const attendanceDateRange = rangeStart ? { $gte: rangeStart, $lte: now } : { $gte: attendanceWindow };
 
-    const firstTimerPeriodFilter = { ...branchFilter, dateOfVisit: dateRange };
+    const firstTimerPeriodFilter = isScoped
+      ? { memberRecord: { $in: scopeMemberIds }, dateOfVisit: dateRange }
+      : { ...branchOnly, dateOfVisit: dateRange };
     const presentStatuses = [AttendanceStatus.PRESENT, AttendanceStatus.LATE];
 
     const [
@@ -296,7 +375,7 @@ export class GisService {
       this.memberModel.countDocuments(activeFilter),
 
       // 2. Average Sunday attendance from actual records
-      this.deriveAvgSundayAttendance(branchFilter, attendanceDateRange),
+      this.deriveAvgSundayAttendance(attendanceFilter, attendanceDateRange),
 
       // 3+4+13. First-timer counts in a single aggregation (total, converted, followed-up)
       this.firstTimerModel.aggregate([
@@ -315,7 +394,7 @@ export class GisService {
       this.attendanceModel.aggregate([
         {
           $match: {
-            ...branchFilter,
+            ...attendanceFilter,
             serviceDate: dateRange,
           },
         },
@@ -380,16 +459,16 @@ export class GisService {
 
       // 10. Currently in training
       this.traineeModel.countDocuments({
-        ...branchFilter,
+        ...(isScoped ? { member: { $in: scopeMemberIds } } : branchOnly),
         status: { $in: [WorkersTrainingStatus.REGISTERED, WorkersTrainingStatus.IN_PROGRESS] },
       }),
 
       // 11. Average workforce rating from unit leader monthly ratings
-      this.computeAvgWorkforceRating(branchFilter, now, rangeStart),
+      this.computeAvgWorkforceRating(isScoped ? { member: { $in: scopeMemberIds } } : branchOnly, now, rangeStart),
 
       // 12. Attrition in period
       this.memberModel.countDocuments({
-        ...branchFilter,
+        ...memberFilter,
         membershipStatus: { $in: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
         exitDate: dateRange,
       }),
@@ -406,7 +485,7 @@ export class GisService {
     const unitServiceAttendees = unitMeetingAttendees;
 
     // Inactive: not present 1+ meeting/week for at least 4 of the last 10 weeks
-    const inactiveMembers = await this.computeInactiveCount(branchFilter, activeFilter, now);
+    const inactiveMembers = await this.computeInactiveCount(attendanceFilter, activeFilter, now);
 
     const firstTimerConversionRate =
       firstTimerTotal > 0 ? Math.round((firstTimerConverted / firstTimerTotal) * 1000) / 10 : 0;
@@ -442,7 +521,7 @@ export class GisService {
     const exitReasons = await this.memberModel.aggregate([
       {
         $match: {
-          ...branchFilter,
+          ...memberFilter,
           membershipStatus: { $in: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
           exitDate: dateRange,
         },
@@ -478,19 +557,29 @@ export class GisService {
 
   // --- Funnel ---
 
-  async computeFunnel(branchId: Types.ObjectId | undefined, now: Date, rangeStart?: Date) {
+  async computeFunnel(branchId: Types.ObjectId | undefined, now: Date, rangeStart?: Date, scopeMemberIds?: Types.ObjectId[]) {
     const periodStart = rangeStart || new Date(now.getTime() - 90 * 86400000);
     const dateRange = rangeStart ? { $gte: rangeStart, $lte: now } : { $gte: periodStart };
-    const branchFilter = branchId ? { branch: branchId } : {};
+
+    if (scopeMemberIds && scopeMemberIds.length === 0) {
+      return { reach: 0, visit: 0, connect: 0, belong: 0, grow: 0, serve: 0, lead: 0, multiply: 0 };
+    }
+
+    const isScoped = !!scopeMemberIds;
+    const branchOnly = branchId ? { branch: branchId } : {};
+    const attendanceFilter = isScoped ? { member: { $in: scopeMemberIds } } : branchOnly;
+    const memberFilter = isScoped ? { _id: { $in: scopeMemberIds } } : branchOnly;
     const activeFilter = {
-      ...branchFilter,
+      ...memberFilter,
       isActive: true,
       membershipStatus: { $nin: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
     };
 
     const [reachCount, visitCount, memberCounts] = await Promise.all([
-      this.deriveTotalReach(branchFilter, dateRange),
-      this.firstTimerModel.countDocuments({ ...branchFilter, dateOfVisit: dateRange }),
+      this.deriveTotalReach(attendanceFilter, dateRange),
+      isScoped
+        ? this.firstTimerModel.countDocuments({ memberRecord: { $in: scopeMemberIds }, dateOfVisit: dateRange })
+        : this.firstTimerModel.countDocuments({ ...branchOnly, dateOfVisit: dateRange }),
       this.memberModel.aggregate([
         { $match: activeFilter },
         {
@@ -521,10 +610,10 @@ export class GisService {
   // --- District view (Anthony Campus only for now) ---
 
   async getDistrictView(districtId: string) {
-    const district = await this.groupModel.findById(districtId);
+    const district = await this.groupModel.findById(districtId).lean();
     if (!district) throw new NotFoundException('District not found');
 
-    const memberIds = district.members.map((m) => new Types.ObjectId(m.toString()));
+    const memberIds = (district.members || []).map((m) => new Types.ObjectId(m.toString()));
     if (memberIds.length === 0) {
       return {
         district: { id: districtId, name: district.name },
@@ -617,10 +706,10 @@ export class GisService {
   // --- Unit view ---
 
   async getUnitView(unitId: string) {
-    const unit = await this.groupModel.findById(unitId);
+    const unit = await this.groupModel.findById(unitId).lean();
     if (!unit) throw new NotFoundException('Unit not found');
 
-    const memberIds = unit.members.map((m) => new Types.ObjectId(m.toString()));
+    const memberIds = (unit.members || []).map((m) => new Types.ObjectId(m.toString()));
     const now = new Date();
     const days90Ago = new Date(now.getTime() - 90 * 86400000);
 
@@ -678,10 +767,11 @@ export class GisService {
       this.traineeModel.findOne({
         member: new Types.ObjectId(memberId),
         status: { $in: [WorkersTrainingStatus.REGISTERED, WorkersTrainingStatus.IN_PROGRESS] },
-      }),
+      }).lean(),
       this.firstTimerModel
         .findOne({ memberRecord: new Types.ObjectId(memberId) })
-        .select('dateOfVisit conversionDate followUpCount'),
+        .select('dateOfVisit conversionDate followUpCount')
+        .lean(),
       this.workforceRatingModel
         .findOne({ member: new Types.ObjectId(memberId) })
         .sort({ year: -1, month: -1 })
@@ -738,16 +828,18 @@ export class GisService {
   // --- Directorate view ---
 
   async getDirectorateView(directorateGroupId: string) {
-    const directorateGroup = await this.groupModel.findById(directorateGroupId);
+    const directorateGroup = await this.groupModel.findById(directorateGroupId).lean();
     if (!directorateGroup) throw new NotFoundException('Directorate group not found');
 
-    const districts: GroupDocument[] = await this.groupModel
+    const districts = await this.groupModel
       .find({
         branch: directorateGroup.branch,
         type: GroupType.DISTRICT,
         isActive: true,
       })
-      .limit(100);
+      .select('_id name members branch')
+      .limit(100)
+      .lean();
 
     const districtViews = await Promise.all(
       districts.map((d) => this.getDistrictView((d as any)._id.toString())),

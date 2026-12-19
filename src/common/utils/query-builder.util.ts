@@ -1,5 +1,9 @@
 import { FilterQuery } from 'mongoose';
 
+export function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export class QueryBuilder {
   static buildSearchQuery(
     searchTerm: string,

@@ -276,8 +276,9 @@ export class MembersController {
       permissions = [...new Set(permissions)];
     }
 
+    const { password, ...safeObj } = memberObj;
     return {
-      ...memberObj,
+      ...safeObj,
       permissions,
     };
   }
@@ -353,7 +354,7 @@ export class MembersController {
   }
 
   @Get('profile-submissions')
-  @RequirePermission(MembersPermission.VIEW_MEMBERS)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async getProfileSubmissions(
     @Query('status') status?: string,
     @Query('page') page?: string,
@@ -369,25 +370,25 @@ export class MembersController {
   }
 
   @Get('profile-submissions/stats')
-  @RequirePermission(MembersPermission.VIEW_MEMBERS)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async getSubmissionStats() {
     return { data: await this.membersService.getSubmissionStats() };
   }
 
   @Get('profile-submissions/search-members')
-  @RequirePermission(MembersPermission.VIEW_MEMBERS)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async searchMembersForMatch(@Query('q') query: string) {
     return { data: await this.membersService.searchMembersForMatch(query) };
   }
 
   @Get('profile-submissions/:id')
-  @RequirePermission(MembersPermission.VIEW_MEMBERS)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async getProfileSubmission(@Param('id') id: string) {
     return { data: await this.membersService.getProfileSubmission(id) };
   }
 
   @Post('profile-submissions/bulk-approve')
-  @RequirePermission(MembersPermission.UPDATE_MEMBER)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async bulkApproveSubmissions(@Body() body: { ids: string[] }, @Request() req) {
     const adminId = req.user?.sub || req.user?._id;
     const results = await this.membersService.bulkApproveSubmissions(body.ids, adminId);
@@ -395,7 +396,7 @@ export class MembersController {
   }
 
   @Post('profile-submissions/:id/approve')
-  @RequirePermission(MembersPermission.UPDATE_MEMBER)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async approveSubmission(@Param('id') id: string, @Request() req) {
     const adminId = req.user?.sub || req.user?._id;
     const result = await this.membersService.approveSubmission(id, adminId);
@@ -403,7 +404,7 @@ export class MembersController {
   }
 
   @Post('profile-submissions/:id/match/:memberId')
-  @RequirePermission(MembersPermission.UPDATE_MEMBER)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async matchSubmission(
     @Param('id') id: string,
     @Param('memberId') memberId: string,
@@ -415,7 +416,7 @@ export class MembersController {
   }
 
   @Patch('profile-submissions/:id/dismiss')
-  @RequirePermission(MembersPermission.UPDATE_MEMBER)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async dismissSubmission(@Param('id') id: string, @Request() req) {
     const adminId = req.user?.sub || req.user?._id;
     const result = await this.membersService.dismissSubmission(id, adminId);

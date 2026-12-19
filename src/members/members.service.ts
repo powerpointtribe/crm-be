@@ -28,7 +28,7 @@ import {
   PaginatedResult,
   createPaginatedResult,
 } from '../common/utils/pagination.util';
-import { QueryBuilder } from '../common/utils/query-builder.util';
+import { QueryBuilder, escapeRegex } from '../common/utils/query-builder.util';
 import { BulkOperationUtil } from '../common/utils/bulk-operation.util';
 import { BulkOperationType } from '../common/interfaces/bulk-operation.interface';
 import { MemberCSVMappingUtil } from './utils/member-csv-mapping.util';
@@ -279,8 +279,8 @@ export class MembersService {
   ): Promise<MemberDocument | null> {
     return this.memberModel
       .findOne({
-        firstName: { $regex: new RegExp(`^${firstName}$`, 'i') },
-        lastName: { $regex: new RegExp(`^${lastName}$`, 'i') },
+        firstName: { $regex: new RegExp(`^${escapeRegex(firstName)}$`, 'i') },
+        lastName: { $regex: new RegExp(`^${escapeRegex(lastName)}$`, 'i') },
         email: email?.toLowerCase(),
         phone: phone,
         isActive: true,
@@ -562,7 +562,18 @@ export class MembersService {
         conditions.push({ unit: { $in: unitIds } });
       }
       if (ministryIds.length > 0) {
-        conditions.push({ additionalGroups: { $in: ministryIds } });
+        const ministryGroups = await this.groupModel
+          .find({ _id: { $in: ministryIds } })
+          .select('members')
+          .lean();
+        const ministryMemberIds = ministryGroups.flatMap((g) =>
+          (g.members || []).map((id) =>
+            id instanceof Types.ObjectId ? id : new Types.ObjectId(String(id)),
+          ),
+        );
+        if (ministryMemberIds.length > 0) {
+          conditions.push({ _id: { $in: ministryMemberIds } });
+        }
       }
       return { $or: conditions };
     }
@@ -802,6 +813,20 @@ export class MembersService {
       .exec();
   }
 
+  async findForAuth(id: string): Promise<any | null> {
+    return this.memberModel
+      .findById(id)
+      .select('_id email firstName lastName isActive role additionalRoles membershipStatus district unit branch additionalGroups preferences systemRoles phone')
+      .populate('role', '_id slug name displayName level permissions isActive')
+      .populate('additionalRoles', '_id slug name permissions isActive')
+      .populate('branch', '_id name')
+      .populate('district', '_id name type')
+      .populate('unit', '_id name type')
+      .populate('additionalGroups', '_id name type')
+      .lean()
+      .exec();
+  }
+
   async findByUserId(userId: string): Promise<MemberDocument | null> {
     // Since users are now represented by members, userId is the memberId
     return this.memberModel.findById(userId).exec();
@@ -859,6 +884,7 @@ export class MembersService {
   async findByEmail(email: string): Promise<MemberDocument | null> {
     return this.memberModel
       .findOne({ email: email.toLowerCase(), isActive: true })
+      .select('+password')
       .populate('role')
       .populate('additionalRoles')
       .populate('district', 'name type')
@@ -1773,7 +1799,7 @@ export class MembersService {
   }
 
   async searchMembers(query: string): Promise<MemberDocument[]> {
-    const searchRegex = new RegExp(query, 'i');
+    const searchRegex = new RegExp(escapeRegex(query), 'i');
 
     return this.memberModel
       .find({
@@ -2495,7 +2521,7 @@ export class MembersService {
 
     // Try to find existing branch
     let branch = await this.branchModel.findOne({
-      name: { $regex: new RegExp(`^${name.trim()}$`, 'i') },
+      name: { $regex: new RegExp(`^${escapeRegex(name.trim())}$`, 'i') },
       isActive: true,
     });
 
@@ -2543,7 +2569,7 @@ export class MembersService {
 
     // Try to find existing group
     let group = await this.groupModel.findOne({
-      name: { $regex: new RegExp(`^${name.trim()}$`, 'i') },
+      name: { $regex: new RegExp(`^${escapeRegex(name.trim())}$`, 'i') },
       type,
       branch: new Types.ObjectId(branchId),
       isActive: true,
@@ -2790,7 +2816,7 @@ export class MembersService {
 
   async searchMembersForMatch(query: string) {
     if (!query || query.length < 2) return [];
-    const regex = new RegExp(query, 'i');
+    const regex = new RegExp(escapeRegex(query), 'i');
     return this.memberModel
       .find({
         isActive: true,

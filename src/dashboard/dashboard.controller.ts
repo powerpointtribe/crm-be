@@ -98,6 +98,23 @@ export class DashboardController {
     return branchId?.toString();
   }
 
+  private async resolveLeadershipScopeMemberIds(user: any): Promise<string[] | undefined> {
+    const slug = user.role?.slug;
+    if (slug === 'district-pastor' && user.district) {
+      const districtId = (user.district._id || user.district).toString();
+      return this.dashboardService.getMemberIdsByGroup(districtId, 'district');
+    }
+    if ((slug === 'gia-lead' || slug === 'hobz-lead') && user.unit) {
+      const unitId = (user.unit._id || user.unit).toString();
+      return this.dashboardService.getMemberIdsByGroup(unitId, 'unit');
+    }
+    if (slug === 'ministry-director') {
+      const ministry = await this.dashboardService.findMinistryByDirector(user._id.toString());
+      if (ministry) return this.dashboardService.getMemberIdsByGroup(ministry._id.toString(), 'ministry');
+    }
+    return undefined;
+  }
+
   @Get('modules')
   @RequirePermission(DashboardPermission.VIEW_MODULES)
   @ApiOperation({ summary: 'Get accessible modules for current user' })
@@ -169,6 +186,8 @@ export class DashboardController {
         user.accessibleModules ||
         (await this.resolveAccessibleModules(user, req.userUnit));
 
+      const scopeMemberIds = await this.resolveLeadershipScopeMemberIds(user);
+
       const overview = await this.dashboardService.getScopedDashboardOverview(
         user.sub,
         highestRole,
@@ -177,6 +196,7 @@ export class DashboardController {
         startDate,
         endDate,
         branchId,
+        scopeMemberIds,
       );
 
       return ResponseUtil.success(

@@ -242,6 +242,7 @@ export class FinanceService {
         .sort({ [sortField]: sortOrder })
         .skip(skip)
         .limit(limit)
+        .lean()
         .exec(),
       this.requisitionModel.countDocuments(filter),
     ]);

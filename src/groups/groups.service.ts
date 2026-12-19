@@ -48,7 +48,7 @@ export class GroupsService {
 
     // Check if group name already exists within the same branch (case-insensitive)
     const existingGroup = await this.groupModel.findOne({
-      name: { $regex: new RegExp(`^${createGroupDto.name}$`, 'i') },
+      name: { $regex: new RegExp(`^${createGroupDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
       branch: createGroupDto.branch,
       isActive: true,
     });
@@ -652,7 +652,7 @@ export class GroupsService {
       const nameToCheck = updateGroupDto.name || currentGroup.name;
 
       const existingGroup = await this.groupModel.findOne({
-        name: { $regex: new RegExp(`^${nameToCheck}$`, 'i') },
+        name: { $regex: new RegExp(`^${nameToCheck.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         branch: branchToCheck,
         isActive: true,
         _id: { $ne: id }, // Exclude current group from search

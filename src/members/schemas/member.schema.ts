@@ -22,7 +22,7 @@ export class Member {
   @Prop({ required: true, unique: true, lowercase: true, trim: true })
   email: string;
 
-  @Prop({ required: true })
+  @Prop({ required: true, select: false })
   password: string;
 
   @Prop({ trim: true })
@@ -481,3 +481,5 @@ MemberSchema.index({ isActive: 1, membershipStatus: 1, unit: 1 }); // Serve stag
 MemberSchema.index({ isActive: 1, membershipStatus: 1, 'spiritualJourney.foundationClass.completed': 1 }); // Grow stage
 MemberSchema.index({ isActive: 1, membershipStatus: 1, dateJoined: -1 }); // New members in period
 MemberSchema.index({ membershipStatus: 1, exitDate: -1 }); // Attrition query
+MemberSchema.index({ createdAt: -1 }); // Dashboard recent-activity date range queries
+MemberSchema.index({ branch: 1, createdAt: -1 }); // Branch-scoped dashboard queries

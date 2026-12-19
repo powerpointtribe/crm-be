@@ -190,7 +190,7 @@ export class ServiceReportHandler implements EntityHandler {
       // Validate campus name exists in the system and get the branch
       if (mappedData.campusName) {
         const branch = await this.branchModel.findOne({
-          name: { $regex: new RegExp(`^${mappedData.campusName}$`, 'i') },
+          name: { $regex: new RegExp(`^${mappedData.campusName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
           isActive: true,
         });
 

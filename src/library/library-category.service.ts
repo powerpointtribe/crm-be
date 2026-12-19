@@ -26,7 +26,7 @@ export class LibraryCategoryService {
     // Check for duplicate name in same branch
     const existing = await this.bookCategoryModel.findOne({
       branch: createCategoryDto.branch,
-      name: { $regex: new RegExp(`^${createCategoryDto.name}$`, 'i') },
+      name: { $regex: new RegExp(`^${createCategoryDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
     });
 
     if (existing) {
@@ -106,7 +106,7 @@ export class LibraryCategoryService {
     if (updateCategoryDto.name && updateCategoryDto.name !== category.name) {
       const existing = await this.bookCategoryModel.findOne({
         branch: category.branch,
-        name: { $regex: new RegExp(`^${updateCategoryDto.name}$`, 'i') },
+        name: { $regex: new RegExp(`^${updateCategoryDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         _id: { $ne: id },
       });
 

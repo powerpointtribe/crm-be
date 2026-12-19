@@ -479,6 +479,8 @@ FirstTimerSchema.index({ followUpCount: 1, dateOfVisit: 1, isArchived: 1, exempt
 FirstTimerSchema.index({ readyForIntegration: 1 }); // For ready for integration queries
 FirstTimerSchema.index({ readyForIntegration: 1, isArchived: 1, isActive: 1 }); // Compound index for ready for integration tab
 FirstTimerSchema.index({ dateOfBirth: 1, stage: 1, isActive: 1, isArchived: 1 }); // For birthday notification cron job
+FirstTimerSchema.index({ createdAt: -1 }); // Dashboard recent-activity queries
+FirstTimerSchema.index({ branch: 1, createdAt: -1 });
 
 // Prevent duplicate first-timer entries for the same phone on the same date
 // This allows the same person to visit on different dates, but prevents accidental duplicate entries on same day

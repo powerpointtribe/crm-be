@@ -3867,7 +3867,7 @@ export class EventsService {
     }
 
     if (queryDto.search) {
-      const searchRegex = new RegExp(queryDto.search, 'i');
+      const searchRegex = new RegExp(queryDto.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$or = [
         { name: searchRegex },
         { email: searchRegex },

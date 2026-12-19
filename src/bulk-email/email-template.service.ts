@@ -31,7 +31,7 @@ export class EmailTemplateService {
     // Check for duplicate name in same branch
     const existing = await this.emailTemplateModel.findOne({
       branch: createTemplateDto.branch,
-      name: { $regex: new RegExp(`^${createTemplateDto.name}$`, 'i') },
+      name: { $regex: new RegExp(`^${createTemplateDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
     });
 
     if (existing) {
@@ -154,7 +154,7 @@ export class EmailTemplateService {
     if (updateTemplateDto.name && updateTemplateDto.name !== template.name) {
       const existing = await this.emailTemplateModel.findOne({
         branch: template.branch,
-        name: { $regex: new RegExp(`^${updateTemplateDto.name}$`, 'i') },
+        name: { $regex: new RegExp(`^${updateTemplateDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         _id: { $ne: id },
       });
 

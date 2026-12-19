@@ -433,11 +433,12 @@ export class FirstTimersService {
         .sort(sortQuery)
         .skip(skip)
         .limit(limit)
+        .lean()
         .exec(),
       this.firstTimerModel.countDocuments(filterQuery),
     ]);
 
-    return createPaginatedResult(firstTimers, total, page, limit);
+    return createPaginatedResult(firstTimers as any, total, page, limit);
   }
 
   async findById(id: string): Promise<FirstTimerDocument | null> {
@@ -480,7 +481,7 @@ export class FirstTimersService {
       .findOne({
         phone,
         email: email?.toLowerCase(),
-        firstName: { $regex: new RegExp(`^${firstName}$`, 'i') },
+        firstName: { $regex: new RegExp(`^${firstName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         isActive: true,
       })
       .exec();
