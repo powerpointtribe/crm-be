@@ -1980,6 +1980,13 @@ export class MembersService {
     return member;
   }
 
+  async saveLastVisitedRoute(memberId: string, route: string): Promise<void> {
+    await this.memberModel.updateOne(
+      { _id: memberId },
+      { $set: { lastVisitedRoute: route } },
+    );
+  }
+
   async updateAccessFields(
     memberId: string,
     updateData: {

@@ -59,6 +59,9 @@ export class Member {
   @Prop({ type: Date })
   lastLogin?: Date;
 
+  @Prop({ type: String })
+  lastVisitedRoute?: string;
+
   // PASSWORD RESET FIELDS
   @Prop({ type: String })
   resetPasswordOtp?: string;

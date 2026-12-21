@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, Get, Query, ForbiddenException } from '@nestjs/common';
+import { Controller, Post, Patch, Body, UseGuards, Get, Query, ForbiddenException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   ApiTags,
@@ -56,6 +56,16 @@ export class AuthController {
     const memberId = user._id?.toString() ?? user.sub;
     const profile = await this.authService.getProfile(memberId);
     return ResponseUtil.success(profile, 'Profile retrieved successfully');
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Patch('last-route')
+  @ApiOperation({ summary: 'Save last visited route for cross-device persistence' })
+  async saveLastRoute(@CurrentUser() user: any, @Body('route') route: string) {
+    const memberId = user._id?.toString() ?? user.sub;
+    await this.authService.saveLastRoute(memberId, route);
+    return ResponseUtil.success(null, 'Route saved');
   }
 
   @UseGuards(JwtAuthGuard)

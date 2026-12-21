@@ -187,6 +187,7 @@ export class AuthService {
         permissions,
         accessibleModules,
         accountType: (member as any).accountType || AccountType.MEMBER,
+        lastVisitedRoute: member.lastVisitedRoute || null,
       },
     };
   }
@@ -304,6 +305,10 @@ export class AuthService {
       permissions,
       accessibleModules,
     };
+  }
+
+  async saveLastRoute(memberId: string, route: string) {
+    await this.membersService.saveLastVisitedRoute(memberId, route);
   }
 
   /**
