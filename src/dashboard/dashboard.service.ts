@@ -196,8 +196,8 @@ export class DashboardService {
       totalGroups,
       totalEvents,
     ] = await Promise.all([
-      hasMembers ? this.memberModel.countDocuments(memberFilter) : Promise.resolve(0),
-      hasMembers ? this.memberModel.countDocuments({ isActive: true, ...memberFilter }) : Promise.resolve(0),
+      hasMembers ? this.memberModel.countDocuments({ ...memberFilter, accountType: { $ne: 'operational' } }) : Promise.resolve(0),
+      hasMembers ? this.memberModel.countDocuments({ isActive: true, accountType: { $ne: 'operational' }, ...memberFilter }) : Promise.resolve(0),
       hasFirstTimers ? this.firstTimerModel.countDocuments({ ...bf }) : Promise.resolve(0),
       hasGroups ? this.groupModel.countDocuments({ ...bf }) : Promise.resolve(0),
       hasEvents ? this.eventModel.countDocuments({ ...bf }) : Promise.resolve(0),
@@ -323,8 +323,8 @@ export class DashboardService {
       totalGroups,
       totalEvents,
     ] = await Promise.all([
-      this.memberModel.countDocuments({ ...bf }),
-      this.memberModel.countDocuments({ isActive: true, ...bf }),
+      this.memberModel.countDocuments({ ...bf, accountType: { $ne: 'operational' } }),
+      this.memberModel.countDocuments({ isActive: true, accountType: { $ne: 'operational' }, ...bf }),
       this.firstTimerModel.countDocuments({ ...bf }),
       this.groupModel.countDocuments({ ...bf }),
       this.eventModel.countDocuments({ ...bf }),

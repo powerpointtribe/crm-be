@@ -349,6 +349,7 @@ export class GisService {
     const activeFilter = {
       ...memberFilter,
       isActive: true,
+      accountType: { $ne: 'operational' },
       membershipStatus: { $nin: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
     };
 
@@ -572,6 +573,7 @@ export class GisService {
     const activeFilter = {
       ...memberFilter,
       isActive: true,
+      accountType: { $ne: 'operational' },
       membershipStatus: { $nin: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
     };
 
