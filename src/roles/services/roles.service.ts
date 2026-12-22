@@ -441,6 +441,16 @@ export class RolesService {
     return uniquePermissions;
   }
 
+  async findRoleIdsByPermission(permissionName: string): Promise<Types.ObjectId[]> {
+    const permission = await this.permissionsService.findByName(permissionName).catch(() => null);
+    if (!permission) return [];
+    const roles = await this.roleModel
+      .find({ permissions: (permission as any)._id, isActive: true })
+      .select('_id')
+      .lean();
+    return roles.map((r) => r._id);
+  }
+
   /**
    * Check if a role has a specific permission
    */

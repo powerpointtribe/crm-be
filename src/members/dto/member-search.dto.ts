@@ -103,4 +103,11 @@ export class MemberSearchDto extends SearchDto {
   @Min(1)
   @Max(12)
   birthdayMonth?: number;
+
+  @ApiPropertyOptional({
+    description: 'Filter members whose role grants this permission (e.g. first-timers:view)',
+  })
+  @IsOptional()
+  @IsString()
+  hasPermission?: string;
 }

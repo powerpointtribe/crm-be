@@ -607,6 +607,7 @@ export class MembersService {
       branchId,
       hasDistrict,
       birthdayMonth,
+      hasPermission,
     } = searchDto;
 
     const skip = (page - 1) * limit;
@@ -744,6 +745,15 @@ export class MembersService {
       }
 
       filterQuery.dateOfBirth = ageQuery;
+    }
+
+    if (hasPermission) {
+      const roleIds = await this.rolesService.findRoleIdsByPermission(hasPermission);
+      if (roleIds.length > 0) {
+        filterQuery.role = { $in: roleIds };
+      } else {
+        return createPaginatedResult([], 0, page, limit);
+      }
     }
 
     // Build sort query
