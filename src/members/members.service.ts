@@ -2171,13 +2171,16 @@ export class MembersService {
       throw new BadRequestException('Invalid or expired OTP');
     }
 
-    // Update password and clear OTP fields
     const bcrypt = await import('bcryptjs');
-    member.password = await bcrypt.hash(newPassword, 10);
-    member.resetPasswordOtp = undefined;
-    member.resetPasswordOtpExpires = undefined;
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    await member.save();
+    await this.memberModel.updateOne(
+      { _id: member._id },
+      {
+        $set: { password: hashedPassword },
+        $unset: { resetPasswordOtp: 1, resetPasswordOtpExpires: 1 },
+      },
+    );
   }
 
   /**
@@ -2196,20 +2199,25 @@ export class MembersService {
 
     // Check if token has expired
     if (!member.resetPasswordOtpExpires || new Date() > member.resetPasswordOtpExpires) {
-      // Clear expired token
-      member.resetPasswordOtp = undefined;
-      member.resetPasswordOtpExpires = undefined;
-      await member.save();
+      await this.memberModel.updateOne(
+        { _id: member._id },
+        { $unset: { resetPasswordOtp: 1, resetPasswordOtpExpires: 1 } },
+      );
       throw new BadRequestException('Reset link has expired. Please request a new one.');
     }
 
-    // Update password and clear token fields
+    // Use updateOne to bypass full-document validation (password field has
+    // select: false, so .save() would fail required-field validation).
     const bcrypt = await import('bcryptjs');
-    member.password = await bcrypt.hash(newPassword, 10);
-    member.resetPasswordOtp = undefined;
-    member.resetPasswordOtpExpires = undefined;
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    await member.save();
+    await this.memberModel.updateOne(
+      { _id: member._id },
+      {
+        $set: { password: hashedPassword },
+        $unset: { resetPasswordOtp: 1, resetPasswordOtpExpires: 1 },
+      },
+    );
   }
 
   /**
