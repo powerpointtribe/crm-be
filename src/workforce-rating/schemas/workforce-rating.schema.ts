@@ -59,4 +59,3 @@ WorkforceRatingSchema.index(
   { unique: true },
 );
 WorkforceRatingSchema.index({ group: 1, month: 1, year: 1 });
-WorkforceRatingSchema.index({ ratedBy: 1 });
