@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Body,
   Patch,
   Param,
@@ -13,6 +14,7 @@ import {
   NotFoundException,
   BadRequestException,
   UseInterceptors,
+  Logger,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MembersService } from './members.service';
@@ -21,6 +23,7 @@ import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { AssignRoleDto } from './dto/assign-role.dto';
 import { BulkImportMasterDto, BulkImportMasterResultDto } from './dto/bulk-import-master.dto';
+import { BulkDeleteDto } from './dto/bulk-delete.dto';
 import { Member, MemberDocument } from './schemas/member.schema';
 import { UserRole } from '../common/enums/user-roles.enums';
 import { PermissionGuard } from '../roles/guards/permission.guard';
@@ -32,11 +35,14 @@ import { AuditAction, AuditEntity } from '../common/enums/audit-action.enum';
 import { UserPermissionsService } from '../roles/services/user-permissions.service';
 import { BranchFilterContext } from '../common/services/branch-access.service';
 import { MemberSearchDto } from './dto/member-search.dto';
+import { Public } from '../auth/decorators/public.decorator';
 
 @Controller('members')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @UseInterceptors(AuditLogInterceptor)
 export class MembersController {
+  private readonly logger = new Logger(MembersController.name);
+
   constructor(
     private readonly membersService: MembersService,
     private readonly accessControlService: AccessControlService,
@@ -53,6 +59,10 @@ export class MembersController {
   })
   async create(@Body() createMemberDto: CreateMemberDto, @Request() req) {
     const initiatedByUserId = req.user?._id?.toString();
+    // Auto-assign branch from logged-in user if not provided
+    if (!createMemberDto.branch && req.user?.branch) {
+      createMemberDto.branch = (req.user.branch._id || req.user.branch).toString();
+    }
     return this.membersService.create(createMemberDto, initiatedByUserId);
   }
 
@@ -115,33 +125,84 @@ export class MembersController {
     try {
       const { user: currentMember } = req;
 
-      // Build branch filter context based on user's permissions
-      let branchFilterContext: BranchFilterContext | undefined;
+      // Build merged permissions from primary + additional roles
+      let userPermissions: string[] = [];
 
       if (currentMember.role) {
-        const userPermissions = await this.userPermissionsService.getUserPermissions(
-          currentMember.role._id || currentMember.role,
-        );
-
-        branchFilterContext = {
-          userPermissions: userPermissions.permissions,
-          userBranchId: currentMember.branch?._id || currentMember.branch,
-          selectedBranchId: query.branchId, // From query param
-        };
-      } else {
-        // No role - filter by user's branch only
-        branchFilterContext = {
-          userPermissions: [],
-          userBranchId: currentMember.branch?._id || currentMember.branch,
-        };
+        const permResult =
+          await this.userPermissionsService.getUserPermissions(
+            currentMember.role._id || currentMember.role,
+          );
+        userPermissions = permResult.permissions;
       }
 
-      // Get members with branch filtering applied
-      const data = await this.membersService.findAll(query, branchFilterContext);
+      // Merge additional role permissions
+      if (currentMember.additionalRoles?.length > 0) {
+        for (const addRole of currentMember.additionalRoles) {
+          try {
+            const addRoleId = addRole._id || addRole;
+            const addPerms =
+              await this.userPermissionsService.getUserPermissions(addRoleId);
+            userPermissions.push(...addPerms.permissions);
+          } catch {
+            // Skip inactive/deleted roles
+          }
+        }
+        userPermissions = [...new Set(userPermissions)];
+      }
+
+      // Build branch filter context
+      const branchFilterContext: BranchFilterContext = {
+        userPermissions,
+        userBranchId: currentMember.branch?._id || currentMember.branch,
+        selectedBranchId: query.branchId,
+      };
+
+      // Determine if user should bypass leadership scope filtering
+      // Bypass = see all members (subject to branch filter only)
+      const isSystemRole = currentMember.role?.isSystemRole === true;
+      const canViewAllMembers = userPermissions.includes(
+        MembersPermission.VIEW_ALL_MEMBERS,
+      );
+      const hasBranchViewAll = userPermissions.includes('branches:view-all');
+      const isSeniorPastor =
+        currentMember.membershipStatus === 'SENIOR_PASTOR';
+      const isCampusPastor =
+        currentMember.membershipStatus === 'CAMPUS_PASTOR';
+
+      let leadershipScopeFilter: any = undefined;
+
+      if (
+        isSystemRole ||
+        canViewAllMembers ||
+        hasBranchViewAll ||
+        isSeniorPastor
+      ) {
+        // Full bypass — see everybody (branch filter still applies via branchFilterContext)
+        leadershipScopeFilter = undefined;
+      } else if (isCampusPastor) {
+        // Campus Pastor sees all members in their branch — no leadership scope needed
+        // Branch filtering is already handled by branchFilterContext
+        leadershipScopeFilter = undefined;
+      } else {
+        // Scoped by leadership: unit head → unit, district pastor → district, etc.
+        leadershipScopeFilter =
+          await this.membersService.buildLeadershipScopeFilter(
+            currentMember._id,
+            currentMember.district?._id || currentMember.district,
+            currentMember.unit?._id || currentMember.unit,
+          );
+      }
+
+      const data = await this.membersService.findAll(
+        query,
+        branchFilterContext,
+        leadershipScopeFilter,
+      );
 
       return data;
     } catch (error) {
-      console.log(error);
+      this.logger.error('Failed to fetch members', error);
       throw new BadRequestException('Failed to fetch members');
     }
   }
@@ -182,13 +243,50 @@ export class MembersController {
   @Get('my-profile')
   @RequirePermission(MembersPermission.VIEW_OWN_PROFILE)
   async getMyProfile(@Request() req) {
-    return this.membersService.findById(req.user.sub);
+    const member = await this.membersService.findById(req.user._id.toString());
+    if (!member) {
+      throw new NotFoundException('Member profile not found');
+    }
+
+    // Resolve permissions like the login flow does
+    const memberObj = member.toObject ? member.toObject() : member;
+    const roleId = memberObj.role?._id || memberObj.role;
+    let permissions: string[] = [];
+    if (roleId) {
+      const permResult =
+        await this.userPermissionsService.getUserPermissions(
+          roleId,
+          memberObj.membershipStatus,
+        );
+      permissions = permResult.permissions;
+    }
+
+    // Merge permissions from additional roles
+    if (memberObj.additionalRoles?.length > 0) {
+      for (const addRole of memberObj.additionalRoles) {
+        try {
+          const addRoleId = addRole._id || addRole;
+          const addPerms =
+            await this.userPermissionsService.getUserPermissions(addRoleId);
+          permissions.push(...addPerms.permissions);
+        } catch {
+          // Skip inactive/deleted roles
+        }
+      }
+      permissions = [...new Set(permissions)];
+    }
+
+    const { password, ...safeObj } = memberObj;
+    return {
+      ...safeObj,
+      permissions,
+    };
   }
 
   @Get('my-preferences')
   @RequirePermission(MembersPermission.VIEW_OWN_PROFILE)
   async getMyPreferences(@Request() req) {
-    const member = await this.membersService.findById(req.user.sub);
+    const member = await this.membersService.findById(req.user._id.toString());
     return member?.preferences || {
       theme: 'system',
       language: 'en',
@@ -209,7 +307,7 @@ export class MembersController {
   @Patch('my-preferences')
   @RequirePermission(MembersPermission.VIEW_OWN_PROFILE)
   async updateMyPreferences(@Request() req, @Body() preferences: any) {
-    return this.membersService.updatePreferences(req.user.sub, preferences);
+    return this.membersService.updatePreferences(req.user._id.toString(), preferences);
   }
 
   @Get('my-district')
@@ -227,6 +325,102 @@ export class MembersController {
   async getAccessibleModules(@Request() req) {
     const modules = this.accessControlService.getAccessibleModules(req.user);
     return { modules };
+  }
+
+  @Get('profile-submissions/public-search')
+  @Public()
+  async publicSearchMembers(@Query('q') query: string) {
+    return { data: await this.membersService.publicSearchMembers(query) };
+  }
+
+  @Get('profile-submissions/public-profile/:id')
+  @Public()
+  async getPublicMemberProfile(@Param('id') id: string) {
+    const profile = await this.membersService.getPublicMemberProfile(id);
+    if (!profile) {
+      throw new NotFoundException('Member not found');
+    }
+    return { data: profile };
+  }
+
+  @Post('profile-submissions')
+  @Public()
+  async createProfileSubmission(@Body() body: any) {
+    if (!body.firstName || !body.lastName) {
+      throw new BadRequestException('First name and last name are required');
+    }
+    const submission = await this.membersService.createProfileSubmission(body);
+    return { data: { id: submission._id }, message: 'Profile submitted successfully' };
+  }
+
+  @Get('profile-submissions')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async getProfileSubmissions(
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return {
+      data: await this.membersService.getProfileSubmissions(
+        status,
+        page ? parseInt(page) : 1,
+        limit ? parseInt(limit) : 20,
+      ),
+    };
+  }
+
+  @Get('profile-submissions/stats')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async getSubmissionStats() {
+    return { data: await this.membersService.getSubmissionStats() };
+  }
+
+  @Get('profile-submissions/search-members')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async searchMembersForMatch(@Query('q') query: string) {
+    return { data: await this.membersService.searchMembersForMatch(query) };
+  }
+
+  @Get('profile-submissions/:id')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async getProfileSubmission(@Param('id') id: string) {
+    return { data: await this.membersService.getProfileSubmission(id) };
+  }
+
+  @Post('profile-submissions/bulk-approve')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async bulkApproveSubmissions(@Body() body: { ids: string[] }, @Request() req) {
+    const adminId = req.user?.sub || req.user?._id;
+    const results = await this.membersService.bulkApproveSubmissions(body.ids, adminId);
+    return { data: results, message: `${results.approved} submission(s) approved` };
+  }
+
+  @Post('profile-submissions/:id/approve')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async approveSubmission(@Param('id') id: string, @Request() req) {
+    const adminId = req.user?.sub || req.user?._id;
+    const result = await this.membersService.approveSubmission(id, adminId);
+    return { data: result, message: 'Submission approved and member updated' };
+  }
+
+  @Post('profile-submissions/:id/match/:memberId')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async matchSubmission(
+    @Param('id') id: string,
+    @Param('memberId') memberId: string,
+    @Request() req,
+  ) {
+    const adminId = req.user?.sub || req.user?._id;
+    const result = await this.membersService.matchSubmissionToMember(id, memberId, adminId);
+    return { data: result, message: 'Submission matched to member successfully' };
+  }
+
+  @Patch('profile-submissions/:id/dismiss')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async dismissSubmission(@Param('id') id: string, @Request() req) {
+    const adminId = req.user?.sub || req.user?._id;
+    const result = await this.membersService.dismissSubmission(id, adminId);
+    return { data: result, message: 'Submission dismissed' };
   }
 
   @Get(':id')
@@ -276,6 +470,21 @@ export class MembersController {
     return this.membersService.remove(id);
   }
 
+  @Post('bulk-delete')
+  @RequirePermission(MembersPermission.DELETE_MEMBER)
+  @AuditLog({
+    action: AuditAction.MEMBER_DELETED,
+    entityType: AuditEntity.MEMBER,
+    description: 'Bulk deleted members',
+    severity: 'high',
+  })
+  async bulkRemove(@Body() bulkDeleteDto: BulkDeleteDto, @Request() req) {
+    // Guard against self-deletion in a bulk action.
+    const currentUserId = req.user?._id?.toString();
+    const ids = bulkDeleteDto.ids.filter((id) => id !== currentUserId);
+    return this.membersService.bulkRemove(ids);
+  }
+
   @Patch(':id/assign-role')
   @RequirePermission(MembersPermission.UPDATE_MEMBER_ROLES)
   async assignRole(
@@ -283,6 +492,54 @@ export class MembersController {
     @Body() assignRoleDto: AssignRoleDto,
   ) {
     return this.membersService.assignRole(id, assignRoleDto.roleId);
+  }
+
+  @Post(':id/roles')
+  @RequirePermission(MembersPermission.UPDATE_MEMBER_ROLES)
+  async addRole(
+    @Param('id') id: string,
+    @Body() body: { roleId: string },
+  ) {
+    return this.membersService.addRole(id, body.roleId);
+  }
+
+  @Delete(':id/roles/:roleId')
+  @RequirePermission(MembersPermission.UPDATE_MEMBER_ROLES)
+  async removeRole(
+    @Param('id') id: string,
+    @Param('roleId') roleId: string,
+  ) {
+    return this.membersService.removeRole(id, roleId);
+  }
+
+  @Get(':id/scoped-events')
+  @RequirePermission(MembersPermission.UPDATE_MEMBER_ROLES)
+  async getScopedEvents(@Param('id') id: string) {
+    return this.membersService.getScopedEvents(id);
+  }
+
+  @Put(':id/scoped-events')
+  @RequirePermission(MembersPermission.UPDATE_MEMBER_ROLES)
+  async setScopedEvents(
+    @Param('id') id: string,
+    @Body() body: { eventIds: string[] },
+  ) {
+    return this.membersService.setScopedEvents(id, body.eventIds);
+  }
+
+  @Get(':id/scoped-products')
+  @RequirePermission(MembersPermission.UPDATE_MEMBER_ROLES)
+  async getScopedProducts(@Param('id') id: string) {
+    return this.membersService.getScopedProducts(id);
+  }
+
+  @Put(':id/scoped-products')
+  @RequirePermission(MembersPermission.UPDATE_MEMBER_ROLES)
+  async setScopedProducts(
+    @Param('id') id: string,
+    @Body() body: { productIds: string[] },
+  ) {
+    return this.membersService.setScopedProducts(id, body.productIds);
   }
 
   @Patch(':id/assign-unit')
@@ -339,4 +596,5 @@ export class MembersController {
       targetMember._id.toString(),
     );
   }
+
 }

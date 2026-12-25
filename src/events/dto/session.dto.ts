@@ -8,6 +8,7 @@ import {
   IsArray,
   ValidateNested,
   IsMongoId,
+  IsIn,
   Min,
   Max,
 } from 'class-validator';
@@ -138,9 +139,18 @@ class AttendanceConfigDto {
 
 // Create Session DTO
 export class CreateSessionDto {
-  @ApiProperty()
+  // Injected from the URL param (:id) by the controller — not required in the
+  // request body. Validated as a Mongo id if a caller does send it.
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsMongoId()
-  event: string;
+  event?: string;
+
+  // Optional module this session belongs to (surfaces "Join live" in-module).
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  moduleId?: string;
 
   @ApiProperty()
   @IsString()
@@ -223,6 +233,43 @@ export class CreateSessionDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @ApiPropertyOptional({ description: 'Zoom meeting/webinar ID for this session' })
+  @IsOptional()
+  @IsString()
+  zoomMeetingId?: string;
+
+  @ApiPropertyOptional({ enum: ['meeting', 'webinar'] })
+  @IsOptional()
+  @IsIn(['meeting', 'webinar'])
+  zoomType?: 'meeting' | 'webinar';
+
+  @ApiPropertyOptional({ description: 'Zoom meeting passcode (for embedded join)' })
+  @IsOptional()
+  @IsString()
+  zoomPasscode?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'YouTube simulcast link/ID. When set alongside a Zoom meeting, viewers ' +
+      'overflow to this stream once Zoom nears live capacity.',
+  })
+  @IsOptional()
+  @IsString()
+  youtubeStreamUrl?: string;
+
+  @ApiPropertyOptional({ enum: ['all', 'restricted'] })
+  @IsOptional()
+  @IsIn(['all', 'restricted'])
+  visibility?: 'all' | 'restricted';
+
+  // Emails of the learners allowed to see a restricted session. The service
+  // resolves these to registration ids (allowedRegistrations).
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  allowedEmails?: string[];
 }
 
 // Update Session DTO

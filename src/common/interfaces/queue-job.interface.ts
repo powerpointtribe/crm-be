@@ -47,6 +47,9 @@ export enum JobType {
   FINANCE_NOTIFY_DISBURSERS = 'finance-notify-disbursers',
   FINANCE_NOTIFY_REQUESTOR_DISBURSEMENT = 'finance-notify-requestor-disbursement',
   FINANCE_NOTIFY_DISBURSE_CONFIRMATION = 'finance-notify-disburse-confirmation',
+  FINANCE_NOTIFY_REQUESTOR_SUBMISSION = 'finance-notify-requestor-submission',
+  FINANCE_NOTIFY_APPROVER_DISBURSEMENT = 'finance-notify-approver-disbursement',
+  FINANCE_NOTIFY_DISBURSER_COMPLETION = 'finance-notify-disburser-completion',
 
   // Entry Import jobs
   ENTRY_IMPORT_PROCESS = 'entry-import-process',
@@ -59,6 +62,7 @@ export enum JobType {
   EVENT_REMINDER = 'event-reminder',
   BULK_REGISTRATION_EMAIL = 'bulk-registration-email',
   BULK_PARTNER_EMAIL = 'bulk-partner-email',
+  PORTAL_INVITE = 'portal-invite',
 
   // Activity log jobs
   LOG_GROUP_MEMBER_ADDITION = 'log-group-member-addition',
@@ -155,6 +159,7 @@ export interface EmailNotificationJobData {
   metadata?: {
     invitedById?: string;
     notes?: string;
+    accountType?: string;
   };
 }
 
@@ -249,6 +254,19 @@ export interface EventRegistrationConfirmationJobData {
   eventLocation?: string;
   checkInCode: string;
   customFieldResponses?: Map<string, string>;
+  confirmationTemplateId?: string;
+  senderEmail?: string;
+  senderName?: string;
+  applicationUrl?: string;
+}
+
+export interface PortalInviteJobData {
+  email: string;
+  firstName?: string;
+  eventTitle: string;
+  setupUrl: string;
+  senderEmail?: string;
+  senderName?: string;
 }
 
 export interface PartnerInquiryJobData {
@@ -272,6 +290,8 @@ export interface EventReminderJobData {
   eventLocation?: string;
   checkInCode: string;
   daysUntil: number;
+  senderEmail?: string;
+  senderName?: string;
 }
 
 export interface BulkEventEmailJobData {
@@ -294,4 +314,6 @@ export interface BulkEventEmailJobData {
     company?: string;
   }>;
   scheduledFor?: string;
+  senderEmail?: string;
+  senderName?: string;
 }

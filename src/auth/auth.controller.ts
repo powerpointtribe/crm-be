@@ -1,4 +1,5 @@
-import { Controller, Post, Body, UseGuards, Get, Query, ForbiddenException } from '@nestjs/common';
+import { Controller, Post, Patch, Body, UseGuards, Get, Query, ForbiddenException } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiTags,
   ApiOperation,
@@ -24,13 +25,14 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('login')
   @ApiOperation({ summary: 'Login with email and password' })
   @ApiResponse({ status: 200, description: 'Login successful' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
   async login(@Body() loginDto: LoginDto) {
     const result = await this.authService.login(loginDto);
-    return ResponseUtil.success(result, 'Login successful');
+    return ResponseUtil.success(result, 'Login was successfully done');
   }
 
   @Public()
@@ -49,8 +51,21 @@ export class AuthController {
   @ApiOperation({ summary: 'Get current member profile' })
   @ApiResponse({ status: 200, description: 'Profile retrieved successfully' })
   async getProfile(@CurrentUser() user: any) {
-    const profile = await this.authService.getProfile(user.sub);
+    // JwtStrategy.validate() returns the member document, so the id lives on
+    // `_id` (not `sub`, which only exists on the raw JWT payload).
+    const memberId = user._id?.toString() ?? user.sub;
+    const profile = await this.authService.getProfile(memberId);
     return ResponseUtil.success(profile, 'Profile retrieved successfully');
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Patch('last-route')
+  @ApiOperation({ summary: 'Save last visited route for cross-device persistence' })
+  async saveLastRoute(@CurrentUser() user: any, @Body('route') route: string) {
+    const memberId = user._id?.toString() ?? user.sub;
+    await this.authService.saveLastRoute(memberId, route);
+    return ResponseUtil.success(null, 'Route saved');
   }
 
   @UseGuards(JwtAuthGuard)
@@ -62,7 +77,8 @@ export class AuthController {
     description: 'Permissions retrieved successfully',
   })
   async getPermissions(@CurrentUser() user: any) {
-    const permissions = await this.authService.getPermissionsSummary(user.sub);
+    const memberId = user._id?.toString() ?? user.sub;
+    const permissions = await this.authService.getPermissionsSummary(memberId);
     return ResponseUtil.success(
       permissions,
       'Permissions retrieved successfully',
@@ -78,7 +94,8 @@ export class AuthController {
     description: 'Accessible modules retrieved successfully',
   })
   async getAccessibleModules(@CurrentUser() user: any) {
-    const profile = await this.authService.getProfile(user.sub);
+    const memberId = user._id?.toString() ?? user.sub;
+    const profile = await this.authService.getProfile(memberId);
     return ResponseUtil.success(
       { modules: profile.accessibleModules },
       'Accessible modules retrieved successfully',
@@ -153,7 +170,7 @@ export class AuthController {
     @Body() changePasswordDto: ChangePasswordDto,
   ) {
     const result = await this.authService.changePassword(
-      user.sub,
+      user._id.toString(),
       changePasswordDto,
     );
     return ResponseUtil.success(result, result.message);

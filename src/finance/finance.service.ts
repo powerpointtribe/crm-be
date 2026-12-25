@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   BadRequestException,
   NotFoundException,
   ForbiddenException,
@@ -13,6 +14,7 @@ import {
   RequisitionStatus,
 } from './schemas/requisition.schema';
 import { ActionTokenType } from './schemas/action-token.schema';
+import { Counter, CounterDocument } from './schemas/counter.schema';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { Member, MemberDocument } from '../members/schemas/member.schema';
 import { Group, GroupDocument } from '../groups/schemas/group.schema';
@@ -32,6 +34,7 @@ import { QueueService } from '../queue/queue.service';
 
 @Injectable()
 export class FinanceService {
+  private readonly logger = new Logger(FinanceService.name);
   private frontendUrl: string;
 
   constructor(
@@ -43,6 +46,8 @@ export class FinanceService {
     private memberModel: Model<MemberDocument>,
     @InjectModel(Group.name)
     private groupModel: Model<GroupDocument>,
+    @InjectModel(Counter.name)
+    private counterModel: Model<CounterDocument>,
     private userPermissionsService: UserPermissionsService,
     private emailProvider: EmailProvider,
     private actionTokenService: ActionTokenService,
@@ -55,25 +60,42 @@ export class FinanceService {
   /**
    * Generate a unique reference number for requisitions
    * Format: REQ-YYYY-NNNNNN (e.g., REQ-2024-000123)
+   * Uses atomic findOneAndUpdate to prevent race conditions.
+   * Retries on duplicate key errors by re-syncing the counter.
    */
-  private async generateReferenceNumber(): Promise<string> {
+  private async generateReferenceNumber(retries = 3): Promise<string> {
     const year = new Date().getFullYear();
-    const prefix = `REQ-${year}-`;
+    const counterId = `requisition-${year}`;
 
-    // Find the highest reference number for this year
-    const lastRequisition = await this.requisitionModel
-      .findOne({ referenceNumber: { $regex: `^${prefix}` } })
-      .sort({ referenceNumber: -1 })
-      .select('referenceNumber');
+    for (let attempt = 0; attempt < retries; attempt++) {
+      const counter = await this.counterModel.findOneAndUpdate(
+        { _id: counterId },
+        { $inc: { seq: 1 } },
+        { upsert: true, returnDocument: 'after' },
+      );
+      const ref = `REQ-${year}-${counter.seq.toString().padStart(6, '0')}`;
 
-    let nextNumber = 1;
-    if (lastRequisition?.referenceNumber) {
-      const lastNumberStr = lastRequisition.referenceNumber.replace(prefix, '');
-      nextNumber = parseInt(lastNumberStr, 10) + 1;
+      const exists = await this.requisitionModel.exists({ referenceNumber: ref });
+      if (!exists) return ref;
+
+      this.logger.warn(`Reference ${ref} already exists, re-syncing counter (attempt ${attempt + 1})`);
+      const highest = await this.requisitionModel
+        .findOne({ referenceNumber: { $regex: `^REQ-${year}-` } })
+        .sort({ referenceNumber: -1 })
+        .select('referenceNumber')
+        .lean();
+      if (highest?.referenceNumber) {
+        const maxSeq = parseInt(highest.referenceNumber.replace(`REQ-${year}-`, ''), 10);
+        if (maxSeq >= counter.seq) {
+          await this.counterModel.updateOne(
+            { _id: counterId },
+            { $set: { seq: maxSeq } },
+          );
+        }
+      }
     }
 
-    // Pad with zeros to 6 digits
-    return `${prefix}${nextNumber.toString().padStart(6, '0')}`;
+    throw new BadRequestException('Unable to generate a unique reference number. Please try again.');
   }
 
   /**
@@ -104,11 +126,11 @@ export class FinanceService {
       : user.branch;
 
     if (!branchId) {
-      throw new BadRequestException('User must be assigned to a branch to create requisitions');
+      throw new BadRequestException('User must be assigned to a campus to create requisitions');
     }
 
-    // Generate reference number for non-draft requisitions
-    const referenceNumber = dto.isDraft ? undefined : await this.generateReferenceNumber();
+    // Always generate reference number (serves as unique ticket ID throughout lifecycle)
+    const referenceNumber = await this.generateReferenceNumber();
 
     const requisition = new this.requisitionModel({
       ...dto,
@@ -123,12 +145,22 @@ export class FinanceService {
 
     const savedRequisition = await requisition.save();
 
-    // If not a draft, send notification to approvers
+    // If not a draft, send notification to approvers with approve/reject action tokens
     if (!dto.isDraft) {
-      await this.notifyApprovers(savedRequisition, user);
+      await this.notifyApproversWithTokens(savedRequisition);
+      await this.notifyRequestorOfSubmission(savedRequisition, user);
     }
 
     return this.findOne(savedRequisition._id.toString());
+  }
+
+  /**
+   * Super admins (and admins) have organisation-wide visibility over the
+   * finance module — their requisition views are not scoped to a single branch.
+   */
+  private hasGlobalFinanceAccess(user: any): boolean {
+    const roles = user?.systemRoles || [];
+    return roles.includes('super_admin') || roles.includes('admin');
   }
 
   /**
@@ -143,7 +175,7 @@ export class FinanceService {
     // Branch filter - users can only see requisitions in their branch
     if (query.branch) {
       filter.branch = new Types.ObjectId(query.branch);
-    } else if (user.branch) {
+    } else if (user.branch && !this.hasGlobalFinanceAccess(user)) {
       // Handle both populated object and raw ObjectId
       filter.branch = typeof user.branch === 'object' && user.branch?._id
         ? user.branch._id
@@ -210,6 +242,7 @@ export class FinanceService {
         .sort({ [sortField]: sortOrder })
         .skip(skip)
         .limit(limit)
+        .lean()
         .exec(),
       this.requisitionModel.countDocuments(filter),
     ]);
@@ -239,7 +272,7 @@ export class FinanceService {
     // Branch filter - users can only see requisitions in their branch
     if (query.branch) {
       filter.branch = new Types.ObjectId(query.branch);
-    } else if (user.branch) {
+    } else if (user.branch && !this.hasGlobalFinanceAccess(user)) {
       filter.branch = typeof user.branch === 'object' && user.branch?._id
         ? user.branch._id
         : user.branch;
@@ -327,6 +360,35 @@ export class FinanceService {
   }
 
   /**
+   * Re-send the notification for a requisition that is currently waiting on
+   * someone to act — the approver(s) while it is pending approval, or the
+   * disburser(s) once it has been approved. Regenerates fresh action tokens
+   * and re-queues the same emails the original workflow sends.
+   */
+  async resendPendingNotification(
+    id: string,
+  ): Promise<{ stage: 'approver' | 'disburser'; recipientCount: number }> {
+    const requisition = await this.requisitionModel.findById(id);
+    if (!requisition) {
+      throw new NotFoundException('Requisition not found');
+    }
+
+    if (requisition.status === RequisitionStatus.PENDING_APPROVAL) {
+      const recipientCount = await this.notifyApproversWithTokens(requisition);
+      return { stage: 'approver', recipientCount };
+    }
+
+    if (requisition.status === RequisitionStatus.APPROVED) {
+      const recipientCount = await this.notifyDisbursersWithTokens(requisition);
+      return { stage: 'disburser', recipientCount };
+    }
+
+    throw new BadRequestException(
+      `A notification can only be resent while a requisition is awaiting approval or disbursement (current status: ${requisition.status}).`,
+    );
+  }
+
+  /**
    * Update a draft requisition
    */
   async update(
@@ -405,8 +467,9 @@ export class FinanceService {
 
     await requisition.save();
 
-    // Notify approvers
-    await this.notifyApprovers(requisition, user);
+    // Notify approvers with approve/reject action tokens
+    await this.notifyApproversWithTokens(requisition);
+    await this.notifyRequestorOfSubmission(requisition, user);
 
     return this.findOne(id);
   }
@@ -443,11 +506,8 @@ export class FinanceService {
 
     await requisition.save();
 
-    // Notify requestor of approval
-    await this.notifyRequestorOfApproval(requisition, user);
-
-    // Notify disbursers
-    await this.notifyDisbursers(requisition, user);
+    // Notify disbursers with one-click action tokens
+    await this.notifyDisbursersWithTokens(requisition);
 
     return this.findOne(id);
   }
@@ -516,7 +576,7 @@ export class FinanceService {
     requisition.status = RequisitionStatus.DISBURSED;
     requisition.disbursedAt = new Date();
     requisition.disbursedBy = user._id;
-    requisition.disbursementReference = dto.disbursementReference;
+    requisition.disbursementReference = requisition.referenceNumber;
     requisition.disbursementNotes = dto.notes;
     requisition.updatedBy = user._id;
     requisition.updatedAt = new Date();
@@ -525,6 +585,9 @@ export class FinanceService {
 
     // Notify requestor of disbursement
     await this.notifyRequestorOfDisbursement(requisition, user);
+
+    // Notify approver that disbursement is complete
+    await this.notifyApproverOfDisbursement(requisition, user);
 
     return this.findOne(id);
   }
@@ -580,11 +643,14 @@ export class FinanceService {
   /**
    * Get dashboard statistics
    */
-  async getStatistics(branchId?: string): Promise<any> {
+  async getStatistics(branchId?: string, requestorId?: string): Promise<any> {
     const filter: any = {};
     // Validate branchId is a valid 24-character hex string before using it
     if (branchId && /^[a-fA-F0-9]{24}$/.test(branchId)) {
       filter.branch = new Types.ObjectId(branchId);
+    }
+    if (requestorId && /^[a-fA-F0-9]{24}$/.test(requestorId)) {
+      filter.requestor = new Types.ObjectId(requestorId);
     }
 
     const [
@@ -694,7 +760,7 @@ export class FinanceService {
     });
 
     if (!branch) {
-      throw new BadRequestException(`Branch with slug "${dto.branchSlug}" not found`);
+      throw new BadRequestException(`Campus with slug "${dto.branchSlug}" not found`);
     }
 
     // Calculate total amount from cost breakdown
@@ -717,10 +783,11 @@ export class FinanceService {
       // Regular fields
       referenceNumber,
       unit: dto.unit ? new Types.ObjectId(dto.unit) : undefined,
+      customUnit: dto.customUnit || undefined,
       expenseCategory: new Types.ObjectId(dto.expenseCategory),
       eventDescription: dto.eventDescription,
       dateNeeded: new Date(dto.dateNeeded),
-      lastRequestDate: dto.lastRequestDate ? new Date(dto.lastRequestDate) : undefined,
+      lastRequest: dto.lastRequest || undefined,
       costBreakdown: dto.costBreakdown,
       creditAccount: dto.creditAccount,
       documentUrls: dto.documentUrls || [],
@@ -738,8 +805,8 @@ export class FinanceService {
     // Notify approvers with action tokens
     await this.notifyApproversWithTokens(savedRequisition);
 
-    // Notify disbursers (info only, no action yet)
-    await this.notifyDisbursersInfoOnly(savedRequisition);
+    // Confirm submission to submitter
+    await this.notifyPublicSubmitterOfSubmission(savedRequisition);
 
     return this.findOne(savedRequisition._id.toString());
   }
@@ -849,7 +916,6 @@ export class FinanceService {
    */
   async disburseWithToken(
     token: string,
-    disbursementReference: string,
     notes?: string,
   ): Promise<Requisition> {
     const validation = await this.actionTokenService.validateToken(token);
@@ -887,7 +953,7 @@ export class FinanceService {
     // Update requisition
     requisition.status = RequisitionStatus.DISBURSED;
     requisition.disbursedAt = new Date();
-    requisition.disbursementReference = disbursementReference;
+    requisition.disbursementReference = requisition.referenceNumber;
     requisition.disbursementNotes = notes;
     requisition.updatedAt = new Date();
 
@@ -895,6 +961,9 @@ export class FinanceService {
 
     // Notify submitter of disbursement
     await this.notifyPublicSubmitterOfDisbursement(requisition, actionToken.recipientEmail);
+
+    // Notify approver that disbursement is complete
+    await this.notifyApproverOfDisbursementPublic(requisition);
 
     return this.findOne(requisition._id.toString());
   }
@@ -907,6 +976,7 @@ export class FinanceService {
       .find({ isActive: true })
       .select('_id name slug description address.city address.state')
       .sort({ name: 1 })
+      .limit(100)
       .exec();
 
     return branches.map((branch) => ({
@@ -928,7 +998,7 @@ export class FinanceService {
       .exec();
 
     if (!branch) {
-      throw new NotFoundException(`Branch with slug "${slug}" not found`);
+      throw new NotFoundException(`Campus with slug "${slug}" not found`);
     }
 
     return {
@@ -938,6 +1008,29 @@ export class FinanceService {
       description: branch.description,
       address: branch.address,
     };
+  }
+
+  /**
+   * Get groups/units for a branch (public, no auth required)
+   */
+  async getPublicGroups(branchSlug: string): Promise<any[]> {
+    const branch = await this.branchModel.findOne({
+      slug: branchSlug.toLowerCase(),
+      isActive: true,
+    });
+    if (!branch) return [];
+
+    const groups = await this.groupModel
+      .find({ branch: branch._id, isActive: true, type: 'unit' })
+      .select('_id name')
+      .sort({ name: 1 })
+      .limit(100)
+      .exec();
+
+    return groups.map((g) => ({
+      _id: g._id,
+      name: g.name,
+    }));
   }
 
   /**
@@ -964,21 +1057,21 @@ export class FinanceService {
     if (!branch) {
       return {
         eligible: false,
-        reason: 'Branch not found',
+        reason: 'Campus not found',
       };
     }
 
-    // Find member by email in the branch
+    // Find member by email in the branch (handle both ObjectId and string branch refs)
     const member = await this.memberModel.findOne({
       email: email.toLowerCase(),
-      branch: branch._id,
+      branch: { $in: [(branch as any)._id, (branch as any)._id.toString()] },
       isActive: true,
     });
 
     if (!member) {
       return {
         eligible: false,
-        reason: 'Member not found. Please ensure you are a registered member of this branch.',
+        reason: 'Member not found. Please ensure you are a registered member of this campus.',
       };
     }
 
@@ -1031,6 +1124,26 @@ export class FinanceService {
         memberName,
         leadershipRole: role,
       };
+    }
+
+    // Besides LXL/leadership, a member explicitly granted the
+    // finance:raise-requisition permission (via their role) is also eligible.
+    if (member.role) {
+      try {
+        const { permissions } =
+          await this.userPermissionsService.getUserPermissions(
+            (member.role as any)._id || member.role,
+          );
+        if (permissions?.includes(FinancePermission.RAISE_REQUISITION)) {
+          return {
+            eligible: true,
+            memberName,
+            leadershipRole: 'Authorized to raise requisitions',
+          };
+        }
+      } catch {
+        // If permission resolution fails, fall through to "not eligible".
+      }
     }
 
     // Member is not LXL - likely a regular member or champ (DC)
@@ -1094,7 +1207,7 @@ export class FinanceService {
         recipients,
       );
     } catch (error) {
-      console.error('Failed to queue approver notification:', error);
+      this.logger.error('Failed to queue approver notification:', error);
     }
   }
 
@@ -1107,7 +1220,10 @@ export class FinanceService {
     approver: MemberDocument,
   ): Promise<void> {
     try {
-      const requestor = requisition.requestor as any;
+      if (!requisition.requestor) return;
+      const requestor = await this.memberModel
+        .findById(requisition.requestor)
+        .select('firstName lastName email');
       if (!requestor?.email) return;
 
       const html = this.generateApprovalEmail(requisition, approver);
@@ -1121,7 +1237,7 @@ export class FinanceService {
         [{ email: requestor.email, name: `${requestor.firstName || ''} ${requestor.lastName || ''}`.trim() }],
       );
     } catch (error) {
-      console.error('Failed to queue approval notification to requestor:', error);
+      this.logger.error('Failed to queue approval notification to requestor:', error);
     }
   }
 
@@ -1148,7 +1264,7 @@ export class FinanceService {
       if (recipients.length === 0) return;
 
       const html = this.generateDisbursementRequestEmail(requisition, approver);
-      const subject = `Requisition Ready for Disbursement - ${requisition.totalAmount.toLocaleString()} NGN`;
+      const subject = `Requisition ${requisition.referenceNumber || ''} Approved - Action Required`;
 
       // Queue email for async delivery (non-blocking)
       this.queueService.queueDisburserNotification(
@@ -1158,7 +1274,7 @@ export class FinanceService {
         recipients,
       );
     } catch (error) {
-      console.error('Failed to queue disburser notification:', error);
+      this.logger.error('Failed to queue disburser notification:', error);
     }
   }
 
@@ -1171,7 +1287,10 @@ export class FinanceService {
     rejector: MemberDocument,
   ): Promise<void> {
     try {
-      const requestor = requisition.requestor as any;
+      if (!requisition.requestor) return;
+      const requestor = await this.memberModel
+        .findById(requisition.requestor)
+        .select('firstName lastName email');
       if (!requestor?.email) return;
 
       const html = this.generateRejectionEmail(requisition, rejector);
@@ -1185,7 +1304,7 @@ export class FinanceService {
         [{ email: requestor.email, name: `${requestor.firstName || ''} ${requestor.lastName || ''}`.trim() }],
       );
     } catch (error) {
-      console.error('Failed to queue rejection notification to requestor:', error);
+      this.logger.error('Failed to queue rejection notification to requestor:', error);
     }
   }
 
@@ -1198,7 +1317,10 @@ export class FinanceService {
     disburser: MemberDocument,
   ): Promise<void> {
     try {
-      const requestor = requisition.requestor as any;
+      if (!requisition.requestor) return;
+      const requestor = await this.memberModel
+        .findById(requisition.requestor)
+        .select('firstName lastName email');
       if (!requestor?.email) return;
 
       const html = this.generateDisbursementConfirmationEmail(requisition, disburser);
@@ -1212,7 +1334,7 @@ export class FinanceService {
         [{ email: requestor.email, name: `${requestor.firstName || ''} ${requestor.lastName || ''}`.trim() }],
       );
     } catch (error) {
-      console.error('Failed to queue disbursement notification to requestor:', error);
+      this.logger.error('Failed to queue disbursement notification to requestor:', error);
     }
   }
 
@@ -1225,7 +1347,7 @@ export class FinanceService {
    */
   private async notifyApproversWithTokens(
     requisition: RequisitionDocument,
-  ): Promise<void> {
+  ): Promise<number> {
     try {
       const approvers = await this.userPermissionsService.getMembersWithPermission(
         FinancePermission.APPROVE_REQUISITION,
@@ -1241,11 +1363,12 @@ export class FinanceService {
         return !((a as any).roleAssignments?.some((ra: any) => ra.role?.slug === 'super-admin' && (a as any).roleAssignments?.length === 1));
       });
 
-      if (filteredApprovers.length === 0) return;
+      if (filteredApprovers.length === 0) return 0;
 
       const subject = `New Requisition Requires Your Approval - ${requisition.eventDescription.substring(0, 50)}`;
 
       // Create tokens and queue emails for each approver (non-blocking email send)
+      let queued = 0;
       for (const approver of filteredApprovers) {
         if (!approver.email) continue;
 
@@ -1270,12 +1393,15 @@ export class FinanceService {
             subject,
             [{ email: approver.email, name: `${approver.firstName || ''} ${approver.lastName || ''}`.trim() }],
           );
+          queued++;
         } catch (err) {
-          console.error(`Failed to queue approval email for ${approver.email}:`, err);
+          this.logger.error(`Failed to queue approval email for ${approver.email}:`, err);
         }
       }
+      return queued;
     } catch (error) {
-      console.error('Failed to notify approvers with tokens:', error);
+      this.logger.error('Failed to notify approvers with tokens:', error);
+      return 0;
     }
   }
 
@@ -1311,7 +1437,7 @@ export class FinanceService {
         recipients,
       );
     } catch (error) {
-      console.error('Failed to queue disbursers info notification:', error);
+      this.logger.error('Failed to queue disbursers info notification:', error);
     }
   }
 
@@ -1321,18 +1447,19 @@ export class FinanceService {
    */
   private async notifyDisbursersWithTokens(
     requisition: RequisitionDocument,
-  ): Promise<void> {
+  ): Promise<number> {
     try {
       const disbursers = await this.userPermissionsService.getMembersWithPermission(
         FinancePermission.DISBURSE,
         requisition.branch?.toString(),
       );
 
-      if (disbursers.length === 0) return;
+      if (disbursers.length === 0) return 0;
 
-      const subject = `Requisition Approved - Ready for Disbursement - ${requisition.totalAmount.toLocaleString()} NGN`;
+      const subject = `Requisition ${requisition.referenceNumber || ''} Approved - Action Required`;
 
       // Create tokens and queue emails for each disburser (non-blocking email send)
+      let queued = 0;
       for (const disburser of disbursers) {
         if (!disburser.email) continue;
 
@@ -1354,12 +1481,15 @@ export class FinanceService {
             subject,
             [{ email: disburser.email, name: `${disburser.firstName || ''} ${disburser.lastName || ''}`.trim() }],
           );
+          queued++;
         } catch (err) {
-          console.error(`Failed to queue disburse email for ${disburser.email}:`, err);
+          this.logger.error(`Failed to queue disburse email for ${disburser.email}:`, err);
         }
       }
+      return queued;
     } catch (error) {
-      console.error('Failed to notify disbursers with tokens:', error);
+      this.logger.error('Failed to notify disbursers with tokens:', error);
+      return 0;
     }
   }
 
@@ -1392,7 +1522,7 @@ export class FinanceService {
         [{ email, name }],
       );
     } catch (error) {
-      console.error('Failed to queue approval notification to submitter:', error);
+      this.logger.error('Failed to queue approval notification to submitter:', error);
     }
   }
 
@@ -1426,7 +1556,7 @@ export class FinanceService {
         [{ email, name }],
       );
     } catch (error) {
-      console.error('Failed to queue rejection notification to submitter:', error);
+      this.logger.error('Failed to queue rejection notification to submitter:', error);
     }
   }
 
@@ -1463,7 +1593,7 @@ export class FinanceService {
       // Also notify users with RECEIVE_DISBURSE_CONFIRMATION permission (non-blocking)
       this.notifyDisburseConfirmationRecipients(requisition);
     } catch (error) {
-      console.error('Failed to queue disbursement notification to submitter:', error);
+      this.logger.error('Failed to queue disbursement notification to submitter:', error);
     }
   }
 
@@ -1503,7 +1633,7 @@ export class FinanceService {
         recipients,
       );
     } catch (error) {
-      console.error('Failed to queue disburse confirmation notification:', error);
+      this.logger.error('Failed to queue disburse confirmation notification:', error);
     }
   }
 
@@ -1579,8 +1709,8 @@ export class FinanceService {
   private generateInfoRow(label: string, value: string, isLast: boolean = false, valueStyle: string = ''): string {
     return `
       <tr>
-        <td style="padding: 12px 0; border-bottom: ${isLast ? 'none' : '1px solid #e2e8f0'}; font-size: 14px; color: #6b7280; width: 40%;">${label}</td>
-        <td style="padding: 12px 0; border-bottom: ${isLast ? 'none' : '1px solid #e2e8f0'}; font-size: 14px; font-weight: 500; color: #1f2937; text-align: right; ${valueStyle}">${value}</td>
+        <td style="padding: 12px 8px 12px 0; border-bottom: ${isLast ? 'none' : '1px solid #e2e8f0'}; font-size: 14px; color: #6b7280; width: 40%; vertical-align: top;">${label}</td>
+        <td style="padding: 12px 0 12px 8px; border-bottom: ${isLast ? 'none' : '1px solid #e2e8f0'}; font-size: 14px; font-weight: 500; color: #1f2937; text-align: right; ${valueStyle}">${value}</td>
       </tr>
     `;
   }
@@ -1634,7 +1764,8 @@ export class FinanceService {
   /**
    * Generate email-compatible workflow/progress tracker
    */
-  private generateWorkflowTracker(currentStep: 1 | 2 | 3 | 4): string {
+  private generateWorkflowTracker(currentStep: 1 | 2 | 3 | 4 | 5): string {
+    // Step 5 means all steps are completed (used for disbursement emails)
     const getStepStyle = (stepNum: number) => {
       if (stepNum < currentStep) {
         return { bg: '#10b981', color: '#ffffff', text: '✓', labelColor: '#10b981' };
@@ -1990,7 +2121,7 @@ export class FinanceService {
                 { label: 'Name', value: `${requestor.firstName} ${requestor.lastName}` },
                 { label: 'Date Needed', value: new Date(requisition.dateNeeded).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) },
                 { label: 'Discussed with P.Dams', value: this.getDiscussionBadge(requisition.discussedWithPDams) },
-                ...(requisition.lastRequestDate ? [{ label: 'Last Similar Request', value: new Date(requisition.lastRequestDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) }] : []),
+                ...(requisition.lastRequest ? [{ label: 'Last Similar Request', value: requisition.lastRequest }] : []),
               ])}
 
               <!-- Purpose -->
@@ -2242,7 +2373,7 @@ export class FinanceService {
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Requisition Ready for Disbursement</title>
+        <title>Requisition Approved - Action Required</title>
         <style>${this.getEmailStyles()}</style>
       </head>
       <body>
@@ -2252,8 +2383,8 @@ export class FinanceService {
               <div class="header-icon" style="background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);">
                 <span>&#128179;</span>
               </div>
-              <h1>Ready for Disbursement</h1>
-              <p>An approved requisition is awaiting fund release</p>
+              <h1>Requisition Approved</h1>
+              <p>An approved requisition requires your attention</p>
             </div>
 
             <div class="content">
@@ -2273,13 +2404,13 @@ export class FinanceService {
                 <span class="alert-icon">&#9888;&#65039;</span>
                 <div class="alert-content">
                   <h4 style="color: #92400e;">Action Required</h4>
-                  <p>This requisition has been approved and needs disbursement processing.</p>
+                  <p>This requisition has been approved and is ready for the next step.</p>
                 </div>
               </div>
 
               <!-- Amount Display -->
               <div class="amount-display">
-                <div class="amount-label">Amount to Disburse</div>
+                <div class="amount-label">Approved Amount</div>
                 <div class="amount-value">
                   <span class="amount-currency">NGN</span> ${requisition.totalAmount.toLocaleString()}
                 </div>
@@ -2331,12 +2462,12 @@ export class FinanceService {
 
               <!-- CTA Button -->
               <a href="${loginUrl}" style="display: block; padding: 14px 32px; border-radius: 10px; font-size: 15px; font-weight: 600; text-decoration: none; text-align: center; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff;">
-                Process Disbursement
+                Process Request
               </a>
             </div>
 
             <div style="padding: 24px 32px; background: #f8fafc; text-align: center; border-top: 1px solid #e2e8f0;">
-              <p style="font-size: 13px; color: #9ca3af; margin: 0;">Please verify account details before processing payment</p>
+              <p style="font-size: 13px; color: #9ca3af; margin: 0;">Please verify account details before processing</p>
             </div>
           </div>
         </div>
@@ -2349,13 +2480,29 @@ export class FinanceService {
     requisition: RequisitionDocument,
     disburser: MemberDocument,
   ): string {
+    const loginUrl = `${this.frontendUrl}/finance/requisitions`;
+    const expenseCategory = (requisition as any).expenseCategory?.name || 'N/A';
+
+    const costBreakdownHtml = requisition.costBreakdown
+      .map(
+        (item) => `
+        <tr>
+          <td style="font-size: 14px; padding: 12px 8px; border-bottom: 1px solid #f1f5f9; color: #374151;">${item.item}</td>
+          <td style="font-size: 14px; padding: 12px 8px; border-bottom: 1px solid #f1f5f9; color: #374151; text-align: center;">${item.quantity}</td>
+          <td style="font-size: 14px; padding: 12px 8px; border-bottom: 1px solid #f1f5f9; color: #374151; text-align: right;">${item.unitCost.toLocaleString()}</td>
+          <td style="font-size: 14px; padding: 12px 8px; border-bottom: 1px solid #f1f5f9; color: #374151; text-align: right; font-weight: 500;">${item.total.toLocaleString()}</td>
+        </tr>
+      `,
+      )
+      .join('');
+
     return `
       <!DOCTYPE html>
       <html>
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Funds Disbursed</title>
+        <title>Requisition Completed</title>
         <style>${this.getEmailStyles()}</style>
       </head>
       <body>
@@ -2363,15 +2510,15 @@ export class FinanceService {
           <div class="email-container">
             <div class="header" style="background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);">
               <div class="header-icon" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
-                <span style="color: white;">&#128181;</span>
+                <span style="color: white;">&#10003;</span>
               </div>
-              <h1 style="color: #065f46;">Funds Disbursed!</h1>
-              <p style="color: #047857;">Your requisition has been completed</p>
+              <h1 style="color: #065f46;">Requisition Completed</h1>
+              <p style="color: #047857;">Your requisition has been processed successfully</p>
             </div>
 
             <div class="content">
               <!-- Workflow Tracker - All Complete -->
-              ${this.generateWorkflowTracker(4)}
+              ${this.generateWorkflowTracker(5)}
 
               ${requisition.referenceNumber ? `
               <!-- Reference Number Badge -->
@@ -2385,14 +2532,14 @@ export class FinanceService {
               <div class="alert-box alert-success">
                 <span class="alert-icon">&#127881;</span>
                 <div class="alert-content">
-                  <h4 style="color: #065f46;">Payment Successful</h4>
-                  <p>The funds have been transferred to the specified account.</p>
+                  <h4 style="color: #065f46;">Successfully Processed</h4>
+                  <p>Your requisition has been completed and the account has been credited.</p>
                 </div>
               </div>
 
               <!-- Amount Display -->
               <div class="amount-display" style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border-color: #bbf7d0;">
-                <div class="amount-label">Amount Disbursed</div>
+                <div class="amount-label">Amount Processed</div>
                 <div class="amount-value" style="color: #166534;">
                   <span class="amount-currency">NGN</span> ${requisition.totalAmount.toLocaleString()}
                 </div>
@@ -2401,12 +2548,45 @@ export class FinanceService {
               <!-- Transaction Details -->
               ${this.generateInfoCard('&#128203;', 'Transaction Details', [
                 { label: 'Reference', value: requisition.referenceNumber || 'N/A' },
-                { label: 'Disbursed To', value: requisition.creditAccount.accountName },
-                { label: 'Bank', value: requisition.creditAccount.bankName },
-                { label: 'Account Number', value: requisition.creditAccount.accountNumber, valueStyle: 'font-family: monospace;' },
+                { label: 'Category', value: expenseCategory },
+                { label: 'Description', value: requisition.eventDescription.substring(0, 100) },
                 { label: 'Processed By', value: `${disburser.firstName} ${disburser.lastName}` },
                 { label: 'Date', value: new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) },
               ], 'background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1px solid #bbf7d0;')}
+
+              <!-- Cost Breakdown -->
+              <div style="background: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+                  <tr>
+                    <td style="font-size: 16px;">&#128203;</td>
+                    <td style="font-size: 14px; font-weight: 600; color: #374151; text-transform: uppercase; letter-spacing: 0.5px; padding-left: 10px;">Item Details</td>
+                  </tr>
+                </table>
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <thead>
+                    <tr>
+                      <th style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; padding: 12px 8px; text-align: left; border-bottom: 2px solid #e2e8f0;">Item</th>
+                      <th style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; padding: 12px 8px; text-align: center; border-bottom: 2px solid #e2e8f0;">Qty</th>
+                      <th style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; padding: 12px 8px; text-align: right; border-bottom: 2px solid #e2e8f0;">Unit Cost</th>
+                      <th style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; padding: 12px 8px; text-align: right; border-bottom: 2px solid #e2e8f0;">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${costBreakdownHtml}
+                    <tr>
+                      <td colspan="3" style="padding: 16px 8px 8px; text-align: right; font-weight: 600; color: #0f172a; border-top: 2px solid #e2e8f0;">Total Amount</td>
+                      <td style="padding: 16px 8px 8px; text-align: right; font-weight: 600; color: #0f172a; border-top: 2px solid #e2e8f0;">NGN ${requisition.totalAmount.toLocaleString()}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Bank Details -->
+              ${this.generateInfoCard('&#127974;', 'Account Details', [
+                { label: 'Bank', value: requisition.creditAccount.bankName, valueStyle: 'font-weight: 600;' },
+                { label: 'Account Name', value: requisition.creditAccount.accountName, valueStyle: 'font-weight: 600;' },
+                { label: 'Account Number', value: requisition.creditAccount.accountNumber, valueStyle: 'font-family: monospace; font-size: 16px; letter-spacing: 2px; font-weight: 600; color: #1d4ed8;' },
+              ])}
 
               ${requisition.disbursementNotes ? `
               <div style="background: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
@@ -2420,11 +2600,12 @@ export class FinanceService {
               </div>
               ` : ''}
 
-              <!-- Original Request -->
-              ${this.generateInfoCard('&#128196;', 'Original Request', [
-                { label: 'Purpose', value: `${requisition.eventDescription.substring(0, 50)}${requisition.eventDescription.length > 50 ? '...' : ''}` },
-                { label: 'Status', value: '<span style="background: #d1fae5; color: #065f46; padding: 4px 10px; border-radius: 12px; font-size: 12px;">✓ Completed</span>' },
-              ])}
+              <div class="divider"></div>
+
+              <!-- Dashboard Link -->
+              <a href="${loginUrl}" style="display: block; padding: 14px 32px; border-radius: 10px; font-size: 15px; font-weight: 600; text-decoration: none; text-align: center; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff;">
+                View on Dashboard
+              </a>
             </div>
 
             <div style="padding: 24px 32px; background: #f8fafc; text-align: center; border-top: 1px solid #e2e8f0;">
@@ -2512,7 +2693,7 @@ export class FinanceService {
                 { label: 'Email', value: requisition.isPublicSubmission ? requisition.submitterEmail || 'N/A' : (requisition.requestor as any)?.email || 'N/A' },
                 { label: 'Date Needed', value: new Date(requisition.dateNeeded).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) },
                 { label: 'Discussed with P.Dams', value: this.getDiscussionBadge(requisition.discussedWithPDams) },
-                ...(requisition.lastRequestDate ? [{ label: 'Last Similar Request', value: new Date(requisition.lastRequestDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) }] : []),
+                ...(requisition.lastRequest ? [{ label: 'Last Similar Request', value: requisition.lastRequest }] : []),
               ])}
 
               <!-- Purpose -->
@@ -2745,7 +2926,7 @@ export class FinanceService {
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Requisition Approved - Ready for Disbursement</title>
+        <title>Requisition Approved - Action Required</title>
         <style>${this.getEmailStyles()}</style>
       </head>
       <body>
@@ -2755,8 +2936,8 @@ export class FinanceService {
               <div class="header-icon" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
                 <span style="color: white;">&#128179;</span>
               </div>
-              <h1 style="color: #065f46;">Ready for Disbursement</h1>
-              <p style="color: #047857;">This requisition has been approved and is ready for payment</p>
+              <h1 style="color: #065f46;">Requisition Approved</h1>
+              <p style="color: #047857;">This requisition has been approved and requires your attention</p>
             </div>
 
             <div class="content">
@@ -2776,13 +2957,13 @@ export class FinanceService {
                 <span class="alert-icon">⚡</span>
                 <div class="alert-content">
                   <h4 style="color: #92400e;">Action Required</h4>
-                  <p>Please process the payment and mark as disbursed using the button below.</p>
+                  <p>Please review and process this approved requisition using the button below.</p>
                 </div>
               </div>
 
               <!-- Amount Display -->
               <div class="amount-display" style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 2px solid #10b981;">
-                <div class="amount-label">Amount to Disburse</div>
+                <div class="amount-label">Approved Amount</div>
                 <div class="amount-value" style="color: #166534;">
                   <span class="amount-currency">NGN</span> ${requisition.totalAmount.toLocaleString()}
                 </div>
@@ -2834,7 +3015,7 @@ export class FinanceService {
 
               <!-- CTA Button -->
               <a href="${disburseUrl}" style="display: block; padding: 18px 32px; border-radius: 10px; font-size: 16px; font-weight: 600; text-decoration: none; text-align: center; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; box-shadow: 0 4px 14px 0 rgba(16, 185, 129, 0.4);">
-                ✓ Mark as Disbursed
+                ✓ Confirm &amp; Process
               </a>
 
               <p style="text-align: center; color: #9ca3af; font-size: 12px; margin-top: 16px;">
@@ -2843,7 +3024,7 @@ export class FinanceService {
             </div>
 
             <div class="footer">
-              <p>Please verify account details before processing payment</p>
+              <p>Please verify account details before processing</p>
             </div>
           </div>
         </div>
@@ -2992,20 +3173,22 @@ export class FinanceService {
 
               <!-- Details -->
               <div style="background: #f9fafb; border-radius: 12px; padding: 16px; margin-bottom: 24px;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 ${requisition.referenceNumber ? `
-                <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e5e7eb;">
-                  <span style="font-size: 13px; color: #6b7280;">Reference</span>
-                  <span style="font-size: 13px; color: #111827; font-weight: 500; font-family: monospace;">${requisition.referenceNumber}</span>
-                </div>
+                  <tr>
+                    <td style="padding: 8px 8px 8px 0; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #6b7280; width: 40%;">Reference</td>
+                    <td style="padding: 8px 0 8px 8px; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #111827; font-weight: 500; font-family: monospace; text-align: right;">${requisition.referenceNumber}</td>
+                  </tr>
                 ` : ''}
-                <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e5e7eb;">
-                  <span style="font-size: 13px; color: #6b7280;">Purpose</span>
-                  <span style="font-size: 13px; color: #111827; font-weight: 500;">${requisition.eventDescription.length > 30 ? requisition.eventDescription.substring(0, 30) + '...' : requisition.eventDescription}</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; padding: 8px 0;">
-                  <span style="font-size: 13px; color: #6b7280;">Date Needed</span>
-                  <span style="font-size: 13px; color: #111827; font-weight: 500;">${new Date(requisition.dateNeeded).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                </div>
+                  <tr>
+                    <td style="padding: 8px 8px 8px 0; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #6b7280; width: 40%;">Purpose</td>
+                    <td style="padding: 8px 0 8px 8px; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #111827; font-weight: 500; text-align: right;">${requisition.eventDescription.length > 30 ? requisition.eventDescription.substring(0, 30) + '...' : requisition.eventDescription}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 8px 8px 0; font-size: 13px; color: #6b7280; width: 40%;">Date Needed</td>
+                    <td style="padding: 8px 0 8px 8px; font-size: 13px; color: #111827; font-weight: 500; text-align: right;">${new Date(requisition.dateNeeded).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                  </tr>
+                </table>
               </div>
 
               <!-- CTA -->
@@ -3079,21 +3262,426 @@ export class FinanceService {
 
               <!-- Details -->
               <div style="background: #f9fafb; border-radius: 12px; padding: 16px;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 ${requisition.referenceNumber ? `
-                <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e5e7eb;">
-                  <span style="font-size: 13px; color: #6b7280;">Reference</span>
-                  <span style="font-size: 13px; color: #111827; font-weight: 500; font-family: monospace;">${requisition.referenceNumber}</span>
-                </div>
+                  <tr>
+                    <td style="padding: 8px 8px 8px 0; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #6b7280; width: 40%;">Reference</td>
+                    <td style="padding: 8px 0 8px 8px; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #111827; font-weight: 500; font-family: monospace; text-align: right;">${requisition.referenceNumber}</td>
+                  </tr>
                 ` : ''}
-                <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e5e7eb;">
-                  <span style="font-size: 13px; color: #6b7280;">Purpose</span>
-                  <span style="font-size: 13px; color: #111827; font-weight: 500;">${requisition.eventDescription.length > 25 ? requisition.eventDescription.substring(0, 25) + '...' : requisition.eventDescription}</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; padding: 8px 0;">
-                  <span style="font-size: 13px; color: #6b7280;">Date</span>
-                  <span style="font-size: 13px; color: #111827; font-weight: 500;">${new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                  <tr>
+                    <td style="padding: 8px 8px 8px 0; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #6b7280; width: 40%;">Purpose</td>
+                    <td style="padding: 8px 0 8px 8px; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #111827; font-weight: 500; text-align: right;">${requisition.eventDescription.length > 25 ? requisition.eventDescription.substring(0, 25) + '...' : requisition.eventDescription}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 8px 8px 0; font-size: 13px; color: #6b7280; width: 40%;">Date</td>
+                    <td style="padding: 8px 0 8px 8px; font-size: 13px; color: #111827; font-weight: 500; text-align: right;">${new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                  </tr>
+                </table>
+              </div>
+            </div>
+
+            <!-- Footer -->
+            <div style="padding: 16px 24px; background: #f9fafb; text-align: center;">
+              <p style="margin: 0; font-size: 12px; color: #9ca3af;">Thank you for using the Finance Module</p>
+            </div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+  }
+
+  /**
+   * Notify requestor of successful submission
+   * Non-blocking: queues email for async delivery
+   */
+  private async notifyRequestorOfSubmission(
+    requisition: RequisitionDocument,
+    requestor: MemberDocument,
+  ): Promise<void> {
+    try {
+      if (!requestor?.email) return;
+
+      const html = this.generateSubmissionConfirmationEmail(requisition);
+      const subject = `Requisition Submitted - ${requisition.referenceNumber}`;
+
+      this.queueService.queueRequestorSubmissionNotification(
+        requisition._id.toString(),
+        html,
+        subject,
+        [{ email: requestor.email, name: `${requestor.firstName || ''} ${requestor.lastName || ''}`.trim() }],
+      );
+    } catch (error) {
+      this.logger.error('Failed to queue submission confirmation to requestor:', error);
+    }
+  }
+
+  /**
+   * Notify public submitter of successful submission
+   */
+  private async notifyPublicSubmitterOfSubmission(
+    requisition: RequisitionDocument,
+  ): Promise<void> {
+    try {
+      const email = requisition.submitterEmail;
+      if (!email) return;
+
+      const html = this.generateSubmissionConfirmationEmail(requisition);
+      const subject = `Requisition Submitted - ${requisition.referenceNumber}`;
+
+      this.queueService.queueRequestorSubmissionNotification(
+        requisition._id.toString(),
+        html,
+        subject,
+        [{ email, name: requisition.submitterName || '' }],
+      );
+    } catch (error) {
+      this.logger.error('Failed to queue submission confirmation to public submitter:', error);
+    }
+  }
+
+  /**
+   * Notify the approver when disbursement is completed
+   */
+  private async notifyApproverOfDisbursement(
+    requisition: RequisitionDocument,
+    disburser: MemberDocument,
+  ): Promise<void> {
+    try {
+      if (!requisition.approvedBy) return;
+      const approver = await this.memberModel
+        .findById(requisition.approvedBy)
+        .select('firstName lastName email');
+      if (!approver?.email) return;
+
+      const html = this.generateApproverDisbursementNotificationEmail(requisition, disburser);
+      const subject = `Requisition Disbursed - ${requisition.totalAmount.toLocaleString()} NGN`;
+
+      this.queueService.queueApproverDisbursementNotification(
+        requisition._id.toString(),
+        html,
+        subject,
+        [{ email: approver.email, name: `${approver.firstName || ''} ${approver.lastName || ''}`.trim() }],
+      );
+    } catch (error) {
+      this.logger.error('Failed to queue disbursement notification to approver:', error);
+    }
+  }
+
+  /**
+   * Notify the approver when disbursement is completed (public flow)
+   * Finds the approver via used action token
+   */
+  private async notifyApproverOfDisbursementPublic(
+    requisition: RequisitionDocument,
+  ): Promise<void> {
+    try {
+      const approveToken = await this.actionTokenService.findUsedApprovalToken(
+        requisition._id,
+      );
+      if (!approveToken?.recipientEmail) return;
+
+      const html = this.generateApproverDisbursementNotificationEmail(requisition, null);
+      const subject = `Requisition Disbursed - ${requisition.totalAmount.toLocaleString()} NGN`;
+
+      this.queueService.queueApproverDisbursementNotification(
+        requisition._id.toString(),
+        html,
+        subject,
+        [{ email: approveToken.recipientEmail }],
+      );
+    } catch (error) {
+      this.logger.error('Failed to queue disbursement notification to approver (public):', error);
+    }
+  }
+
+  /**
+   * Notify the disburser that disbursement is completed (confirmation)
+   */
+  private async notifyDisburserOfCompletion(
+    requisition: RequisitionDocument,
+    disburser: MemberDocument,
+  ): Promise<void> {
+    try {
+      if (!disburser?.email) return;
+
+      const html = this.generateDisburserCompletionEmail(requisition);
+      const subject = `Disbursement Completed - ${requisition.totalAmount.toLocaleString()} NGN`;
+
+      this.queueService.queueDisburserCompletionNotification(
+        requisition._id.toString(),
+        html,
+        subject,
+        [{ email: disburser.email, name: `${disburser.firstName || ''} ${disburser.lastName || ''}`.trim() }],
+      );
+    } catch (error) {
+      this.logger.error('Failed to queue disbursement completion to disburser:', error);
+    }
+  }
+
+  /**
+   * Notify the disburser that disbursement is completed (public flow)
+   */
+  private async notifyDisburserOfCompletionPublic(
+    requisition: RequisitionDocument,
+    disburserEmail: string,
+  ): Promise<void> {
+    try {
+      if (!disburserEmail) return;
+
+      const html = this.generateDisburserCompletionEmail(requisition);
+      const subject = `Disbursement Completed - ${requisition.totalAmount.toLocaleString()} NGN`;
+
+      this.queueService.queueDisburserCompletionNotification(
+        requisition._id.toString(),
+        html,
+        subject,
+        [{ email: disburserEmail }],
+      );
+    } catch (error) {
+      this.logger.error('Failed to queue disbursement completion to disburser (public):', error);
+    }
+  }
+
+  /**
+   * Generate submission confirmation email for requestor
+   */
+  private generateSubmissionConfirmationEmail(requisition: RequisitionDocument): string {
+    const expenseCategory = (requisition as any).expenseCategory?.name || 'N/A';
+    const loginUrl = `${this.frontendUrl}/finance/requisitions`;
+
+    const costBreakdownHtml = requisition.costBreakdown
+      .map(
+        (item) => `
+        <tr>
+          <td style="font-size: 14px; padding: 12px 8px; border-bottom: 1px solid #f1f5f9; color: #374151;">${item.item}</td>
+          <td style="font-size: 14px; padding: 12px 8px; border-bottom: 1px solid #f1f5f9; color: #374151; text-align: center;">${item.quantity}</td>
+          <td style="font-size: 14px; padding: 12px 8px; border-bottom: 1px solid #f1f5f9; color: #374151; text-align: right;">${item.unitCost.toLocaleString()}</td>
+          <td style="font-size: 14px; padding: 12px 8px; border-bottom: 1px solid #f1f5f9; color: #374151; text-align: right; font-weight: 500;">${item.total.toLocaleString()}</td>
+        </tr>
+      `,
+      )
+      .join('');
+
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Requisition Submitted</title>
+        <style>${this.getEmailStyles()}</style>
+      </head>
+      <body>
+        <div class="email-wrapper">
+          <div class="email-container">
+            <!-- Header -->
+            <div class="header">
+              <div class="header-icon" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);">
+                <span style="color: white;">&#128203;</span>
+              </div>
+              <h1>Requisition Submitted</h1>
+              <p>Your requisition has been submitted for approval</p>
+            </div>
+
+            <!-- Content -->
+            <div class="content">
+              ${this.generateWorkflowTracker(1)}
+
+              ${requisition.referenceNumber ? `
+              <!-- Reference Number Badge -->
+              <div style="background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border-radius: 12px; padding: 16px; margin-bottom: 20px; text-align: center; border: 1px solid #bfdbfe;">
+                <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: #3b82f6; margin-bottom: 4px;">Reference Number</div>
+                <div style="font-size: 20px; font-weight: 700; color: #1e40af; font-family: monospace; letter-spacing: 2px;">${requisition.referenceNumber}</div>
+              </div>
+              ` : ''}
+
+              <!-- Amount Display -->
+              <div class="amount-display">
+                <div class="amount-label">Total Amount</div>
+                <div class="amount-value">
+                  <span class="amount-currency">NGN</span> ${requisition.totalAmount.toLocaleString()}
                 </div>
               </div>
+
+              <!-- Requisition Details -->
+              ${this.generateInfoCard('&#128203;', 'Requisition Details', [
+                { label: 'Reference', value: requisition.referenceNumber || 'N/A' },
+                { label: 'Category', value: expenseCategory },
+                { label: 'Description', value: requisition.eventDescription.substring(0, 100) },
+                { label: 'Date Needed', value: new Date(requisition.dateNeeded).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) },
+                { label: 'Submitted At', value: new Date().toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) },
+              ])}
+
+              <!-- Cost Breakdown -->
+              <div style="background: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+                  <tr>
+                    <td style="font-size: 16px;">&#128203;</td>
+                    <td style="font-size: 14px; font-weight: 600; color: #374151; text-transform: uppercase; letter-spacing: 0.5px; padding-left: 10px;">Item Details</td>
+                  </tr>
+                </table>
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <thead>
+                    <tr>
+                      <th style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; padding: 12px 8px; text-align: left; border-bottom: 2px solid #e2e8f0;">Item</th>
+                      <th style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; padding: 12px 8px; text-align: center; border-bottom: 2px solid #e2e8f0;">Qty</th>
+                      <th style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; padding: 12px 8px; text-align: right; border-bottom: 2px solid #e2e8f0;">Unit Cost</th>
+                      <th style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; padding: 12px 8px; text-align: right; border-bottom: 2px solid #e2e8f0;">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${costBreakdownHtml}
+                    <tr>
+                      <td colspan="3" style="padding: 16px 8px 8px; text-align: right; font-weight: 600; color: #0f172a; border-top: 2px solid #e2e8f0;">Total Amount</td>
+                      <td style="padding: 16px 8px 8px; text-align: right; font-weight: 600; color: #0f172a; border-top: 2px solid #e2e8f0;">NGN ${requisition.totalAmount.toLocaleString()}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Bank Details -->
+              ${this.generateInfoCard('&#127974;', 'Account Details', [
+                { label: 'Bank', value: requisition.creditAccount.bankName, valueStyle: 'font-weight: 600;' },
+                { label: 'Account Name', value: requisition.creditAccount.accountName, valueStyle: 'font-weight: 600;' },
+                { label: 'Account Number', value: requisition.creditAccount.accountNumber, valueStyle: 'font-family: monospace; font-size: 16px; letter-spacing: 2px; font-weight: 600; color: #1d4ed8;' },
+              ])}
+
+              <!-- What's Next -->
+              <div style="background: #eff6ff; border-radius: 12px; padding: 16px; margin-top: 20px; margin-bottom: 24px;">
+                <p style="font-size: 14px; font-weight: 600; color: #1e40af; margin: 0 0 8px;">What happens next?</p>
+                <p style="font-size: 13px; color: #3b82f6; margin: 0;">Your requisition is now awaiting approval. You will be notified once it has been reviewed.</p>
+              </div>
+
+              <div class="divider"></div>
+
+              <!-- Dashboard Link -->
+              <a href="${loginUrl}" style="display: block; padding: 14px 32px; border-radius: 10px; font-size: 15px; font-weight: 600; text-decoration: none; text-align: center; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: #ffffff;">
+                View on Dashboard
+              </a>
+            </div>
+
+            <div style="padding: 16px 24px; background: #f9fafb; text-align: center; border-top: 1px solid #e2e8f0;">
+              <p style="margin: 0; font-size: 12px; color: #9ca3af;">Thank you for using the Finance Module</p>
+            </div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+  }
+
+  /**
+   * Generate email notifying the approver that disbursement is complete
+   */
+  private generateApproverDisbursementNotificationEmail(
+    requisition: RequisitionDocument,
+    disburser: MemberDocument | null,
+  ): string {
+    const expenseCategory = (requisition as any).expenseCategory?.name || 'N/A';
+    const disburserName = disburser
+      ? `${disburser.firstName || ''} ${disburser.lastName || ''}`.trim()
+      : 'Finance Team';
+
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Requisition Disbursed</title>
+      </head>
+      <body style="margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f0f2f5;">
+        <div style="max-width: 640px; margin: 0 auto; padding: 40px 20px;">
+          <div style="background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
+            <!-- Header -->
+            <div style="padding: 32px 32px 24px; text-align: center;">
+              <div style="width: 64px; height: 64px; border-radius: 16px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); margin: 0 auto 16px; display: flex; align-items: center; justify-content: center;">
+                <span style="font-size: 28px;">&#10003;</span>
+              </div>
+              <h1 style="font-size: 24px; font-weight: 700; color: #1f2937; margin: 0 0 8px;">Requisition Disbursed</h1>
+              <p style="font-size: 15px; color: #6b7280; margin: 0;">A requisition you approved has been disbursed</p>
+            </div>
+
+            <!-- Content -->
+            <div style="padding: 0 32px 32px;">
+              ${this.generateWorkflowTracker(5)}
+
+              <!-- Amount Display -->
+              <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border-radius: 12px; padding: 24px; text-align: center; margin-bottom: 24px; border: 1px solid #bbf7d0;">
+                <p style="font-size: 13px; color: #16a34a; margin: 0 0 4px;">Amount Disbursed</p>
+                <p style="font-size: 32px; font-weight: 800; color: #15803d; margin: 0;">&#8358;${requisition.totalAmount.toLocaleString()}</p>
+              </div>
+
+              ${this.generateInfoCard('&#128203;', 'Requisition Details', [
+                { label: 'Reference', value: requisition.referenceNumber || 'N/A' },
+                { label: 'Category', value: expenseCategory },
+                { label: 'Description', value: requisition.eventDescription.substring(0, 100) },
+                { label: 'Disbursed By', value: disburserName },
+                { label: 'Disbursed At', value: requisition.disbursedAt ? new Date(requisition.disbursedAt).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) : 'N/A' },
+              ])}
+            </div>
+
+            <!-- Footer -->
+            <div style="padding: 16px 24px; background: #f9fafb; text-align: center;">
+              <p style="margin: 0; font-size: 12px; color: #9ca3af;">Thank you for using the Finance Module</p>
+            </div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+  }
+
+  /**
+   * Generate email confirming disbursement completion to the disburser
+   */
+  private generateDisburserCompletionEmail(requisition: RequisitionDocument): string {
+    const expenseCategory = (requisition as any).expenseCategory?.name || 'N/A';
+    const bankAccount = requisition.creditAccount;
+
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Disbursement Completed</title>
+      </head>
+      <body style="margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f0f2f5;">
+        <div style="max-width: 640px; margin: 0 auto; padding: 40px 20px;">
+          <div style="background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
+            <!-- Header -->
+            <div style="padding: 32px 32px 24px; text-align: center;">
+              <div style="width: 64px; height: 64px; border-radius: 16px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); margin: 0 auto 16px; display: flex; align-items: center; justify-content: center;">
+                <span style="font-size: 28px;">&#10003;</span>
+              </div>
+              <h1 style="font-size: 24px; font-weight: 700; color: #1f2937; margin: 0 0 8px;">Disbursement Completed</h1>
+              <p style="font-size: 15px; color: #6b7280; margin: 0;">This is your confirmation record</p>
+            </div>
+
+            <!-- Content -->
+            <div style="padding: 0 32px 32px;">
+              ${this.generateWorkflowTracker(5)}
+
+              <!-- Amount Display -->
+              <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border-radius: 12px; padding: 24px; text-align: center; margin-bottom: 24px; border: 1px solid #bbf7d0;">
+                <p style="font-size: 13px; color: #16a34a; margin: 0 0 4px;">Amount Disbursed</p>
+                <p style="font-size: 32px; font-weight: 800; color: #15803d; margin: 0;">&#8358;${requisition.totalAmount.toLocaleString()}</p>
+              </div>
+
+              ${this.generateInfoCard('&#128203;', 'Requisition Details', [
+                { label: 'Reference', value: requisition.referenceNumber || 'N/A' },
+                { label: 'Category', value: expenseCategory },
+                { label: 'Description', value: requisition.eventDescription.substring(0, 100) },
+              ])}
+
+              ${bankAccount ? this.generateInfoCard('&#127974;', 'Payment Details', [
+                { label: 'Bank', value: bankAccount.bankName || 'N/A' },
+                { label: 'Account Name', value: bankAccount.accountName || 'N/A' },
+                { label: 'Account Number', value: bankAccount.accountNumber || 'N/A' },
+              ]) : ''}
             </div>
 
             <!-- Footer -->

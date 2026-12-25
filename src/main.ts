@@ -4,6 +4,7 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import helmet from 'helmet';
 import * as compression from 'compression';
+import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { BullBoardService } from './bull-board/bull-board.service';
 import { createBullBoardBasicAuthMiddleware } from './common/middleware/bull-board-auth.middleware';
@@ -16,6 +17,22 @@ async function bootstrap() {
         ? ['error', 'warn']
         : ['log', 'error', 'warn', 'debug', 'verbose'],
   });
+
+  // Behind Nginx/other reverse proxy: trust X-Forwarded-For so req.ip is the
+  // REAL client IP. Without this every request looks like the proxy's single IP,
+  // so the whole cohort shares one rate-limit budget and gets throttled at once.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+
+  // Capture the raw request body (used to verify Zoom webhook signatures).
+  app.use(
+    json({
+      limit: '1mb',
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf;
+      },
+    }),
+  );
+  app.use(urlencoded({ extended: true, limit: '1mb' }));
 
   const configService = app.get(ConfigService);
   const isProduction = configService.get('NODE_ENV') === 'production';
@@ -30,12 +47,12 @@ async function bootstrap() {
   app.use(compression());
 
   // Enable CORS - Configure for both development and production
-  const allowedOrigins = configService.get<string>('CORS_ORIGINS', '*');
+  const allowedOrigins = configService.get<string>('CORS_ORIGINS', '');
 
   app.enableCors({
-    origin: allowedOrigins === '*'
-      ? true
-      : allowedOrigins.split(',').map(origin => origin.trim()),
+    origin: allowedOrigins
+      ? allowedOrigins.split(',').map(origin => origin.trim())
+      : true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
@@ -95,18 +112,18 @@ async function bootstrap() {
 
   app.use('/admin/queues', bullBoardAuth, bullBoardService.getRouter());
 
+  logger.log('🎛️  Bull Board secured with Basic Auth at /admin/queues');
   if (!isProduction) {
-    logger.log('🎛️  Bull Board secured with Basic Auth at /admin/queues');
-    logger.warn(`🔐 Bull Board credentials: ${bullBoardUsername} / ${bullBoardPassword}`);
-  } else {
-    logger.log('🎛️  Bull Board secured with authentication at /admin/queues');
+    logger.warn(`🔐 Bull Board user: ${bullBoardUsername}`);
   }
 
   const port = configService.get<number>('PORT', 3000);
   await app.listen(port, '0.0.0.0');
 
+  const dbTier = configService.get('PAID_MONGODB_URI') ? 'PAID' : 'FREE';
   logger.warn(`🚀 Church Management System API is running on port ${port}`);
   logger.warn(`🌍 Environment: ${isProduction ? 'PRODUCTION' : 'DEVELOPMENT'}`);
+  logger.warn(`🗄️  Database tier: ${dbTier}`);
 
   if (!isProduction) {
     logger.log(`📚 API Documentation: http://localhost:${port}/api/docs`);

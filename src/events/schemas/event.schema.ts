@@ -17,6 +17,21 @@ export enum EventType {
   OTHER = 'other',
 }
 
+// How an event is presented on the public website
+export enum WebsiteEventKind {
+  ONE_OFF = 'one_off',
+  WEEKLY_SERVICE = 'weekly_service',
+  YEARLY_GATHERING = 'yearly_gathering',
+}
+
+export interface EventWebsite {
+  showOnWebsite: boolean;
+  kind: WebsiteEventKind;
+  typeLabel?: string;
+  featured: boolean;
+  link?: string;
+}
+
 // Event status
 export enum EventStatus {
   DRAFT = 'draft',
@@ -122,6 +137,19 @@ export interface RegistrationSettings {
   successMessage?: SuccessMessage;
   termsAndConditions?: TermsAndConditions;
   formStatus?: 'draft' | 'live';
+  integrationMode?: 'embedded' | 'api';
+  apiKey?: string;
+  confirmationTemplateId?: Types.ObjectId;
+  // Per-event email sender. When set, registration/reminder emails for this
+  // event are sent "From" this address/name instead of the platform default.
+  // NOTE: the domain must be a verified sending domain on the configured email
+  // provider (e.g. ZeptoMail), otherwise the send will be rejected.
+  senderEmail?: string;
+  senderName?: string;
+  // Base URL where the per-registrant application form is hosted. The welcome
+  // email builds the applicant's link as `{applicationBaseUrl}/apply/{token}`.
+  // Falls back to the platform FRONTEND_URL when not set.
+  applicationBaseUrl?: string;
 }
 
 // Committee member type definition
@@ -287,6 +315,16 @@ export class Event {
         linkUrl: { type: String },
       },
       formStatus: { type: String, enum: ['draft', 'live'], default: 'draft' },
+      integrationMode: {
+        type: String,
+        enum: ['embedded', 'api'],
+        default: 'embedded',
+      },
+      apiKey: { type: String },
+      confirmationTemplateId: { type: Types.ObjectId, ref: 'EmailTemplate' },
+      senderEmail: { type: String },
+      senderName: { type: String },
+      applicationBaseUrl: { type: String },
     },
     default: {
       isOpen: true,
@@ -297,6 +335,7 @@ export class Event {
       formSections: [],
       qrCodeEnabled: false,
       formStatus: 'draft',
+      integrationMode: 'embedded',
     },
   })
   registrationSettings: RegistrationSettings;
@@ -304,6 +343,9 @@ export class Event {
   // Registration Slug for Public URL
   @Prop({ unique: true, sparse: true, trim: true, lowercase: true })
   registrationSlug?: string;
+
+  @Prop({ type: String, trim: true, uppercase: true, default: 'LBS' })
+  checkInCodePrefix?: string;
 
   // Committee Members
   @Prop({
@@ -411,12 +453,54 @@ export class Event {
   @Prop({ type: Number, default: 0 })
   certifiedCount: number; // Number of attendees who received certification
 
+  // Testimony Form
+  @Prop({ type: Boolean, default: false })
+  testimonyFormEnabled!: boolean;
+
+  @Prop({ type: Number, default: 0 })
+  testimonyCount!: number;
+
+  @Prop({ type: Types.ObjectId, ref: 'FormTemplate' })
+  testimonyFormId?: Types.ObjectId;
+
+  // Feedback Form
+  @Prop({ type: Boolean, default: false })
+  feedbackFormEnabled!: boolean;
+
+  @Prop({ type: Number, default: 0 })
+  feedbackCount!: number;
+
+  @Prop({ type: Types.ObjectId, ref: 'FormTemplate' })
+  feedbackFormId?: Types.ObjectId;
+
   // Timestamps
   @Prop({ type: Date })
   createdAt: Date;
 
   @Prop({ type: Date })
   updatedAt: Date;
+
+  // Public website (/events). Off by default: an event appears on the website
+  // only when staff switch showOnWebsite on (and it is published + upcoming).
+  @Prop({
+    type: {
+      showOnWebsite: { type: Boolean, default: false },
+      kind: {
+        type: String,
+        enum: Object.values(WebsiteEventKind),
+        default: WebsiteEventKind.ONE_OFF,
+      },
+      typeLabel: { type: String, trim: true },
+      featured: { type: Boolean, default: false },
+      link: { type: String, trim: true },
+    },
+    default: {
+      showOnWebsite: false,
+      kind: WebsiteEventKind.ONE_OFF,
+      featured: false,
+    },
+  })
+  website?: EventWebsite;
 }
 
 export const EventSchema = SchemaFactory.createForClass(Event);
@@ -428,8 +512,8 @@ EventSchema.index({ status: 1 });
 EventSchema.index({ type: 1 });
 EventSchema.index({ startDate: 1 });
 EventSchema.index({ endDate: 1 });
-EventSchema.index({ registrationSlug: 1 });
 EventSchema.index({ organizer: 1 });
 EventSchema.index({ 'committee.member': 1 });
 EventSchema.index({ branch: 1, status: 1, startDate: -1 });
 EventSchema.index({ tags: 1 });
+EventSchema.index({ status: 1, 'website.showOnWebsite': 1, startDate: 1 });

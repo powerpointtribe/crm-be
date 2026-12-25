@@ -5,7 +5,7 @@ import { GroupType } from '../../common/enums/group-types.enum';
 
 export class GroupSearchDto extends SearchDto {
   @ApiPropertyOptional({
-    description: 'Filter by branch ID (only for users with branches:view-all permission)',
+    description: 'Filter by campus ID (only for users with branches:view-all permission)',
   })
   @IsOptional()
   @IsMongoId()
@@ -48,4 +48,12 @@ export class GroupSearchDto extends SearchDto {
   @IsOptional()
   @IsBoolean()
   nearCapacity?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Merge groups that share the same name across campuses into a single row, listing each campus leader together',
+  })
+  @IsOptional()
+  @IsBoolean()
+  groupByName?: boolean;
 }

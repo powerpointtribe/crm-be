@@ -40,6 +40,7 @@ export class EmailCampaignService {
   ): Promise<EmailCampaign> {
     const campaign = new this.emailCampaignModel({
       ...createCampaignDto,
+      branch: createCampaignDto.branch ? new Types.ObjectId(createCampaignDto.branch) : undefined,
       status: CampaignStatus.DRAFT,
       createdBy: createdBy ? new Types.ObjectId(createdBy) : undefined,
     });
@@ -62,10 +63,11 @@ export class EmailCampaignService {
 
     const filter: any = {};
 
-    // Branch filter
+    // Branch filter — handle both ObjectId and string stored values
     const effectiveBranchId = query.branchId || branchId;
     if (effectiveBranchId) {
-      filter.branch = new Types.ObjectId(effectiveBranchId);
+      const branchOid = new Types.ObjectId(effectiveBranchId);
+      filter.branch = { $in: [branchOid, effectiveBranchId.toString()] };
     }
 
     // Status filter
@@ -120,7 +122,7 @@ export class EmailCampaignService {
       .exec();
   }
 
-  async findByIdWithStats(id: string) {
+  async findByIdWithStats(id: string): Promise<any> {
     const campaign = await this.emailCampaignModel
       .findById(id)
       .populate('branch', 'name')
@@ -402,9 +404,7 @@ export class EmailCampaignService {
       .find(filter)
       .select('firstName lastName email phone branch district unit membershipStatus');
 
-    if (limit) {
-      query = query.limit(limit);
-    }
+    query = query.limit(limit || 10000);
 
     return query.exec();
   }
@@ -465,11 +465,17 @@ export class EmailCampaignService {
         filter.branch = campaign.branch;
         break;
 
+      case RecipientFilterType.BY_MAILING_LIST:
+        // Mailing lists are handled separately in the sender service
+        // Return a filter that matches nothing from members collection
+        // The sender will fetch contacts directly from the mailing list
+        filter._id = { $in: [] };
+        break;
+
       case RecipientFilterType.CUSTOM:
         if (recipientFilter.customMemberIds?.length) {
           filter._id = { $in: recipientFilter.customMemberIds.map((id) => new Types.ObjectId(id)) };
         } else {
-          // No custom members selected, return empty
           filter._id = { $in: [] };
         }
         break;

@@ -24,17 +24,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
-    const member = await this.membersService.findById(payload.sub);
+    const member = await this.membersService.findForAuth(payload.sub);
     if (!member) {
       throw new UnauthorizedException('Invalid token');
     }
 
-    // Ensure user is active
     if (!member.isActive) {
       throw new UnauthorizedException('Account is inactive');
     }
 
-    // Ensure user has a role assigned
     if (!member.role) {
       throw new UnauthorizedException('No role assigned to this user. Please contact administrator.');
     }

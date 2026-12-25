@@ -174,6 +174,7 @@ export class CallReportsService {
     const reports = await this.callReportModel
       .find({ firstTimerId: new Types.ObjectId(firstTimerId) })
       .sort({ reportNumber: 1, createdAt: 1 })
+      .limit(100)
       .populate([
         { path: 'callMadeBy', select: 'firstName lastName email' },
         { path: 'firstTimerId', select: 'firstName lastName phone email' },
@@ -286,6 +287,7 @@ export class CallReportsService {
     const reports = await this.callReportModel
       .find({ firstTimerId })
       .sort({ reportNumber: 1 })
+      .limit(100)
       .exec();
 
     const completedReports = reports.length;
@@ -374,6 +376,7 @@ export class CallReportsService {
   async getGlobalCallReportsAnalytics(params?: {
     fromDate?: Date;
     toDate?: Date;
+    branchId?: string;
   }): Promise<{
     totalReports: number;
     totalFirstTimers: number;
@@ -408,6 +411,18 @@ export class CallReportsService {
         endOfDay.setHours(23, 59, 59, 999);
         dateFilter.callDate.$lte = endOfDay;
       }
+    }
+
+    // Build branch filter for first-timer queries
+    const firstTimerBranchFilter: any = {};
+    if (params?.branchId) {
+      const branchObjectId = new Types.ObjectId(params.branchId);
+      // Get first-timer IDs belonging to this branch for call report filtering
+      const branchFirstTimerIds = await this.firstTimerModel.distinct('_id', {
+        branch: branchObjectId,
+      });
+      dateFilter.firstTimerId = { $in: branchFirstTimerIds };
+      firstTimerBranchFilter.branch = branchObjectId;
     }
 
     const [totalReports, statusData, methodData, firstTimerCount, monthlyData] =
@@ -492,6 +507,7 @@ export class CallReportsService {
     const firstTimersWithAllReports = await this.firstTimerModel.countDocuments(
       {
         callReportsCount: 4,
+        ...firstTimerBranchFilter,
       },
     );
     const completionRate =
@@ -506,6 +522,7 @@ export class CallReportsService {
       lastStatusChange: { $lt: twoWeeksAgo },
       isActive: true,
       stage: { $ne: 'closed' },
+      ...firstTimerBranchFilter,
     });
 
     // Count pending follow-ups: first timers created more than 48 hours ago with no follow-up records
@@ -518,6 +535,7 @@ export class CallReportsService {
       isActive: true,
       isArchived: false,
       status: { $nin: ['CLOSED'] },
+      ...firstTimerBranchFilter,
     });
 
     // Count follow-ups done today
@@ -588,6 +606,7 @@ export class CallReportsService {
   async getTeamPerformanceAnalytics(params?: {
     fromDate?: Date;
     toDate?: Date;
+    branchId?: string;
   }): Promise<
     Array<{
       member: {
@@ -623,6 +642,18 @@ export class CallReportsService {
         endOfDay.setHours(23, 59, 59, 999);
         dateFilter.callDate.$lte = endOfDay;
       }
+    }
+
+    // Build branch filter for first-timer queries
+    const firstTimerBranchFilter: any = {};
+    if (params?.branchId) {
+      const branchObjectId = new Types.ObjectId(params.branchId);
+      // Get first-timer IDs belonging to this branch for call report filtering
+      const branchFirstTimerIds = await this.firstTimerModel.distinct('_id', {
+        branch: branchObjectId,
+      });
+      dateFilter.firstTimerId = { $in: branchFirstTimerIds };
+      firstTimerBranchFilter.branch = branchObjectId;
     }
 
     const pipeline: any[] = [];
@@ -733,6 +764,7 @@ export class CallReportsService {
         lastStatusChange: { $lt: twoWeeksAgo },
         isActive: true,
         stage: { $ne: 'closed' },
+        ...firstTimerBranchFilter,
       });
 
       // Count pending follow-ups for this team member
@@ -742,6 +774,7 @@ export class CallReportsService {
         isActive: true,
         isArchived: false,
         status: { $nin: ['CLOSED'] },
+        ...firstTimerBranchFilter,
       });
 
       // Count total first timers assigned to this member
@@ -749,6 +782,7 @@ export class CallReportsService {
         assignedTo: stat._id,
         isActive: true,
         isArchived: false,
+        ...firstTimerBranchFilter,
       });
 
       // Expected contacts = total assigned (each first timer should be contacted)
@@ -819,6 +853,7 @@ export class CallReportsService {
         isActive: true,
         stage: { $ne: 'closed' },
       })
+      .limit(1000)
       .populate('assignedTo', 'firstName lastName email')
       .exec();
 
@@ -861,7 +896,7 @@ export class CallReportsService {
 
       result.push({
         firstTimer: {
-          _id: firstTimer._id as string,
+          _id: firstTimer._id.toString(),
           firstName: firstTimer.firstName,
           lastName: firstTimer.lastName,
           phone: firstTimer.phone,

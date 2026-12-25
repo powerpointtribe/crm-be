@@ -28,6 +28,8 @@ import {
   BranchAccessService,
   BranchFilterContext,
 } from '../common/services/branch-access.service';
+import { UserPermissionsService } from '../roles/services/user-permissions.service';
+import { ServiceReportsPermission } from './permissions';
 
 @Injectable()
 export class ServiceReportsService {
@@ -38,11 +40,13 @@ export class ServiceReportsService {
     private serviceReportModel: Model<ServiceReportDocument>,
     private pdfService: ServiceReportsPdfService,
     private branchAccessService: BranchAccessService,
+    private userPermissionsService: UserPermissionsService,
   ) {}
 
   async create(
     createServiceReportDto: CreateServiceReportDto,
     reportedBy: string,
+    branchId: string,
   ): Promise<ServiceReportDocument> {
     // Validate date is not in the future
     const reportDate = new Date(createServiceReportDto.date);
@@ -62,13 +66,18 @@ export class ServiceReportsService {
       numberOfFemales,
       numberOfChildren,
       numberOfFirstTimers,
+      headcountOnly,
     } = createServiceReportDto;
 
-    const calculatedTotal = numberOfMales + numberOfFemales + numberOfChildren;
-    if (calculatedTotal !== totalAttendance) {
-      throw new BadRequestException(
-        `Total attendance (${totalAttendance}) must equal sum of males (${numberOfMales}) + females (${numberOfFemales}) + children (${numberOfChildren}) = ${calculatedTotal}`,
-      );
+    // Special-event (head-count-only) reports skip the gender/age breakdown rule.
+    if (!headcountOnly) {
+      const calculatedTotal =
+        (numberOfMales || 0) + (numberOfFemales || 0) + (numberOfChildren || 0);
+      if (calculatedTotal !== totalAttendance) {
+        throw new BadRequestException(
+          `Total attendance (${totalAttendance}) must equal sum of males (${numberOfMales}) + females (${numberOfFemales}) + children (${numberOfChildren}) = ${calculatedTotal}`,
+        );
+      }
     }
 
     if (numberOfFirstTimers > totalAttendance) {
@@ -77,8 +86,9 @@ export class ServiceReportsService {
       );
     }
 
-    // Check if a report already exists for this date and service
+    // Check if a report already exists for this date and service within the same branch
     const existingReport = await this.serviceReportModel.findOne({
+      branch: new Types.ObjectId(branchId),
       date: new Date(createServiceReportDto.date),
       serviceName: createServiceReportDto.serviceName,
       isActive: true,
@@ -92,8 +102,13 @@ export class ServiceReportsService {
 
     const serviceReport = new this.serviceReportModel({
       ...createServiceReportDto,
+      // Default the breakdown to 0 (head-count-only reports may omit it).
+      numberOfMales: createServiceReportDto.numberOfMales ?? 0,
+      numberOfFemales: createServiceReportDto.numberOfFemales ?? 0,
+      numberOfChildren: createServiceReportDto.numberOfChildren ?? 0,
       date: new Date(createServiceReportDto.date),
       reportedBy: new Types.ObjectId(reportedBy),
+      branch: new Types.ObjectId(branchId),
       serviceTags: createServiceReportDto.serviceTags || [],
     });
 
@@ -122,7 +137,9 @@ export class ServiceReportsService {
     } = searchDto;
 
     const skip = (page - 1) * limit;
-    let filterQuery: FilterQuery<ServiceReportDocument> = { isActive: true };
+    let filterQuery: FilterQuery<ServiceReportDocument> = searchDto.includeInactive
+      ? {}
+      : { isActive: true };
 
     // Apply branch filtering based on user permissions
     if (branchFilterContext) {
@@ -195,6 +212,7 @@ export class ServiceReportsService {
       this.serviceReportModel
         .find(filterQuery)
         .populate('reportedBy', 'firstName lastName email')
+        .populate('branch', 'name')
         .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
         .skip(skip)
         .limit(limit),
@@ -220,19 +238,26 @@ export class ServiceReportsService {
   async update(
     id: string,
     updateServiceReportDto: UpdateServiceReportDto,
-    userId: string,
+    user: any,
   ): Promise<ServiceReportDocument> {
     const report = await this.findById(id);
 
-    // Check if user has permission to update this report
+    const userId = user._id?.toString() || user.toString();
     const reportedByIdString = typeof report.reportedBy === 'object' && report.reportedBy._id
       ? report.reportedBy._id.toString()
       : report.reportedBy.toString();
 
     if (reportedByIdString !== userId) {
-      throw new ForbiddenException(
-        'You can only update reports that you created',
-      );
+      const roleId = user.role?._id || user.role;
+      const canUpdateAny = roleId
+        ? await this.userPermissionsService.hasPermission(roleId, ServiceReportsPermission.UPDATE_ANY_REPORT)
+        : false;
+
+      if (!canUpdateAny) {
+        throw new ForbiddenException(
+          'You can only update reports that you created',
+        );
+      }
     }
 
     // Validate attendance numbers if provided
@@ -254,13 +279,18 @@ export class ServiceReportsService {
       const numberOfFirstTimers =
         updateServiceReportDto.numberOfFirstTimers ??
         report.numberOfFirstTimers;
+      const headcountOnly =
+        updateServiceReportDto.headcountOnly ?? report.headcountOnly;
 
-      const calculatedTotal =
-        numberOfMales + numberOfFemales + numberOfChildren;
-      if (calculatedTotal !== totalAttendance) {
-        throw new BadRequestException(
-          `Total attendance (${totalAttendance}) must equal sum of males (${numberOfMales}) + females (${numberOfFemales}) + children (${numberOfChildren}) = ${calculatedTotal}`,
-        );
+      // Special-event (head-count-only) reports skip the gender/age breakdown rule.
+      if (!headcountOnly) {
+        const calculatedTotal =
+          numberOfMales + numberOfFemales + numberOfChildren;
+        if (calculatedTotal !== totalAttendance) {
+          throw new BadRequestException(
+            `Total attendance (${totalAttendance}) must equal sum of males (${numberOfMales}) + females (${numberOfFemales}) + children (${numberOfChildren}) = ${calculatedTotal}`,
+          );
+        }
       }
 
       if (numberOfFirstTimers > totalAttendance) {
@@ -288,23 +318,23 @@ export class ServiceReportsService {
   }
 
   async remove(id: string, userId: string): Promise<void> {
-    const report = await this.findById(id);
-
-    // Check if user has permission to delete this report
-    const reportedByIdString = typeof report.reportedBy === 'object' && report.reportedBy._id
-      ? report.reportedBy._id.toString()
-      : report.reportedBy.toString();
-
-    if (reportedByIdString !== userId) {
-      throw new ForbiddenException(
-        'You can only delete reports that you created',
-      );
+    // Authorization is handled by the `service-reports:delete` permission on the
+    // controller. Anyone holding that permission may delete any report, not just
+    // the report's creator — so no ownership check here.
+    //
+    // Look up WITHOUT the isActive filter so deleting is idempotent: an
+    // already-soft-deleted report returns success (lets the UI clear the row)
+    // instead of a confusing 404. Only a genuinely non-existent id 404s.
+    const report = await this.serviceReportModel.findById(id).exec();
+    if (!report) {
+      throw new NotFoundException('Service report not found');
     }
-
-    await this.serviceReportModel.findByIdAndUpdate(id, { isActive: false });
+    if (report.isActive) {
+      await this.serviceReportModel.findByIdAndUpdate(id, { isActive: false });
+    }
   }
 
-  async getServiceReportStats(dateFrom?: string, dateTo?: string): Promise<any> {
+  async getServiceReportStats(dateFrom?: string, dateTo?: string, branchId?: string, serviceTag?: string): Promise<any> {
     // Build date filter
     const dateFilter: any = { isActive: true };
     if (dateFrom || dateTo) {
@@ -315,6 +345,12 @@ export class ServiceReportsService {
       if (dateTo) {
         dateFilter.date.$lte = new Date(dateTo);
       }
+    }
+    if (branchId) {
+      dateFilter.branch = new Types.ObjectId(branchId);
+    }
+    if (serviceTag) {
+      dateFilter.serviceTags = serviceTag;
     }
 
     const stats = await this.serviceReportModel.aggregate([
@@ -331,6 +367,12 @@ export class ServiceReportsService {
           totalMales: { $sum: '$numberOfMales' },
           totalFemales: { $sum: '$numberOfFemales' },
           totalChildren: { $sum: '$numberOfChildren' },
+          avgMales: { $avg: '$numberOfMales' },
+          avgFemales: { $avg: '$numberOfFemales' },
+          avgChildren: { $avg: '$numberOfChildren' },
+          latestMales: { $last: '$numberOfMales' },
+          latestFemales: { $last: '$numberOfFemales' },
+          latestChildren: { $last: '$numberOfChildren' },
         },
       },
     ]);
@@ -395,6 +437,12 @@ export class ServiceReportsService {
         totalMales: 0,
         totalFemales: 0,
         totalChildren: 0,
+        avgMales: 0,
+        avgFemales: 0,
+        avgChildren: 0,
+        latestMales: 0,
+        latestFemales: 0,
+        latestChildren: 0,
       },
       byServiceTag: reportsByTag,
       monthlyTrends,
@@ -432,6 +480,7 @@ export class ServiceReportsService {
     limit: number = 10,
     dateFrom?: string,
     dateTo?: string,
+    branchId?: string,
   ): Promise<any[]> {
     // Build date filter
     const dateFilter: any = { isActive: true };
@@ -443,6 +492,11 @@ export class ServiceReportsService {
       if (dateTo) {
         dateFilter.date.$lte = new Date(dateTo);
       }
+    }
+
+    // Apply branch filter if provided
+    if (branchId) {
+      dateFilter.branch = new Types.ObjectId(branchId);
     }
 
     const reports = await this.serviceReportModel
@@ -466,11 +520,23 @@ export class ServiceReportsService {
 
   async getPdfComparisonStats(
     reportDate: Date,
+    branchId?: any,
   ): Promise<PdfComparisonStats | undefined> {
     try {
-      // Get overall statistics
+      // Performance insights are always based on the CURRENT year's reports,
+      // regardless of when the report being downloaded was recorded.
+      const currentYear = new Date().getFullYear();
+      const yearStart = new Date(currentYear, 0, 1);
+      const yearEnd = new Date(currentYear, 11, 31, 23, 59, 59, 999);
+
+      const matchFilter: any = { isActive: true, date: { $gte: yearStart, $lte: yearEnd } };
+      if (branchId) {
+        matchFilter.branch = branchId;
+      }
+
+      // Get year statistics scoped to this branch
       const overallStats = await this.serviceReportModel.aggregate([
-        { $match: { isActive: true } },
+        { $match: matchFilter },
         {
           $group: {
             _id: null,
@@ -490,27 +556,27 @@ export class ServiceReportsService {
         return undefined;
       }
 
-      // Get previous service report (before this report's date)
+      // Get previous service report (before this report's date, same branch)
+      const prevFilter: any = { isActive: true, date: { $lt: reportDate } };
+      if (branchId) {
+        prevFilter.branch = branchId;
+      }
       const previousReport = await this.serviceReportModel
-        .findOne({
-          isActive: true,
-          date: { $lt: reportDate },
-        })
+        .findOne(prevFilter)
         .sort({ date: -1 })
         .select('date serviceName totalAttendance numberOfFirstTimers')
         .lean()
         .exec();
 
-      // Get monthly trend data (last 12 months)
-      const twelveMonthsAgo = new Date();
-      twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+      // Monthly trend across the current year (same branch).
+      const trendFilter: any = { isActive: true, date: { $gte: yearStart, $lte: yearEnd } };
+      if (branchId) {
+        trendFilter.branch = branchId;
+      }
 
       const monthlyTrendData = await this.serviceReportModel.aggregate([
         {
-          $match: {
-            isActive: true,
-            date: { $gte: twelveMonthsAgo },
-          },
+          $match: trendFilter,
         },
         {
           $group: {
@@ -567,7 +633,7 @@ export class ServiceReportsService {
         monthlyTrend: monthlyTrend.length >= 2 ? monthlyTrend : undefined,
       };
     } catch (error) {
-      console.error('Error fetching PDF comparison stats:', error);
+      this.logger.error('Error fetching PDF comparison stats', error);
       return undefined;
     }
   }
@@ -584,7 +650,29 @@ export class ServiceReportsService {
       throw new NotFoundException('Service report not found');
     }
 
-    const stats = await this.getPdfComparisonStats(report.date);
+    const branchId = report.branch && typeof report.branch === 'object'
+      ? (report.branch as any)._id
+      : report.branch;
+    const stats = await this.getPdfComparisonStats(report.date, branchId);
     return this.pdfService.generatePdf(report, stats);
+  }
+
+  async getDistinctSeriesNames(
+    branchFilterContext?: BranchFilterContext,
+  ): Promise<string[]> {
+    let filter: any = {
+      isActive: true,
+      seriesName: { $exists: true, $nin: [null, ''] },
+    };
+
+    if (branchFilterContext) {
+      filter = this.branchAccessService.applyBranchFilter(
+        filter,
+        branchFilterContext,
+      );
+    }
+
+    const names = await this.serviceReportModel.distinct('seriesName', filter);
+    return names.filter(Boolean).sort();
   }
 }

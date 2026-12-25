@@ -66,6 +66,30 @@ import {
   EventsPermission,
   EventsPermissionMetadata,
 } from '../../events/permissions';
+import {
+  StorePermission,
+  StorePermissionMetadata,
+} from '../../store/permissions';
+import {
+  ServiceAttendancePermission,
+  ServiceAttendancePermissionMetadata,
+} from '../../service-attendance/permissions';
+import {
+  GisPermission,
+  GisPermissionMetadata,
+} from '../../gis/permissions';
+import {
+  WebsitePermission,
+  WebsitePermissionMetadata,
+} from '../../website/permissions';
+import {
+  LostFoundPermission,
+  LostFoundPermissionMetadata,
+} from '../../lost-found/permissions';
+import {
+  GivingPermission,
+  GivingPermissionMetadata,
+} from '../../giving/permissions';
 import { CreatePermissionDto } from '../dto/create-permission.dto';
 
 /**
@@ -248,6 +272,60 @@ export const ALL_PERMISSIONS: CreatePermissionDto[] = [
       perm,
       EventsPermissionMetadata[perm] || {},
       'events',
+    ),
+  ),
+
+  // Store Module
+  ...Object.values(StorePermission).map((perm) =>
+    createPermissionDto(
+      perm,
+      StorePermissionMetadata[perm] || {},
+      'store',
+    ),
+  ),
+
+  // Service Attendance Module
+  ...Object.values(ServiceAttendancePermission).map((perm) =>
+    createPermissionDto(
+      perm,
+      ServiceAttendancePermissionMetadata[perm] || {},
+      'service-attendance',
+    ),
+  ),
+
+  // Growth Intelligence System Module
+  ...Object.values(GisPermission).map((perm) =>
+    createPermissionDto(
+      perm,
+      GisPermissionMetadata[perm] || {},
+      'gis',
+    ),
+  ),
+
+  // Website Module (public website content + inbox)
+  ...Object.values(WebsitePermission).map((perm) =>
+    createPermissionDto(
+      perm,
+      WebsitePermissionMetadata[perm] || {},
+      'website',
+    ),
+  ),
+
+  // Lost & Found Module (Care Closet)
+  ...Object.values(LostFoundPermission).map((perm) =>
+    createPermissionDto(
+      perm,
+      LostFoundPermissionMetadata[perm] || {},
+      'lost-found',
+    ),
+  ),
+
+  // Giving Module (giving accounts + online donations)
+  ...Object.values(GivingPermission).map((perm) =>
+    createPermissionDto(
+      perm,
+      GivingPermissionMetadata[perm] || {},
+      'giving',
     ),
   ),
 ];

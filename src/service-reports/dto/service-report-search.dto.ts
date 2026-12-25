@@ -5,18 +5,21 @@ import {
   IsMongoId,
   IsString,
   IsNumber,
+  IsBoolean,
   Min,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { SearchDto } from '../../common/dto/search.dto';
 import { ServiceTag } from '../schemas/service-report.schema';
 
 export class ServiceReportSearchDto extends SearchDto {
   @ApiPropertyOptional({
-    description: 'Filter by branch ID (only for users with branches:view-all permission)',
+    description: 'Filter by campus ID (only for users with branches:view-all permission)',
   })
   @IsOptional()
   @IsMongoId()
+  @Transform(({ value }) => (value === '' ? undefined : value))
   branchId?: string;
 
   @ApiPropertyOptional({
@@ -84,4 +87,12 @@ export class ServiceReportSearchDto extends SearchDto {
   @IsNumber()
   @Min(0)
   minFirstTimers?: number;
+
+  @ApiPropertyOptional({
+    description: 'Include inactive/deleted reports',
+    example: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  includeInactive?: boolean;
 }

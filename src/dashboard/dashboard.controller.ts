@@ -21,14 +21,99 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ResponseUtil } from '../common/utils/response.util';
 import { RoleUtils } from '../common/utils/role.utils';
 import { RequestWithUserUnit } from '../common/middleware/user-unit.middleware';
-// import { DashboardDocs } from '../../docs/api/dashboard.docs';
+import { UserPermissionsService } from '../roles/services/user-permissions.service';
 
 @ApiTags('Dashboard')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('dashboard')
 export class DashboardController {
-  constructor(private readonly dashboardService: DashboardService) {}
+  constructor(
+    private readonly dashboardService: DashboardService,
+    private readonly userPermissionsService: UserPermissionsService,
+  ) {}
+
+  /**
+   * Get the effective branch ID for filtering.
+   * Returns undefined if user can view all branches (no filtering needed).
+   * Returns the user's branch ID if they are branch-scoped.
+   */
+  /**
+   * Resolve all permission names granted to the user across their primary role
+   * and any additional roles.
+   */
+  private async resolveAllPermissions(user: any): Promise<string[]> {
+    const all: string[] = [];
+    const roleId = user.role?._id || user.role;
+    if (roleId) {
+      try {
+        const result = await this.userPermissionsService.getUserPermissions(roleId);
+        all.push(...result.permissions);
+      } catch {}
+    }
+    if (user.additionalRoles?.length > 0) {
+      for (const addRole of user.additionalRoles) {
+        const addRoleId = addRole._id || addRole;
+        try {
+          const addResult = await this.userPermissionsService.getUserPermissions(addRoleId);
+          all.push(...addResult.permissions);
+        } catch {}
+      }
+    }
+    return [...new Set(all)];
+  }
+
+  /**
+   * Accessible modules for dashboard stat-gating, derived from the user's actual
+   * permissions (role + additional roles) rather than membershipStatus. Each
+   * permission is "module:action", so the module prefix indicates access — this
+   * keeps the dashboard counts consistent with what the user actually sees in
+   * each module (e.g. an LXL-role member who can view events gets event stats).
+   */
+  private async resolveAccessibleModules(
+    user: any,
+    fallbackUnit?: any,
+  ): Promise<string[]> {
+    const allPermissions = await this.resolveAllPermissions(user);
+    const modules = new Set<string>();
+    for (const perm of allPermissions) {
+      const moduleName = perm.split(':')[0];
+      if (moduleName) modules.add(moduleName);
+    }
+    if (modules.size === 0) {
+      // Safety net: fall back to role/membership-based modules.
+      return RoleUtils.getAccessibleModules(user, fallbackUnit).map((m) =>
+        m.toString(),
+      );
+    }
+    return Array.from(modules);
+  }
+
+  private async getUserBranchId(user: any): Promise<string | undefined> {
+    const allPermissions = await this.resolveAllPermissions(user);
+    if (allPermissions.includes('branches:view-all')) {
+      return undefined; // Can see all branches
+    }
+    const branchId = user.branch?._id || user.branch;
+    return branchId?.toString();
+  }
+
+  private async resolveLeadershipScopeMemberIds(user: any): Promise<string[] | undefined> {
+    const slug = user.role?.slug;
+    if (slug === 'district-pastor' && user.district) {
+      const districtId = (user.district._id || user.district).toString();
+      return this.dashboardService.getMemberIdsByGroup(districtId, 'district');
+    }
+    if ((slug === 'gia-lead' || slug === 'hobz-lead') && user.unit) {
+      const unitId = (user.unit._id || user.unit).toString();
+      return this.dashboardService.getMemberIdsByGroup(unitId, 'unit');
+    }
+    if (slug === 'ministry-director') {
+      const ministry = await this.dashboardService.findMinistryByDirector(user._id.toString());
+      if (ministry) return this.dashboardService.getMemberIdsByGroup(ministry._id.toString(), 'ministry');
+    }
+    return undefined;
+  }
 
   @Get('modules')
   @RequirePermission(DashboardPermission.VIEW_MODULES)
@@ -81,15 +166,27 @@ export class DashboardController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
     @Query('scoped') scoped?: string,
+    @Query('branchId') selectedBranchId?: string,
   ) {
     const useScoped = scoped === 'true';
     const highestRole = RoleUtils.getHighestRole(user);
     const isAdmin = user.systemRoles?.includes('admin') || user.roles?.includes('admin');
 
+    // If user selected a branch AND has view-all permission, use selected branch
+    // Otherwise fall back to user's own branch scope
+    const userBranchId = await this.getUserBranchId(user);
+    const branchId = userBranchId === undefined && selectedBranchId
+      ? selectedBranchId  // Admin selected a specific branch
+      : userBranchId;     // Non-admin: use their own branch
+
     if (useScoped) {
-      // Get accessible modules from user permissions or calculate them
-      const accessibleModules = user.accessibleModules ||
-        RoleUtils.getAccessibleModules(user, req.userUnit).map(m => m.toString());
+      // Derive accessible modules from the user's actual permissions (role +
+      // additional roles), so dashboard counts match what they can view.
+      const accessibleModules =
+        user.accessibleModules ||
+        (await this.resolveAccessibleModules(user, req.userUnit));
+
+      const scopeMemberIds = await this.resolveLeadershipScopeMemberIds(user);
 
       const overview = await this.dashboardService.getScopedDashboardOverview(
         user.sub,
@@ -98,6 +195,8 @@ export class DashboardController {
         isAdmin,
         startDate,
         endDate,
+        branchId,
+        scopeMemberIds,
       );
 
       return ResponseUtil.success(
@@ -106,12 +205,13 @@ export class DashboardController {
       );
     }
 
-    // Default: return full overview (existing behavior)
+    // Default: return full overview (branch-filtered if user is branch-scoped)
     const overview = await this.dashboardService.getDashboardOverview(
       user.sub,
       user.roles,
       startDate,
       endDate,
+      branchId,
     );
 
     return ResponseUtil.success(
@@ -240,9 +340,13 @@ export class DashboardController {
     description: 'Tasks retrieved successfully',
   })
   async getPendingTasks(@CurrentUser() user: any) {
+    const branchId = await this.getUserBranchId(user);
     const overview = await this.dashboardService.getDashboardOverview(
       user.sub,
       user.roles,
+      undefined,
+      undefined,
+      branchId,
     );
 
     return ResponseUtil.success(
@@ -258,10 +362,20 @@ export class DashboardController {
     status: 200,
     description: 'Quick stats retrieved successfully',
   })
-  async getQuickStats(@CurrentUser() user: any) {
+  async getQuickStats(
+    @CurrentUser() user: any,
+    @Query('branchId') selectedBranchId?: string,
+  ) {
+    const userBranchId = await this.getUserBranchId(user);
+    const branchId = userBranchId === undefined && selectedBranchId
+      ? selectedBranchId
+      : userBranchId;
     const overview = await this.dashboardService.getDashboardOverview(
       user.sub,
       user.roles,
+      undefined,
+      undefined,
+      branchId,
     );
 
     return ResponseUtil.success(
@@ -296,8 +410,13 @@ export class DashboardController {
   async getGrowthAnalytics(
     @CurrentUser() user: any,
     @Query('period') period: 'week' | 'month' | 'quarter' | 'year' = 'month',
+    @Query('branchId') selectedBranchId?: string,
   ) {
-    const analytics = await this.dashboardService.getGrowthAnalytics(period);
+    const userBranchId = await this.getUserBranchId(user);
+    const branchId = userBranchId === undefined && selectedBranchId
+      ? selectedBranchId
+      : userBranchId;
+    const analytics = await this.dashboardService.getGrowthAnalytics(period, branchId);
 
     return ResponseUtil.success(
       analytics,
@@ -333,10 +452,16 @@ export class DashboardController {
     @CurrentUser() user: any,
     @Query('limit') limit: number = 50,
     @Query('days') days: number = 7,
+    @Query('branchId') selectedBranchId?: string,
   ) {
+    const userBranchId = await this.getUserBranchId(user);
+    const branchId = userBranchId === undefined && selectedBranchId
+      ? selectedBranchId
+      : userBranchId;
     const analytics = await this.dashboardService.getRecentActivityAnalytics(
       limit,
       days,
+      branchId,
     );
 
     return ResponseUtil.success(
@@ -357,8 +482,15 @@ export class DashboardController {
     description: 'Demographics analytics retrieved successfully',
     type: DemographicsDto,
   })
-  async getDemographics(@CurrentUser() user: any) {
-    const demographics = await this.dashboardService.getDemographicsAnalytics();
+  async getDemographics(
+    @CurrentUser() user: any,
+    @Query('branchId') selectedBranchId?: string,
+  ) {
+    const userBranchId = await this.getUserBranchId(user);
+    const branchId = userBranchId === undefined && selectedBranchId
+      ? selectedBranchId
+      : userBranchId;
+    const demographics = await this.dashboardService.getDemographicsAnalytics(branchId);
 
     return ResponseUtil.success(
       demographics,

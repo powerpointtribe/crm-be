@@ -96,6 +96,7 @@ export class ExpenseCategoryService {
       .find(filter)
       .populate('createdBy', 'firstName lastName email')
       .sort({ sortOrder: 1, name: 1 })
+      .limit(100)
       .exec();
   }
 
@@ -251,7 +252,7 @@ export class ExpenseCategoryService {
     });
 
     if (!branch) {
-      throw new NotFoundException(`Branch with slug "${branchSlug}" not found`);
+      throw new NotFoundException(`Campus with slug "${branchSlug}" not found`);
     }
 
     return this.expenseCategoryModel
@@ -261,6 +262,7 @@ export class ExpenseCategoryService {
       })
       .select('_id name description')
       .sort({ sortOrder: 1, name: 1 })
+      .limit(100)
       .exec();
   }
 }

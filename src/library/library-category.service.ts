@@ -26,11 +26,11 @@ export class LibraryCategoryService {
     // Check for duplicate name in same branch
     const existing = await this.bookCategoryModel.findOne({
       branch: createCategoryDto.branch,
-      name: { $regex: new RegExp(`^${createCategoryDto.name}$`, 'i') },
+      name: { $regex: new RegExp(`^${createCategoryDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
     });
 
     if (existing) {
-      throw new ConflictException('A category with this name already exists in this branch');
+      throw new ConflictException('A category with this name already exists in this campus');
     }
 
     const category = new this.bookCategoryModel({
@@ -106,12 +106,12 @@ export class LibraryCategoryService {
     if (updateCategoryDto.name && updateCategoryDto.name !== category.name) {
       const existing = await this.bookCategoryModel.findOne({
         branch: category.branch,
-        name: { $regex: new RegExp(`^${updateCategoryDto.name}$`, 'i') },
+        name: { $regex: new RegExp(`^${updateCategoryDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         _id: { $ne: id },
       });
 
       if (existing) {
-        throw new ConflictException('A category with this name already exists in this branch');
+        throw new ConflictException('A category with this name already exists in this campus');
       }
     }
 
@@ -142,6 +142,7 @@ export class LibraryCategoryService {
     return this.bookCategoryModel
       .find({ branch: new Types.ObjectId(branchId), isActive: true })
       .sort({ sortOrder: 1, name: 1 })
+      .limit(100)
       .exec();
   }
 }

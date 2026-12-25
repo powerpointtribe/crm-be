@@ -217,6 +217,17 @@ export class ActionTokenService {
       requisitionId: new Types.ObjectId(requisitionId.toString()),
       isUsed: false,
       expiresAt: { $gt: new Date() },
+    }).limit(100);
+  }
+
+  /**
+   * Find the used approval token for a requisition
+   */
+  async findUsedApprovalToken(requisitionId: Types.ObjectId): Promise<ActionTokenDocument | null> {
+    return this.actionTokenModel.findOne({
+      requisitionId,
+      actionType: ActionTokenType.APPROVE,
+      isUsed: true,
     });
   }
 }

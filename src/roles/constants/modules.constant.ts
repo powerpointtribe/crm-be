@@ -15,6 +15,17 @@ export enum ModuleIdentifier {
   DASHBOARD = 'dashboard',
   AUDIT_LOGS = 'audit-logs',
   BRANCHES = 'branches',
+  EVENTS = 'events',
+  FINANCE = 'finance',
+  LIBRARY = 'library',
+  BULK_EMAIL = 'bulk-email',
+  BULK_OPERATIONS = 'bulk-operations',
+  ACTIVITY_TRACKER = 'activity-tracker',
+  ROLES = 'roles',
+  USER_MANAGEMENT = 'users',
+  QUEUE = 'queue',
+  NOTIFICATIONS = 'notifications',
+  STORE = 'store',
 }
 
 /**
@@ -33,6 +44,17 @@ export const MODULE_DISPLAY_NAMES: Record<string, string> = {
   [ModuleIdentifier.DASHBOARD]: 'Dashboard',
   [ModuleIdentifier.AUDIT_LOGS]: 'Audit Logs',
   [ModuleIdentifier.BRANCHES]: 'Branches',
+  [ModuleIdentifier.EVENTS]: 'Events',
+  [ModuleIdentifier.FINANCE]: 'Finance',
+  [ModuleIdentifier.LIBRARY]: 'Library',
+  [ModuleIdentifier.BULK_EMAIL]: 'Bulk Email',
+  [ModuleIdentifier.BULK_OPERATIONS]: 'Bulk Operations',
+  [ModuleIdentifier.ACTIVITY_TRACKER]: 'Activity Tracker',
+  [ModuleIdentifier.ROLES]: 'Roles & Permissions',
+  [ModuleIdentifier.USER_MANAGEMENT]: 'User Management',
+  [ModuleIdentifier.QUEUE]: 'Queue Management',
+  [ModuleIdentifier.NOTIFICATIONS]: 'Notifications',
+  [ModuleIdentifier.STORE]: 'Store',
 };
 
 /**
@@ -44,6 +66,7 @@ export const MODULE_DASHBOARD_STATS: Record<string, string[]> = {
   [ModuleIdentifier.FIRST_TIMERS]: ['totalFirstTimers', 'recentFirstTimers'],
   [ModuleIdentifier.GROUPS]: ['totalGroups', 'recentGroups'],
   [ModuleIdentifier.SERVICE_REPORTS]: ['serviceReports', 'totalAttendance'],
+  [ModuleIdentifier.EVENTS]: ['totalEvents', 'recentEvents'],
 };
 
 /**

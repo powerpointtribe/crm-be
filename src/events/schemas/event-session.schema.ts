@@ -53,8 +53,15 @@ export class EventSession {
   @Prop({ type: Types.ObjectId, ref: 'Event', required: true })
   event: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true })
-  branch: Types.ObjectId;
+  // Optional: global events (isGlobal) are not scoped to a branch.
+  @Prop({ type: Types.ObjectId, ref: 'Branch', required: false })
+  branch?: Types.ObjectId;
+
+  // Optional link to the course module this session belongs to. When set, the
+  // learner portal surfaces "Join live session" inside that module until the
+  // recording is published (which then replaces it). Not a completion metric.
+  @Prop({ type: Types.ObjectId, ref: 'CourseModule' })
+  moduleId?: Types.ObjectId;
 
   // Session Details
   @Prop({ required: true, trim: true })
@@ -93,6 +100,48 @@ export class EventSession {
 
   @Prop({ type: Number })
   durationMinutes?: number;
+
+  // Zoom meeting/webinar ID this session runs on (for embedded viewing via the
+  // Meeting SDK and auto-attendance via the Zoom report API). For a recurring
+  // meeting/webinar the same ID is shared across sessions; the correct
+  // occurrence is resolved by the session date at sync time.
+  @Prop({ type: String, trim: true })
+  zoomMeetingId?: string;
+
+  // Whether zoomMeetingId is a regular meeting or a webinar (webinar is used
+  // for large cohorts). Drives which Zoom report/instances endpoints are called.
+  @Prop({ type: String, enum: ['meeting', 'webinar'], default: 'meeting' })
+  zoomType?: 'meeting' | 'webinar';
+
+  // Meeting/webinar passcode — required by the embedded SDK join when the Zoom
+  // meeting has a passcode set (Zoom enables one by default).
+  @Prop({ type: String, trim: true })
+  zoomPasscode?: string;
+
+  // YouTube simulcast link/ID. When set alongside zoomMeetingId, viewers who
+  // arrive after Zoom fills its live capacity are routed to this stream instead
+  // (see LmsService.getWatchSource). Attendance still comes from the heartbeat.
+  @Prop({ type: String, trim: true })
+  youtubeStreamUrl?: string;
+
+  // Set when attendance was last pulled from Zoom for this session.
+  @Prop({ type: Date })
+  zoomAttendanceSyncedAt?: Date;
+
+  // Set when the facilitator ends the live session (e.g. after ending the Zoom
+  // meeting as host). From this moment the portal treats the session as ended —
+  // no longer LIVE — regardless of the scheduled end time. Cleared to reopen.
+  @Prop({ type: Date })
+  liveEndedAt?: Date;
+
+  // Access control. 'all' (default) = every accepted learner sees this session.
+  // 'restricted' = only the registrations in `allowedRegistrations` can see or
+  // join it (a private session for a select group).
+  @Prop({ type: String, enum: ['all', 'restricted'], default: 'all' })
+  visibility?: 'all' | 'restricted';
+
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'EventRegistration' }], default: [] })
+  allowedRegistrations?: Types.ObjectId[];
 
   // Location (can be different from main event)
   @Prop({
@@ -173,6 +222,9 @@ export class EventSession {
       isRequired: { type: Boolean, default: true },
       allowLateArrival: { type: Boolean, default: true },
       lateArrivalThresholdMinutes: { type: Number, default: 15 },
+      // Minutes of watch-time needed to be marked attended (0/undefined =>
+      // fall back to the ATTENDANCE_PRESENT_THRESHOLD_MINUTES env / 10).
+      presentThresholdMinutes: { type: Number },
     },
     default: { isRequired: true, allowLateArrival: true, lateArrivalThresholdMinutes: 15 },
   })
@@ -180,6 +232,7 @@ export class EventSession {
     isRequired: boolean;
     allowLateArrival: boolean;
     lateArrivalThresholdMinutes: number;
+    presentThresholdMinutes?: number;
   };
 
   // Denormalized Counts
@@ -195,6 +248,34 @@ export class EventSession {
   // Notes for the session
   @Prop({ trim: true })
   notes?: string;
+
+  // Recording (YouTube VOD) — populated automatically after the live session
+  // ends. `available` flips true when detected; `notifiedAt` guards the
+  // facilitator email; the published* fields link the replay lesson once the
+  // facilitator publishes it into a module.
+  @Prop({
+    type: {
+      available: { type: Boolean, default: false },
+      url: { type: String },
+      videoId: { type: String },
+      endedAt: { type: Date },
+      notifiedAt: { type: Date },
+      publishedLessonId: { type: Types.ObjectId, ref: 'Lesson' },
+      publishedModuleId: { type: Types.ObjectId, ref: 'CourseModule' },
+      publishedAt: { type: Date },
+    },
+    default: {},
+  })
+  recording?: {
+    available: boolean;
+    url?: string;
+    videoId?: string;
+    endedAt?: Date;
+    notifiedAt?: Date;
+    publishedLessonId?: Types.ObjectId;
+    publishedModuleId?: Types.ObjectId;
+    publishedAt?: Date;
+  };
 
   // Timestamps
   @Prop({ type: Date })

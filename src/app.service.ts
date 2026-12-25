@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { DbBackupService } from './db-backup/db-backup.service';
 
 @Injectable()
 export class AppService {
+  constructor(private readonly dbBackupService: DbBackupService) {}
+
   getHello(): object {
     return {
       message: 'Welcome to Church Management System API',
@@ -18,6 +21,7 @@ export class AppService {
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
       memory: process.memoryUsage(),
+      backup: this.dbBackupService.getLastBackupInfo(),
     };
   }
 }

@@ -27,8 +27,12 @@ import { UpdateGroupDto } from './dto/update-group.dto';
 import { GroupSearchDto } from './dto/group-search.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../roles/guards/permission.guard';
-import { RequirePermission } from '../roles/decorators/require-permission.decorator';
+import {
+  RequirePermission,
+  RequireAnyPermission,
+} from '../roles/decorators/require-permission.decorator';
 import { GroupsPermission } from './permissions';
+import { FirstTimersPermission } from '../first-timers/permissions';
 import { GroupType } from '../common/enums/group-types.enum';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ResponseUtil } from '../common/utils/response.util';
@@ -66,7 +70,7 @@ export class GroupsController {
     if (!createGroupDto.branch) {
       const userBranchId = user.branch?._id || user.branch;
       if (!userBranchId) {
-        throw new ForbiddenException('User does not have an assigned branch');
+        throw new ForbiddenException('User does not have an assigned campus');
       }
       createGroupDto.branch = userBranchId.toString();
     }
@@ -99,7 +103,9 @@ export class GroupsController {
       };
     }
 
-    const groups = await this.groupsService.findAll(searchDto, branchFilterContext);
+    const groups = searchDto.groupByName
+      ? await this.groupsService.findAllGrouped(searchDto, branchFilterContext)
+      : await this.groupsService.findAll(searchDto, branchFilterContext);
     return ResponseUtil.success(groups, 'Groups retrieved successfully');
   }
 
@@ -122,7 +128,12 @@ export class GroupsController {
   }
 
   @Get('districts')
-  @RequirePermission(GroupsPermission.VIEW_GROUPS)
+  // Also allow first-timer integrators: the "ready for integration" flow needs
+  // the district list to populate its dropdown even if the user lacks groups:view.
+  @RequireAnyPermission(
+    GroupsPermission.VIEW_GROUPS,
+    FirstTimersPermission.CONVERT_FIRST_TIMER,
+  )
   @ApiOperation({ summary: 'Get all districts' })
   @ApiResponse({ status: 200, description: 'Districts retrieved successfully' })
   async getDistricts() {
@@ -131,7 +142,11 @@ export class GroupsController {
   }
 
   @Get('units')
-  @RequirePermission(GroupsPermission.VIEW_GROUPS)
+  // Also allow first-timer integrators (see getDistricts above).
+  @RequireAnyPermission(
+    GroupsPermission.VIEW_GROUPS,
+    FirstTimersPermission.CONVERT_FIRST_TIMER,
+  )
   @ApiOperation({ summary: 'Get all units' })
   @ApiResponse({ status: 200, description: 'Units retrieved successfully' })
   async getUnits() {

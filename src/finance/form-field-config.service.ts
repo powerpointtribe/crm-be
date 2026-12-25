@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -19,6 +20,8 @@ import {
 
 @Injectable()
 export class FormFieldConfigService {
+  private readonly logger = new Logger(FormFieldConfigService.name);
+
   constructor(
     @InjectModel(FormFieldConfig.name)
     private formFieldConfigModel: Model<FormFieldConfigDocument>,
@@ -41,7 +44,7 @@ export class FormFieldConfigService {
   ): Promise<FormFieldConfigDocument[]> {
     // Return empty array if branchId is invalid
     if (!branchId || !this.isValidObjectId(branchId)) {
-      console.log('findByFormType: Invalid branchId, returning empty', { branchId });
+      this.logger.debug(`findByFormType: Invalid branchId ${branchId}, returning empty`);
       return [];
     }
 
@@ -54,22 +57,15 @@ export class FormFieldConfigService {
       query.isActive = true;
     }
 
-    console.log('findByFormType query:', { branchId, formType, includeInactive });
-
-    // Debug: Check what branches exist in the collection
-    const allFields = await this.formFieldConfigModel.find({ formType }).limit(5).exec();
-    console.log('Sample existing fields:', allFields.map(f => ({
-      id: f._id,
-      branch: f.branch?.toString(),
-      fieldKey: f.fieldKey
-    })));
+    this.logger.debug(`findByFormType: branch=${branchId} type=${formType} includeInactive=${includeInactive}`);
 
     const results = await this.formFieldConfigModel
       .find(query)
       .sort({ step: 1, sortOrder: 1 })
+      .limit(100)
       .exec();
 
-    console.log('findByFormType results count:', results.length);
+    this.logger.debug(`findByFormType results count: ${results.length}`);
     return results;
   }
 
@@ -94,7 +90,7 @@ export class FormFieldConfigService {
   ): Promise<FormFieldConfigDocument> {
     // Validate IDs
     if (!branchId || !this.isValidObjectId(branchId)) {
-      throw new BadRequestException('Invalid branch ID');
+      throw new BadRequestException('Invalid campus ID');
     }
     if (!memberId || !this.isValidObjectId(memberId)) {
       throw new BadRequestException('Invalid member ID');
@@ -198,7 +194,7 @@ export class FormFieldConfigService {
     dto: BulkUpdateSortOrderDto,
   ): Promise<void> {
     if (!branchId || !this.isValidObjectId(branchId)) {
-      throw new BadRequestException('Invalid branch ID');
+      throw new BadRequestException('Invalid campus ID');
     }
     if (!memberId || !this.isValidObjectId(memberId)) {
       throw new BadRequestException('Invalid member ID');
@@ -236,7 +232,7 @@ export class FormFieldConfigService {
     memberId: string,
   ): Promise<{ created: boolean; count: number }> {
     if (!branchId || !this.isValidObjectId(branchId)) {
-      throw new BadRequestException('Invalid branch ID');
+      throw new BadRequestException('Invalid campus ID');
     }
     if (!memberId || !this.isValidObjectId(memberId)) {
       throw new BadRequestException('Invalid member ID');
@@ -302,10 +298,10 @@ export class FormFieldConfigService {
       },
       {
         formType: 'requisition',
-        fieldKey: 'lastRequestDate',
+        fieldKey: 'lastRequest',
         label: 'Last Request of This Nature',
-        helpText: 'Optional - When was this last requested?',
-        fieldType: FormFieldType.DATE,
+        helpText: 'Optional - e.g., About 3 months ago',
+        fieldType: FormFieldType.TEXT,
         validation: { required: false },
         isSystemField: false,
         sortOrder: 4,
@@ -408,12 +404,12 @@ export class FormFieldConfigService {
     formType: string,
   ): Promise<{ count: number }> {
     if (!branchId || !this.isValidObjectId(branchId)) {
-      throw new BadRequestException('Invalid branch ID');
+      throw new BadRequestException('Invalid campus ID');
     }
 
     // Delete ALL fields for this form type (regardless of branch - to clean up bad data)
     const deleteResult = await this.formFieldConfigModel.deleteMany({ formType });
-    console.log(`Deleted ${deleteResult.deletedCount} existing form fields`);
+    this.logger.log(`Deleted ${deleteResult.deletedCount} existing form fields`);
 
     // Now initialize with correct branchId
     const result = await this.initializeDefaultFields(branchId, memberId);

@@ -30,7 +30,7 @@ export class RecipientFilterDto {
   @IsEnum(RecipientFilterType)
   filterType: RecipientFilterType;
 
-  @ApiPropertyOptional({ description: 'Branch IDs to filter by' })
+  @ApiPropertyOptional({ description: 'Campus IDs to filter by' })
   @IsOptional()
   @IsArray()
   @IsMongoId({ each: true })
@@ -65,13 +65,19 @@ export class RecipientFilterDto {
   @IsArray()
   @IsMongoId({ each: true })
   customMemberIds?: string[];
+
+  @ApiPropertyOptional({ description: 'Mailing list IDs' })
+  @IsOptional()
+  @IsArray()
+  @IsMongoId({ each: true })
+  mailingListIds?: string[];
 }
 
 export class CreateEmailCampaignDto {
-  @ApiProperty({ description: 'Branch ID' })
-  @IsNotEmpty({ message: 'Branch is required' })
+  @ApiPropertyOptional({ description: 'Campus ID (auto-assigned from user if not provided)' })
+  @IsOptional()
   @IsMongoId()
-  branch: string;
+  branch?: string;
 
   @ApiProperty({ description: 'Campaign name', example: 'Easter Announcement' })
   @IsString()
@@ -105,6 +111,18 @@ export class CreateEmailCampaignDto {
   @ValidateNested()
   @Type(() => RecipientFilterDto)
   recipientFilter?: RecipientFilterDto;
+
+  @ApiPropertyOptional({ description: 'CC email addresses', example: ['cc@example.com'] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  ccEmails?: string[];
+
+  @ApiPropertyOptional({ description: 'BCC email addresses', example: ['bcc@example.com'] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  bccEmails?: string[];
 }
 
 export class UpdateEmailCampaignDto {
@@ -135,6 +153,18 @@ export class UpdateEmailCampaignDto {
   @ValidateNested()
   @Type(() => RecipientFilterDto)
   recipientFilter?: RecipientFilterDto;
+
+  @ApiPropertyOptional({ description: 'CC email addresses' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  ccEmails?: string[];
+
+  @ApiPropertyOptional({ description: 'BCC email addresses' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  bccEmails?: string[];
 }
 
 export class ScheduleCampaignDto {

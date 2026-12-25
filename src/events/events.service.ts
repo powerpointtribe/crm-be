@@ -1,19 +1,32 @@
+import { publicEventFilter } from './utils/public-event-filter.util';
 import {
   Injectable,
   NotFoundException,
   BadRequestException,
   ConflictException,
   Logger,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, FilterQuery } from 'mongoose';
-import { Event, EventDocument, EventStatus, EventType } from './schemas/event.schema';
+import {
+  Event,
+  EventDocument,
+  EventStatus,
+  EventType,
+} from './schemas/event.schema';
 import {
   EventRegistration,
   EventRegistrationDocument,
   RegistrationStatus,
   AttendeeType,
 } from './schemas/event-registration.schema';
+import {
+  EventAnnouncement,
+  EventAnnouncementDocument,
+} from './schemas/event-announcement.schema';
 import {
   EventSession,
   EventSessionDocument,
@@ -29,6 +42,22 @@ import {
   EventPartnerDocument,
   PartnerStatus,
 } from './schemas/event-partner.schema';
+import {
+  AccountabilityEntry,
+  AccountabilityEntryDocument,
+} from './schemas/accountability-entry.schema';
+import {
+  Testimony,
+  TestimonyDocument,
+} from './schemas/testimony.schema';
+import {
+  Feedback,
+  FeedbackDocument,
+} from './schemas/feedback.schema';
+import {
+  RecordAccountabilityDto,
+  AccountabilityQueryDto,
+} from './dto/accountability.dto';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { EventSearchDto } from './dto/event-search.dto';
@@ -39,12 +68,15 @@ import {
 import {
   CreateRegistrationDto,
   UpdateRegistrationStatusDto,
+  UpdateRegistrationDetailsDto,
   RegistrationSearchDto,
 } from './dto/create-registration.dto';
 import { PublicRegistrationDto } from './dto/public-registration.dto';
+import { SubmitApplicationDto } from './dto/submit-application.dto';
 import {
   SubmitPartnerDto,
   UpdatePartnerStatusDto,
+  UpdatePartnerDetailsDto,
   QueryPartnersDto,
   ContactPartnerDto,
   BulkPartnerEmailDto,
@@ -79,6 +111,13 @@ import {
   MemberEngagementAnalyticsDto,
 } from './dto/event-analytics.dto';
 import {
+  buildDistribution,
+  SCHOOL_FIELD_KEYS,
+  SCHOOL_ALIASES,
+  HEARD_ABOUT_FIELD_KEYS,
+  HEARD_ABOUT_ALIASES,
+} from './utils/custom-field-distribution.util';
+import {
   PaginatedResult,
   createPaginatedResult,
 } from '../common/utils/pagination.util';
@@ -86,10 +125,13 @@ import {
   BranchAccessService,
   BranchFilterContext,
 } from '../common/services/branch-access.service';
+import { Member, MemberDocument } from '../members/schemas/member.schema';
 import { EmailProvider } from '../notifications/providers/email.provider';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { QueueName, JobType } from '../common/interfaces/queue-job.interface';
+import { PortalService } from '../portal/portal.service';
+import { LmsService } from '../lms/lms.service';
 
 @Injectable()
 export class EventsService {
@@ -99,16 +141,29 @@ export class EventsService {
     @InjectModel(Event.name) private eventModel: Model<EventDocument>,
     @InjectModel(EventRegistration.name)
     private registrationModel: Model<EventRegistrationDocument>,
+    @InjectModel(EventAnnouncement.name)
+    private announcementModel: Model<EventAnnouncementDocument>,
     @InjectModel(EventSession.name)
     private sessionModel: Model<EventSessionDocument>,
     @InjectModel(SessionAttendance.name)
     private sessionAttendanceModel: Model<SessionAttendanceDocument>,
     @InjectModel(EventPartner.name)
     private partnerModel: Model<EventPartnerDocument>,
+    @InjectModel(AccountabilityEntry.name)
+    private accountabilityModel: Model<AccountabilityEntryDocument>,
+    @InjectModel(Testimony.name)
+    private testimonyModel: Model<TestimonyDocument>,
+    @InjectModel(Feedback.name)
+    private feedbackModel: Model<FeedbackDocument>,
+    @InjectModel(Member.name)
+    private memberModel: Model<MemberDocument>,
     private branchAccessService: BranchAccessService,
     private emailProvider: EmailProvider,
     @InjectQueue(QueueName.EMAIL_NOTIFICATIONS)
     private emailQueue: Queue,
+    private portalService: PortalService,
+    @Inject(forwardRef(() => LmsService))
+    private lmsService: LmsService,
   ) {}
 
   // ========== EVENT CRUD OPERATIONS ==========
@@ -137,6 +192,18 @@ export class EventsService {
       }
     }
 
+    // Generate API key if integration mode is 'api'
+    if (createEventDto.registrationSettings?.integrationMode === 'api') {
+      createEventDto.registrationSettings.apiKey = `evt_${randomBytes(24).toString('hex')}`;
+    }
+    // Always strip client-provided apiKey when not in api mode
+    if (
+      createEventDto.registrationSettings?.apiKey &&
+      createEventDto.registrationSettings?.integrationMode !== 'api'
+    ) {
+      delete createEventDto.registrationSettings.apiKey;
+    }
+
     // Transform committee members
     const committee = createEventDto.committee?.map((c) => ({
       member: new Types.ObjectId(c.member),
@@ -160,6 +227,7 @@ export class EventsService {
   async findAll(
     searchDto: EventSearchDto,
     branchFilterContext?: BranchFilterContext,
+    scopedEventIds?: Types.ObjectId[],
   ): Promise<PaginatedResult<EventDocument>> {
     const {
       page = 1,
@@ -229,6 +297,11 @@ export class EventsService {
       filter.tags = tag;
     }
 
+    // Scoped event access — restrict to specific events when set
+    if (scopedEventIds?.length) {
+      filter._id = { $in: scopedEventIds };
+    }
+
     const skip = (page - 1) * limit;
     const sortOptions: any = { [sortBy]: sortOrder === 'asc' ? 1 : -1 };
 
@@ -248,6 +321,37 @@ export class EventsService {
     return createPaginatedResult(data, total, page, limit);
   }
 
+  /**
+   * The next registrant after `currentRegId` (by registration order). Defaults
+   * to the next one who has NOT submitted their application; pass applied='yes'
+   * for the next who has, or 'any' to ignore application status.
+   */
+  async getNextRegistration(
+    eventId: string,
+    currentRegId: string,
+    applied: 'yes' | 'no' | 'any' = 'no',
+  ): Promise<{ nextId: string | null }> {
+    const current = await this.registrationModel
+      .findById(currentRegId)
+      .select('registeredAt');
+    if (!current) throw new NotFoundException('Registration not found');
+
+    const filter: FilterQuery<EventRegistrationDocument> = {
+      event: new Types.ObjectId(eventId),
+      _id: { $ne: current._id },
+      registeredAt: { $lt: current.registeredAt },
+    };
+    if (applied === 'yes') filter.applicationSubmittedAt = { $ne: null };
+    else if (applied === 'no')
+      filter.applicationSubmittedAt = { $in: [null, undefined] };
+
+    const next = await this.registrationModel
+      .findOne(filter)
+      .sort({ registeredAt: -1 })
+      .select('_id');
+    return { nextId: next ? String(next._id) : null };
+  }
+
   async findById(id: string): Promise<EventDocument> {
     const event = await this.eventModel
       .findById(id)
@@ -258,6 +362,74 @@ export class EventsService {
 
     if (!event) {
       throw new NotFoundException(`Event with ID ${id} not found`);
+    }
+
+    return event;
+  }
+
+  /**
+   * Events the given member facilitates — i.e. is on the committee of, or
+   * organizes. Powers the facilitator dashboard event picker. If the member
+   * holds a broad "view all events" permission (admins), we return every
+   * event so they can manage any cohort.
+   */
+  async getEventsForFacilitator(member: any, canViewAll = false) {
+    const memberId = member?._id || member?.sub;
+    const filter = canViewAll
+      ? {}
+      : {
+          $or: [
+            { 'committee.member': memberId },
+            { organizer: memberId },
+          ],
+        };
+
+    const events = await this.eventModel
+      .find(filter)
+      .select(
+        'title type status startDate endDate registrationSlug registrationCount committee organizer bannerImage',
+      )
+      .sort({ startDate: -1 })
+      .limit(100)
+      .lean()
+      .exec();
+
+    const myId = String(memberId || '');
+    return events.map((e: any) => {
+      const onCommittee = (e.committee || []).some(
+        (c: any) => String(c.member) === myId,
+      );
+      const isOrganizer = String(e.organizer || '') === myId;
+      return {
+        id: String(e._id),
+        title: e.title,
+        type: e.type,
+        status: e.status,
+        startDate: e.startDate,
+        endDate: e.endDate,
+        slug: e.registrationSlug,
+        registrationCount: e.registrationCount || 0,
+        bannerImage: e.bannerImage,
+        role: isOrganizer
+          ? 'organizer'
+          : onCommittee
+            ? (e.committee || []).find((c: any) => String(c.member) === myId)
+                ?.role || 'facilitator'
+            : 'admin',
+      };
+    });
+  }
+
+  /** Like findBySlug, for public routes: draft events are treated as not found. */
+  async findPublicBySlug(slug: string): Promise<EventDocument> {
+    const event = await this.eventModel
+      .findOne(publicEventFilter(slug))
+      .populate('branch', 'name')
+      .populate('organizer', 'firstName lastName email')
+      .exec();
+
+    if (!event) {
+      throw new NotFoundException(`Event with slug "${slug}" not found`);
     }
 
     return event;
@@ -321,6 +493,22 @@ export class EventsService {
       }));
     }
 
+    // Generate API key if switching to 'api' integration mode
+    if (updateEventDto.registrationSettings?.integrationMode === 'api') {
+      if (!event.registrationSettings?.apiKey) {
+        const regSettings = updateEventDto.registrationSettings || ({} as any);
+        regSettings.apiKey = `evt_${randomBytes(24).toString('hex')}`;
+        updateEventDto.registrationSettings = regSettings;
+      }
+    }
+    // Strip client-provided apiKey when not in api mode
+    if (
+      updateEventDto.registrationSettings?.apiKey &&
+      updateEventDto.registrationSettings?.integrationMode !== 'api'
+    ) {
+      delete updateEventDto.registrationSettings.apiKey;
+    }
+
     // Transform ObjectId fields
     if (updateEventDto.organizer) {
       (updateEventDto as any).organizer = new Types.ObjectId(
@@ -328,11 +516,41 @@ export class EventsService {
       );
     }
     if (updateEventDto.branch) {
-      (updateEventDto as any).branch = new Types.ObjectId(updateEventDto.branch);
+      (updateEventDto as any).branch = new Types.ObjectId(
+        updateEventDto.branch,
+      );
+    }
+
+    // Deep-merge registrationSettings so an update that omits config fields
+    // (e.g. senderEmail, senderName, applicationBaseUrl) preserves them instead
+    // of wiping the whole object. Fields the caller DOES send still override.
+    if (updateEventDto.registrationSettings) {
+      const existingSettings =
+        (event.registrationSettings as any)?.toObject?.() ??
+        event.registrationSettings ??
+        {};
+      (updateEventDto as any).registrationSettings = {
+        ...existingSettings,
+        ...updateEventDto.registrationSettings,
+      };
     }
 
     Object.assign(event, updateEventDto);
     return event.save();
+  }
+
+  async regenerateApiKey(eventId: string): Promise<{ apiKey: string }> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) {
+      throw new NotFoundException(`Event with ID ${eventId} not found`);
+    }
+    if (event.registrationSettings?.integrationMode !== 'api') {
+      throw new BadRequestException('Event is not in API integration mode');
+    }
+    const apiKey = `evt_${randomBytes(24).toString('hex')}`;
+    event.registrationSettings.apiKey = apiKey;
+    await event.save();
+    return { apiKey };
   }
 
   async remove(id: string): Promise<void> {
@@ -427,7 +645,15 @@ export class EventsService {
       throw new NotFoundException(`Event with ID ${eventId} not found`);
     }
 
-    const { page = 1, limit = 10, search, status, attendeeType } = searchDto;
+    const {
+      page = 1,
+      limit = 10,
+      search,
+      status,
+      attendeeType,
+      admissionStatus,
+      applicationSubmitted,
+    } = searchDto;
 
     const filter: FilterQuery<EventRegistrationDocument> = {
       event: event._id,
@@ -450,6 +676,17 @@ export class EventsService {
       filter.attendeeType = attendeeType;
     }
 
+    if (admissionStatus) {
+      filter.admissionStatus = admissionStatus;
+    }
+
+    // Whether the application form was actually submitted.
+    if (applicationSubmitted === 'yes') {
+      filter.applicationSubmittedAt = { $ne: null };
+    } else if (applicationSubmitted === 'no') {
+      filter.applicationSubmittedAt = { $in: [null, undefined] };
+    }
+
     const skip = (page - 1) * limit;
 
     const [data, total] = await Promise.all([
@@ -464,6 +701,260 @@ export class EventsService {
     ]);
 
     return createPaginatedResult(data, total, page, limit);
+  }
+
+  /** Fetch a single registration (for the admin single-registration view). */
+  async getRegistrationById(
+    eventId: string,
+    registrationId: string,
+  ): Promise<EventRegistrationDocument> {
+    const registration = await this.registrationModel
+      .findOne({
+        _id: registrationId,
+        event: new Types.ObjectId(eventId),
+      })
+      .populate('member', 'firstName lastName email phone')
+      .exec();
+
+    if (!registration) {
+      throw new NotFoundException('Registration not found');
+    }
+
+    return registration;
+  }
+
+  /**
+   * Regenerate a registrant's application link (new token) and email it to the
+   * registrant's email or a different address. Unlocks the application for
+   * (re)submission while preserving any answers already saved. Admin action.
+   */
+  async regenerateApplicationLink(
+    eventId: string,
+    registrationId: string,
+    email?: string,
+  ): Promise<{ applicationUrl?: string; sentTo: string | null }> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+
+    const registration = await this.registrationModel.findOne({
+      _id: registrationId,
+      event: new Types.ObjectId(eventId),
+    });
+    if (!registration) {
+      throw new NotFoundException('Registration not found');
+    }
+
+    // Fresh token + unlock for (re)submission. Existing answers are preserved.
+    registration.applicationToken = randomBytes(24).toString('hex');
+    registration.applicationSubmittedAt = undefined;
+    await registration.save();
+
+    const applicationUrl = this.buildApplicationUrl(
+      event.registrationSettings?.applicationBaseUrl,
+      registration.applicationToken,
+    );
+
+    const sentTo = (email || registration.attendeeInfo.email || '')
+      .trim()
+      .toLowerCase();
+
+    if (sentTo) {
+      await this.emailQueue
+        .add(JobType.EVENT_REGISTRATION_CONFIRMATION, {
+          registrationId: registration._id.toString(),
+          email: sentTo,
+          firstName: registration.attendeeInfo.firstName,
+          lastName: registration.attendeeInfo.lastName,
+          eventTitle: event.title,
+          eventDate: event.startDate,
+          eventLocation: event.location?.name || '',
+          checkInCode: registration.checkInCode,
+          customFieldResponses: registration.customFieldResponses,
+          confirmationTemplateId:
+            event.registrationSettings?.confirmationTemplateId?.toString(),
+          senderEmail: event.registrationSettings?.senderEmail,
+          senderName: event.registrationSettings?.senderName,
+          applicationUrl,
+        })
+        .catch((err) => {
+          this.logger.error(
+            `Failed to queue application link email for ${sentTo}: ${err.message}`,
+          );
+        });
+    }
+
+    return { applicationUrl, sentTo: sentTo || null };
+  }
+
+  /**
+   * Set a registrant's admission decision. Accepting IS admission: it
+   * provisions an LMS portal account (without emailing) and immediately sends
+   * the personalized admission letter (PDF + brochure) for CMIT. The
+   * set-password invite is decoupled — an admin sends it later, manually, via
+   * `sendPortalInvite` / `sendPortalInvitesToAllAccepted`.
+   */
+  /** Public (unauthenticated) Q&A feed for a cohort's marketing page. */
+  getPublicQaFeed(slug: string) {
+    return this.lmsService.getPublicQaFeed(slug);
+  }
+
+  async setAdmission(
+    eventId: string,
+    registrationId: string,
+    admissionStatus: 'accepted' | 'rejected' | 'waitlisted' | 'applied',
+  ): Promise<{
+    success: true;
+    admissionStatus: string;
+    admissionLetterSentTo: string | null;
+  }> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+    const registration = await this.registrationModel.findOne({
+      _id: registrationId,
+      event: new Types.ObjectId(eventId),
+    });
+    if (!registration) {
+      throw new NotFoundException('Registration not found');
+    }
+
+    registration.admissionStatus = admissionStatus;
+    if (admissionStatus === 'accepted' && !registration.acceptedAt) {
+      registration.acceptedAt = new Date();
+    }
+    await registration.save();
+
+    let admissionLetterSentTo: string | null = null;
+    if (admissionStatus === 'accepted') {
+      // Ensure the portal account exists, but do NOT email the invite yet.
+      await this.portalService.ensureAccount(registration);
+      // Send the admission letter (idempotent; CMIT-only inside the method).
+      try {
+        const res = await this.lmsService.sendAdmissionLetterForRegistration(
+          registration,
+          event,
+        );
+        if (res.sent) {
+          admissionLetterSentTo = registration.attendeeInfo?.email ?? null;
+        }
+      } catch (e) {
+        this.logger.warn(
+          `Admission letter on accept failed for ${registration.attendeeInfo?.email}: ${(e as Error).message}`,
+        );
+      }
+    }
+
+    return { success: true, admissionStatus, admissionLetterSentTo };
+  }
+
+  /**
+   * Manually (re)issue the set-password invite for one accepted registration.
+   * Admin action — typically on the programme's kickoff day.
+   */
+  async sendPortalInvite(
+    eventId: string,
+    registrationId: string,
+  ): Promise<{ sentTo: string | null }> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    const registration = await this.registrationModel.findOne({
+      _id: registrationId,
+      event: new Types.ObjectId(eventId),
+    });
+    if (!registration) throw new NotFoundException('Registration not found');
+    if (registration.admissionStatus !== 'accepted') {
+      throw new BadRequestException(
+        'Only accepted registrants can be sent a password-setup invite.',
+      );
+    }
+    return this.portalService.provisionAndInvite(registration, event);
+  }
+
+  /**
+   * Manually send the set-password invite to every accepted registration for an
+   * event. Admin action — the "open the portal for everyone" button.
+   */
+  async sendPortalInvitesToAllAccepted(
+    eventId: string,
+  ): Promise<{ sent: number; failed: number; total: number }> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    const regs = await this.registrationModel.find({
+      event: new Types.ObjectId(eventId),
+      admissionStatus: 'accepted',
+    }).limit(10000);
+    let sent = 0;
+    let failed = 0;
+    for (const reg of regs) {
+      try {
+        const { sentTo } = await this.portalService.provisionAndInvite(
+          reg,
+          event,
+        );
+        sentTo ? (sent += 1) : (failed += 1);
+      } catch (e) {
+        failed += 1;
+        this.logger.warn(
+          `Portal invite failed for ${reg.attendeeInfo?.email}: ${(e as Error).message}`,
+        );
+      }
+    }
+    return { sent, failed, total: regs.length };
+  }
+
+  // Auto-send the set-password (login) invite ~15 minutes after acceptance.
+  //
+  // DISABLED — the set-password link is now embedded directly in the admission
+  // letter (see LmsService.sendAdmissionLetterForRegistration), so accepted
+  // learners can log in immediately without a separate invite email. The method
+  // is kept (no @Cron) in case a standalone invite sweep is ever needed again;
+  // the manual `sendPortalInvite` / `sendPortalInvitesToAllAccepted` remain for
+  // re-sends. Idempotent via `portalInviteSentAt`; scoped to CMIT; batch-capped.
+  private readonly PORTAL_INVITE_DELAY_MS = 15 * 60 * 1000;
+  private readonly PORTAL_INVITE_BATCH = 40;
+
+  async autoSendDuePortalInvites(): Promise<void> {
+    const event = await this.eventModel.findOne({
+      registrationSlug: 'cmit-cohort-1',
+    });
+    if (!event) return;
+
+    const cutoff = new Date(Date.now() - this.PORTAL_INVITE_DELAY_MS);
+    const due = await this.registrationModel
+      .find({
+        event: event._id,
+        admissionStatus: 'accepted',
+        acceptedAt: { $ne: null, $lte: cutoff },
+        $or: [
+          { portalInviteSentAt: { $exists: false } },
+          { portalInviteSentAt: null },
+        ],
+      })
+      .limit(this.PORTAL_INVITE_BATCH);
+    if (!due.length) return;
+
+    let sent = 0;
+    for (const reg of due) {
+      try {
+        const { sentTo } = await this.portalService.provisionAndInvite(
+          reg,
+          event,
+        );
+        reg.portalInviteSentAt = new Date();
+        await reg.save();
+        if (sentTo) sent += 1;
+      } catch (e) {
+        this.logger.warn(
+          `Auto portal invite failed for ${reg.attendeeInfo?.email}: ${(e as Error).message}`,
+        );
+      }
+    }
+    if (sent) {
+      this.logger.log(`Auto-sent ${sent} portal invite(s) 15min post-accept`);
+    }
   }
 
   async createRegistration(
@@ -492,7 +983,9 @@ export class EventsService {
     if (event.registrationSettings?.maxAttendees) {
       const currentCount = await this.registrationModel.countDocuments({
         event: event._id,
-        status: { $in: [RegistrationStatus.PENDING, RegistrationStatus.CONFIRMED] },
+        status: {
+          $in: [RegistrationStatus.PENDING, RegistrationStatus.CONFIRMED],
+        },
       });
 
       if (currentCount >= event.registrationSettings.maxAttendees) {
@@ -511,7 +1004,9 @@ export class EventsService {
         member: new Types.ObjectId(dto.memberId),
       });
       if (existingReg) {
-        throw new ConflictException('Member is already registered for this event');
+        throw new ConflictException(
+          'Member is already registered for this event',
+        );
       }
     }
 
@@ -538,7 +1033,8 @@ export class EventsService {
         : new Map(),
       notes: dto.notes,
       registeredAt: new Date(),
-      confirmedAt: initialStatus === RegistrationStatus.CONFIRMED ? new Date() : undefined,
+      confirmedAt:
+        initialStatus === RegistrationStatus.CONFIRMED ? new Date() : undefined,
     });
 
     const savedReg = await registration.save();
@@ -583,6 +1079,51 @@ export class EventsService {
     return savedReg;
   }
 
+  async updateRegistrationDetails(
+    eventId: string,
+    registrationId: string,
+    dto: UpdateRegistrationDetailsDto,
+  ): Promise<EventRegistrationDocument> {
+    const registration = await this.registrationModel.findOne({
+      _id: registrationId,
+      event: new Types.ObjectId(eventId),
+    });
+
+    if (!registration) {
+      throw new NotFoundException('Registration not found');
+    }
+
+    if (dto.firstName) registration.attendeeInfo.firstName = dto.firstName;
+    if (dto.lastName) registration.attendeeInfo.lastName = dto.lastName;
+    if (dto.email !== undefined) registration.attendeeInfo.email = dto.email;
+    if (dto.phone !== undefined) registration.attendeeInfo.phone = dto.phone;
+    if (dto.gender !== undefined) registration.attendeeInfo.gender = dto.gender;
+    if (dto.notes !== undefined) registration.notes = dto.notes;
+    if (dto.customFieldResponses !== undefined) {
+      registration.customFieldResponses = dto.customFieldResponses as any;
+    }
+
+    return registration.save();
+  }
+
+  async deleteRegistration(
+    eventId: string,
+    registrationId: string,
+  ): Promise<{ deleted: boolean }> {
+    const result = await this.registrationModel.findOneAndDelete({
+      _id: registrationId,
+      event: new Types.ObjectId(eventId),
+    });
+
+    if (!result) {
+      throw new NotFoundException('Registration not found');
+    }
+
+    await this.updateEventCounts(eventId);
+
+    return { deleted: true };
+  }
+
   async checkInAttendee(
     eventId: string,
     registrationId: string,
@@ -621,7 +1162,9 @@ export class EventsService {
     });
 
     if (!registration) {
-      throw new NotFoundException('Registration not found with this check-in code');
+      throw new NotFoundException(
+        'Registration not found with this check-in code',
+      );
     }
 
     return this.checkInAttendee(eventId, registration._id.toString());
@@ -633,7 +1176,7 @@ export class EventsService {
     slug: string,
     dto: PublicRegistrationDto,
   ): Promise<EventRegistrationDocument> {
-    const event = await this.findBySlug(slug);
+    const event = await this.findPublicBySlug(slug);
 
     // Check if event is published
     if (event.status !== EventStatus.PUBLISHED) {
@@ -653,28 +1196,16 @@ export class EventsService {
       throw new BadRequestException('Registration deadline has passed');
     }
 
-    // Check for duplicate by email or phone
-    if (dto.email || dto.phone) {
-      const duplicateFilter: any = {
+    // Check for duplicate by email only
+    if (dto.email) {
+      const existing = await this.registrationModel.findOne({
         event: event._id,
-        $or: [],
-      };
-      if (dto.email) {
-        duplicateFilter.$or.push({
-          'attendeeInfo.email': dto.email.toLowerCase(),
-        });
-      }
-      if (dto.phone) {
-        duplicateFilter.$or.push({ 'attendeeInfo.phone': dto.phone });
-      }
-
-      if (duplicateFilter.$or.length > 0) {
-        const existing = await this.registrationModel.findOne(duplicateFilter);
-        if (existing) {
-          throw new ConflictException(
-            'You are already registered for this event',
-          );
-        }
+        'attendeeInfo.email': dto.email.toLowerCase(),
+      });
+      if (existing) {
+        throw new ConflictException(
+          `It looks like you've already registered for this event with this email. We can't wait to see you there!`,
+        );
       }
     }
 
@@ -683,7 +1214,9 @@ export class EventsService {
     if (event.registrationSettings?.maxAttendees) {
       const currentCount = await this.registrationModel.countDocuments({
         event: event._id,
-        status: { $in: [RegistrationStatus.PENDING, RegistrationStatus.CONFIRMED] },
+        status: {
+          $in: [RegistrationStatus.PENDING, RegistrationStatus.CONFIRMED],
+        },
       });
 
       if (currentCount >= event.registrationSettings.maxAttendees) {
@@ -696,14 +1229,33 @@ export class EventsService {
     }
 
     // Determine status based on approval requirement
-    if (!event.registrationSettings?.requireApproval && initialStatus !== RegistrationStatus.WAITLISTED) {
+    if (
+      !event.registrationSettings?.requireApproval &&
+      initialStatus !== RegistrationStatus.WAITLISTED
+    ) {
       initialStatus = RegistrationStatus.CONFIRMED;
+    }
+
+    let attendeeType = AttendeeType.VISITOR;
+    const isMemberField = dto.customFieldResponses?.isMember;
+    if (isMemberField && isMemberField.toLowerCase() === 'yes') {
+      attendeeType = AttendeeType.MEMBER;
+    } else if (dto.email && attendeeType === AttendeeType.VISITOR) {
+      const existingMember = await this.memberModel
+        .findOne({
+          email: dto.email.toLowerCase(),
+        })
+        .select('_id')
+        .lean();
+      if (existingMember) {
+        attendeeType = AttendeeType.MEMBER;
+      }
     }
 
     const registration = new this.registrationModel({
       event: event._id,
       branch: event.branch,
-      attendeeType: AttendeeType.VISITOR,
+      attendeeType,
       attendeeInfo: {
         firstName: dto.firstName,
         lastName: dto.lastName,
@@ -716,7 +1268,8 @@ export class EventsService {
         ? new Map(Object.entries(dto.customFieldResponses))
         : new Map(),
       registeredAt: new Date(),
-      confirmedAt: initialStatus === RegistrationStatus.CONFIRMED ? new Date() : undefined,
+      confirmedAt:
+        initialStatus === RegistrationStatus.CONFIRMED ? new Date() : undefined,
     });
 
     const savedReg = await registration.save();
@@ -724,26 +1277,160 @@ export class EventsService {
     // Update event counts
     await this.updateEventCounts(event._id.toString());
 
-    // Queue confirmation email
+    // Queue confirmation email (fire-and-forget)
     if (dto.email) {
-      await this.emailQueue.add(JobType.EVENT_REGISTRATION_CONFIRMATION, {
-        registrationId: savedReg._id.toString(),
-        email: dto.email.toLowerCase(),
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        eventTitle: event.title,
-        eventDate: event.startDate,
-        eventLocation: event.location,
-        checkInCode: savedReg.checkInCode,
-        customFieldResponses: savedReg.customFieldResponses,
-      });
-
-      this.logger.log(
-        `Registration confirmation email queued for ${dto.email}`
-      );
+      this.emailQueue
+        .add(JobType.EVENT_REGISTRATION_CONFIRMATION, {
+          registrationId: savedReg._id.toString(),
+          email: dto.email.toLowerCase(),
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          eventTitle: event.title,
+          eventDate: event.startDate,
+          eventLocation: event.location?.name || '',
+          checkInCode: savedReg.checkInCode,
+          customFieldResponses: savedReg.customFieldResponses,
+          confirmationTemplateId:
+            event.registrationSettings?.confirmationTemplateId?.toString(),
+          senderEmail: event.registrationSettings?.senderEmail,
+          senderName: event.registrationSettings?.senderName,
+          applicationUrl: this.buildApplicationUrl(
+            event.registrationSettings?.applicationBaseUrl,
+            savedReg.applicationToken,
+          ),
+        })
+        .catch((err) => {
+          this.logger.error(
+            `Failed to queue registration email for ${dto.email}: ${err.message}`,
+          );
+        });
     }
 
     return savedReg;
+  }
+
+  // ========== PUBLIC APPLICATION FORM (per-registrant link) ==========
+
+  /**
+   * Build the public application form URL for a registrant. Uses the event's
+   * configured `applicationBaseUrl`, falling back to the platform FRONTEND_URL.
+   * Returns undefined when no base URL or token is available.
+   */
+  private buildApplicationUrl(
+    applicationBaseUrl?: string,
+    token?: string,
+  ): string | undefined {
+    if (!token) return undefined;
+    const base = applicationBaseUrl || process.env.FRONTEND_URL || '';
+    if (!base) return undefined;
+    return `${base.replace(/\/+$/, '')}/apply/${token}`;
+  }
+
+  /**
+   * Fetch the prefill data for a registrant's application form by their unique
+   * token. Public — used to populate the one-pager application form.
+   */
+  async getApplicationByToken(token: string): Promise<{
+    eventTitle: string;
+    firstName: string;
+    lastName: string;
+    email?: string;
+    phone?: string;
+    gender?: string;
+    alreadySubmitted: boolean;
+    customFields: any[];
+    customFieldResponses: Record<string, string>;
+  }> {
+    const registration = await this.registrationModel
+      .findOne({ applicationToken: token })
+      .lean();
+
+    if (!registration) {
+      throw new NotFoundException('Application link is invalid or has expired');
+    }
+
+    const event = await this.eventModel
+      .findById(registration.event)
+      .select('title registrationSettings.customFields')
+      .lean();
+
+    const responses = registration.customFieldResponses
+      ? Object.fromEntries(
+          registration.customFieldResponses instanceof Map
+            ? registration.customFieldResponses
+            : Object.entries(registration.customFieldResponses),
+        )
+      : {};
+
+    return {
+      eventTitle: event?.title || '',
+      firstName: registration.attendeeInfo?.firstName || '',
+      lastName: registration.attendeeInfo?.lastName || '',
+      email: registration.attendeeInfo?.email,
+      phone: registration.attendeeInfo?.phone,
+      gender: registration.attendeeInfo?.gender,
+      alreadySubmitted: !!registration.applicationSubmittedAt,
+      customFields: event?.registrationSettings?.customFields || [],
+      customFieldResponses: responses as Record<string, string>,
+    };
+  }
+
+  /**
+   * Submit (or update) the full application for an existing registration via
+   * the registrant's unique token. Public — core attendee fields update
+   * attendeeInfo; everything else is merged into customFieldResponses.
+   */
+  async submitApplicationByToken(
+    token: string,
+    dto: SubmitApplicationDto,
+  ): Promise<EventRegistrationDocument> {
+    const registration = await this.registrationModel.findOne({
+      applicationToken: token,
+    });
+
+    if (!registration) {
+      throw new NotFoundException('Application link is invalid or has expired');
+    }
+
+    // One-time use: once an application has been submitted, the link expires and
+    // cannot be reused or edited.
+    if (registration.applicationSubmittedAt) {
+      throw new ConflictException(
+        'This application has already been submitted. The link can no longer be used.',
+      );
+    }
+
+    // Update core attendee fields when provided.
+    if (dto.firstName) registration.attendeeInfo.firstName = dto.firstName;
+    if (dto.lastName) registration.attendeeInfo.lastName = dto.lastName;
+    if (dto.email)
+      registration.attendeeInfo.email = dto.email.toLowerCase();
+    if (dto.phone) registration.attendeeInfo.phone = dto.phone;
+    if (dto.gender) registration.attendeeInfo.gender = dto.gender;
+
+    // Merge remaining answers into the customFieldResponses map.
+    if (dto.customFieldResponses) {
+      const merged = new Map<string, string>(
+        registration.customFieldResponses instanceof Map
+          ? registration.customFieldResponses
+          : Object.entries(registration.customFieldResponses || {}),
+      );
+      for (const [key, value] of Object.entries(dto.customFieldResponses)) {
+        if (value !== undefined && value !== null) {
+          merged.set(key, String(value));
+        }
+      }
+      registration.customFieldResponses = merged;
+    }
+
+    // Only stamp the submission (and lock the link) on a final submit. A draft
+    // save (submit === false) just persists progress so the applicant can
+    // reopen the link later and continue from their last update.
+    if (dto.submit !== false) {
+      registration.applicationSubmittedAt = new Date();
+    }
+
+    return registration.save();
   }
 
   // ========== HELPER METHODS ==========
@@ -756,20 +1443,21 @@ export class EventsService {
   }
 
   private async updateEventCounts(eventId: string): Promise<void> {
-    const [registrationCount, confirmedCount, attendedCount] = await Promise.all([
-      this.registrationModel.countDocuments({
-        event: new Types.ObjectId(eventId),
-        status: { $nin: [RegistrationStatus.CANCELLED] },
-      }),
-      this.registrationModel.countDocuments({
-        event: new Types.ObjectId(eventId),
-        status: RegistrationStatus.CONFIRMED,
-      }),
-      this.registrationModel.countDocuments({
-        event: new Types.ObjectId(eventId),
-        status: RegistrationStatus.ATTENDED,
-      }),
-    ]);
+    const [registrationCount, confirmedCount, attendedCount] =
+      await Promise.all([
+        this.registrationModel.countDocuments({
+          event: new Types.ObjectId(eventId),
+          status: { $nin: [RegistrationStatus.CANCELLED] },
+        }),
+        this.registrationModel.countDocuments({
+          event: new Types.ObjectId(eventId),
+          status: RegistrationStatus.CONFIRMED,
+        }),
+        this.registrationModel.countDocuments({
+          event: new Types.ObjectId(eventId),
+          status: RegistrationStatus.ATTENDED,
+        }),
+      ]);
 
     await this.eventModel.findByIdAndUpdate(eventId, {
       registrationCount,
@@ -846,7 +1534,8 @@ export class EventsService {
         max: event.registrationSettings?.maxAttendees || null,
         current: confirmedCount + pendingCount,
         available: event.registrationSettings?.maxAttendees
-          ? event.registrationSettings.maxAttendees - (confirmedCount + pendingCount)
+          ? event.registrationSettings.maxAttendees -
+            (confirmedCount + pendingCount)
           : null,
       },
     };
@@ -854,11 +1543,39 @@ export class EventsService {
 
   // ========== SESSION MANAGEMENT ==========
 
+  /** Resolve allow-list emails to registration ids for a restricted session. */
+  private async resolveAllowedRegistrations(
+    eventId: Types.ObjectId,
+    emails?: string[],
+  ): Promise<Types.ObjectId[]> {
+    if (!emails?.length) return [];
+    const esc = (e: string) => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const patterns = emails
+      .map((e) => e.trim())
+      .filter(Boolean)
+      .map((e) => new RegExp(`^${esc(e)}$`, 'i'));
+    if (!patterns.length) return [];
+    const regs = await this.registrationModel
+      .find({ event: eventId, 'attendeeInfo.email': { $in: patterns } })
+      .select('_id')
+      .limit(10000)
+      .lean();
+    return regs.map((r) => r._id as Types.ObjectId);
+  }
+
   async createSession(dto: CreateSessionDto): Promise<EventSessionDocument> {
     const event = await this.eventModel.findById(dto.event);
     if (!event) {
       throw new NotFoundException(`Event with ID ${dto.event} not found`);
     }
+
+    const allowedRegistrations =
+      dto.visibility === 'restricted'
+        ? await this.resolveAllowedRegistrations(
+            event._id as Types.ObjectId,
+            dto.allowedEmails,
+          )
+        : [];
 
     // Generate IDs for learning objectives and resources
     const learningObjectives = dto.learningObjectives?.map((obj, index) => ({
@@ -871,12 +1588,28 @@ export class EventsService {
       id: res.id || `res-${Date.now()}-${index}`,
     }));
 
-    // Calculate duration if not provided
+    // Calculate duration if not provided. Robustly parse "7:00 PM" / "7:00PM"
+    // / "19:00" — the old naive split produced NaN for AM/PM times, which
+    // Mongoose then rejected on save (500).
     let durationMinutes = dto.durationMinutes;
     if (!durationMinutes && dto.startTime && dto.endTime) {
-      const [startH, startM] = dto.startTime.split(':').map(Number);
-      const [endH, endM] = dto.endTime.split(':').map(Number);
-      durationMinutes = (endH * 60 + endM) - (startH * 60 + startM);
+      const toMinutes = (t: string): number | null => {
+        const m = /^\s*(\d{1,2}):(\d{2})\s*(am|pm)?/i.exec(t);
+        if (!m) return null;
+        let h = Number(m[1]);
+        const min = Number(m[2]);
+        const mer = m[3]?.toLowerCase();
+        if (mer === 'pm' && h < 12) h += 12;
+        if (mer === 'am' && h === 12) h = 0;
+        return h * 60 + min;
+      };
+      const s = toMinutes(dto.startTime);
+      const e = toMinutes(dto.endTime);
+      if (s != null && e != null) durationMinutes = e - s;
+    }
+    // Never persist a NaN/invalid duration (Mongoose casts NaN → 500).
+    if (durationMinutes != null && !Number.isFinite(durationMinutes)) {
+      durationMinutes = undefined;
     }
 
     const session = new this.sessionModel({
@@ -886,7 +1619,9 @@ export class EventsService {
       learningObjectives,
       resources,
       durationMinutes,
-      facilitators: dto.facilitators?.map(f => ({
+      visibility: dto.visibility === 'restricted' ? 'restricted' : 'all',
+      allowedRegistrations,
+      facilitators: dto.facilitators?.map((f) => ({
         member: new Types.ObjectId(f.member),
         role: f.role,
       })),
@@ -909,7 +1644,15 @@ export class EventsService {
       throw new NotFoundException(`Event with ID ${eventId} not found`);
     }
 
-    const { page = 1, limit = 20, sessionType, status, dateFrom, dateTo, facilitator } = searchDto;
+    const {
+      page = 1,
+      limit = 20,
+      sessionType,
+      status,
+      dateFrom,
+      dateTo,
+      facilitator,
+    } = searchDto;
 
     const filter: FilterQuery<EventSessionDocument> = { event: event._id };
 
@@ -937,6 +1680,9 @@ export class EventsService {
       this.sessionModel
         .find(filter)
         .populate('facilitators.member', 'firstName lastName email')
+        // Emails of the restricted allow-list, so the editor can prefill who
+        // already has access (not just the count).
+        .populate('allowedRegistrations', 'attendeeInfo.email')
         .sort({ order: 1, date: 1 })
         .skip(skip)
         .limit(limit)
@@ -972,11 +1718,25 @@ export class EventsService {
 
     // Transform facilitators if provided
     if (dto.facilitators) {
-      (dto as any).facilitators = dto.facilitators.map(f => ({
+      (dto as any).facilitators = dto.facilitators.map((f) => ({
         member: new Types.ObjectId(f.member),
         role: f.role,
       }));
     }
+
+    // Resolve allow-list emails → registration ids when visibility/allow-list
+    // is being edited. Switching to 'all' clears the list; providing emails
+    // replaces it; leaving emails out (while restricted) keeps the existing
+    // list so an edit doesn't accidentally wipe access.
+    if (dto.visibility === 'all') {
+      (dto as any).allowedRegistrations = [];
+    } else if (dto.allowedEmails !== undefined) {
+      (dto as any).allowedRegistrations = await this.resolveAllowedRegistrations(
+        session.event as Types.ObjectId,
+        dto.allowedEmails,
+      );
+    }
+    delete (dto as any).allowedEmails;
 
     Object.assign(session, dto);
     const savedSession = await session.save();
@@ -1016,9 +1776,13 @@ export class EventsService {
       throw new NotFoundException(`Session with ID ${sessionId} not found`);
     }
 
-    const registration = await this.registrationModel.findById(dto.registrationId);
+    const registration = await this.registrationModel.findById(
+      dto.registrationId,
+    );
     if (!registration) {
-      throw new NotFoundException(`Registration with ID ${dto.registrationId} not found`);
+      throw new NotFoundException(
+        `Registration with ID ${dto.registrationId} not found`,
+      );
     }
 
     // Calculate late minutes if checking in
@@ -1037,7 +1801,8 @@ export class EventsService {
     let status = dto.status;
     if (
       status === SessionAttendanceStatus.PRESENT &&
-      lateByMinutes > (session.attendanceConfig?.lateArrivalThresholdMinutes || 15)
+      lateByMinutes >
+        (session.attendanceConfig?.lateArrivalThresholdMinutes || 15)
     ) {
       status = SessionAttendanceStatus.LATE;
     }
@@ -1051,10 +1816,15 @@ export class EventsService {
     if (attendance) {
       // Update existing record
       attendance.status = status;
-      attendance.checkInTime = dto.checkInTime ? new Date(dto.checkInTime) : attendance.checkInTime;
-      attendance.checkOutTime = dto.checkOutTime ? new Date(dto.checkOutTime) : attendance.checkOutTime;
+      attendance.checkInTime = dto.checkInTime
+        ? new Date(dto.checkInTime)
+        : attendance.checkInTime;
+      attendance.checkOutTime = dto.checkOutTime
+        ? new Date(dto.checkOutTime)
+        : attendance.checkOutTime;
       attendance.lateByMinutes = lateByMinutes;
-      if (dto.facilitatorNotes) attendance.facilitatorNotes = dto.facilitatorNotes;
+      if (dto.facilitatorNotes)
+        attendance.facilitatorNotes = dto.facilitatorNotes;
     } else {
       // Create new record
       attendance = new this.sessionAttendanceModel({
@@ -1113,7 +1883,9 @@ export class EventsService {
     });
 
     if (!attendance) {
-      throw new NotFoundException('Attendance record not found for this registration');
+      throw new NotFoundException(
+        'Attendance record not found for this registration',
+      );
     }
 
     const percentage = (dto.score / dto.maxScore) * 100;
@@ -1147,6 +1919,7 @@ export class EventsService {
       .populate('registration', 'attendeeInfo attendeeType checkInCode')
       .populate('member', 'firstName lastName email')
       .sort({ createdAt: -1 })
+      .limit(10000)
       .exec();
   }
 
@@ -1162,7 +1935,8 @@ export class EventsService {
 
     if (queryDto.startDate || queryDto.endDate) {
       filter.startDate = {};
-      if (queryDto.startDate) filter.startDate.$gte = new Date(queryDto.startDate);
+      if (queryDto.startDate)
+        filter.startDate.$gte = new Date(queryDto.startDate);
       if (queryDto.endDate) filter.startDate.$lte = new Date(queryDto.endDate);
     }
 
@@ -1181,14 +1955,22 @@ export class EventsService {
       totalCertificationsIssued,
     ] = await Promise.all([
       this.eventModel.countDocuments(filter),
-      this.eventModel.countDocuments({ ...filter, status: EventStatus.PUBLISHED }),
-      this.eventModel.countDocuments({ ...filter, status: EventStatus.COMPLETED }),
+      this.eventModel.countDocuments({
+        ...filter,
+        status: EventStatus.PUBLISHED,
+      }),
+      this.eventModel.countDocuments({
+        ...filter,
+        status: EventStatus.COMPLETED,
+      }),
       this.eventModel.countDocuments({ ...filter, startDate: { $gt: now } }),
       this.eventModel.countDocuments({ ...filter, type: EventType.TRAINING }),
-      this.eventModel.aggregate([
-        { $match: filter },
-        { $group: { _id: null, total: { $sum: '$certifiedCount' } } },
-      ]).then(r => r[0]?.total || 0),
+      this.eventModel
+        .aggregate([
+          { $match: filter },
+          { $group: { _id: null, total: { $sum: '$certifiedCount' } } },
+        ])
+        .then((r) => r[0]?.total || 0),
     ]);
 
     // Get registration and attendance totals
@@ -1205,9 +1987,10 @@ export class EventsService {
       }),
     ]);
 
-    const averageAttendanceRate = totalRegistrations > 0
-      ? Math.round((totalAttendees / totalRegistrations) * 100)
-      : 0;
+    const averageAttendanceRate =
+      totalRegistrations > 0
+        ? Math.round((totalAttendees / totalRegistrations) * 100)
+        : 0;
 
     return {
       totalEvents,
@@ -1232,7 +2015,10 @@ export class EventsService {
     let attendeeProgress: AttendeeProgressDto[] | undefined;
 
     // Only get session/training analytics for training events
-    if (event.type === EventType.TRAINING && event.trainingConfig?.hasMultipleSessions) {
+    if (
+      event.type === EventType.TRAINING &&
+      event.trainingConfig?.hasMultipleSessions
+    ) {
       sessions = await this.getSessionAnalytics(eventId);
       completion = await this.getTrainingCompletionSummary(eventId);
       attendeeProgress = await this.getAttendeeProgress(eventId);
@@ -1250,7 +2036,9 @@ export class EventsService {
     };
   }
 
-  async getRegistrationAnalytics(eventId: string): Promise<RegistrationAnalyticsDto> {
+  async getRegistrationAnalytics(
+    eventId: string,
+  ): Promise<RegistrationAnalyticsDto> {
     const event = await this.eventModel.findById(eventId);
     if (!event) {
       throw new NotFoundException(`Event with ID ${eventId} not found`);
@@ -1268,14 +2056,38 @@ export class EventsService {
       visitorRegistrations,
     ] = await Promise.all([
       this.registrationModel.countDocuments({ event: event._id }),
-      this.registrationModel.countDocuments({ event: event._id, status: RegistrationStatus.CONFIRMED }),
-      this.registrationModel.countDocuments({ event: event._id, status: RegistrationStatus.PENDING }),
-      this.registrationModel.countDocuments({ event: event._id, status: RegistrationStatus.CANCELLED }),
-      this.registrationModel.countDocuments({ event: event._id, status: RegistrationStatus.WAITLISTED }),
-      this.registrationModel.countDocuments({ event: event._id, status: RegistrationStatus.ATTENDED }),
-      this.registrationModel.countDocuments({ event: event._id, status: RegistrationStatus.NO_SHOW }),
-      this.registrationModel.countDocuments({ event: event._id, attendeeType: AttendeeType.MEMBER }),
-      this.registrationModel.countDocuments({ event: event._id, attendeeType: AttendeeType.VISITOR }),
+      this.registrationModel.countDocuments({
+        event: event._id,
+        status: RegistrationStatus.CONFIRMED,
+      }),
+      this.registrationModel.countDocuments({
+        event: event._id,
+        status: RegistrationStatus.PENDING,
+      }),
+      this.registrationModel.countDocuments({
+        event: event._id,
+        status: RegistrationStatus.CANCELLED,
+      }),
+      this.registrationModel.countDocuments({
+        event: event._id,
+        status: RegistrationStatus.WAITLISTED,
+      }),
+      this.registrationModel.countDocuments({
+        event: event._id,
+        status: RegistrationStatus.ATTENDED,
+      }),
+      this.registrationModel.countDocuments({
+        event: event._id,
+        status: RegistrationStatus.NO_SHOW,
+      }),
+      this.registrationModel.countDocuments({
+        event: event._id,
+        attendeeType: AttendeeType.MEMBER,
+      }),
+      this.registrationModel.countDocuments({
+        event: event._id,
+        attendeeType: AttendeeType.VISITOR,
+      }),
     ]);
 
     // Get registrations by day
@@ -1292,9 +2104,28 @@ export class EventsService {
     ]);
 
     const activeRegistrations = confirmedRegistrations + pendingRegistrations;
-    const conversionRate = activeRegistrations > 0
-      ? Math.round((attendedRegistrations / activeRegistrations) * 100)
-      : 0;
+    const conversionRate =
+      activeRegistrations > 0
+        ? Math.round((attendedRegistrations / activeRegistrations) * 100)
+        : 0;
+
+    // Aggregate the custom-field responses we surface on dashboards: school
+    // distribution and "how did you hear about us".
+    const cfrRegistrations = await this.registrationModel
+      .find({ event: event._id })
+      .select('customFieldResponses')
+      .limit(10000)
+      .lean();
+    const schoolDistribution = buildDistribution(
+      cfrRegistrations,
+      SCHOOL_FIELD_KEYS,
+      SCHOOL_ALIASES,
+    ).distribution;
+    const heardAboutDistribution = buildDistribution(
+      cfrRegistrations,
+      HEARD_ABOUT_FIELD_KEYS,
+      HEARD_ABOUT_ALIASES,
+    ).distribution;
 
     return {
       totalRegistrations,
@@ -1308,7 +2139,14 @@ export class EventsService {
       visitorRegistrations,
       conversionRate,
       registrationsByDay,
-      registrationsBySource: [], // Can be enhanced with source tracking
+      // "Source" mirrors the referral breakdown so the existing field carries
+      // real data rather than a placeholder.
+      registrationsBySource: heardAboutDistribution.map((d) => ({
+        source: d.value,
+        count: d.count,
+      })),
+      schoolDistribution,
+      heardAboutDistribution,
     };
   }
 
@@ -1318,10 +2156,14 @@ export class EventsService {
       throw new NotFoundException(`Event with ID ${eventId} not found`);
     }
 
-    const sessions = await this.sessionModel.find({ event: event._id });
+    const sessions = await this.sessionModel.find({ event: event._id }).limit(500);
     const totalSessions = sessions.length;
-    const completedSessions = sessions.filter(s => s.status === SessionStatus.COMPLETED).length;
-    const upcomingSessions = sessions.filter(s => s.status === SessionStatus.SCHEDULED).length;
+    const completedSessions = sessions.filter(
+      (s) => s.status === SessionStatus.COMPLETED,
+    ).length;
+    const upcomingSessions = sessions.filter(
+      (s) => s.status === SessionStatus.SCHEDULED,
+    ).length;
 
     // Get attendance data per session
     const attendanceBySession = await Promise.all(
@@ -1346,7 +2188,8 @@ export class EventsService {
         ]);
 
         const total = present + late + absent + excused;
-        const attendanceRate = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+        const attendanceRate =
+          total > 0 ? Math.round(((present + late) / total) * 100) : 0;
 
         return {
           sessionId: session._id.toString(),
@@ -1362,40 +2205,53 @@ export class EventsService {
     );
 
     // Calculate averages
-    const totalAttendanceRates = attendanceBySession.reduce((sum, s) => sum + s.attendanceRate, 0);
-    const averageAttendancePerSession = totalSessions > 0
-      ? Math.round(totalAttendanceRates / totalSessions)
-      : 0;
+    const totalAttendanceRates = attendanceBySession.reduce(
+      (sum, s) => sum + s.attendanceRate,
+      0,
+    );
+    const averageAttendancePerSession =
+      totalSessions > 0 ? Math.round(totalAttendanceRates / totalSessions) : 0;
 
-    const totalLateCount = attendanceBySession.reduce((sum, s) => sum + s.late, 0);
+    const totalLateCount = attendanceBySession.reduce(
+      (sum, s) => sum + s.late,
+      0,
+    );
     const totalAttendeeCount = attendanceBySession.reduce(
       (sum, s) => sum + s.present + s.late + s.absent + s.excused,
       0,
     );
-    const averageLateArrivalPercentage = totalAttendeeCount > 0
-      ? Math.round((totalLateCount / totalAttendeeCount) * 100)
-      : 0;
+    const averageLateArrivalPercentage =
+      totalAttendeeCount > 0
+        ? Math.round((totalLateCount / totalAttendeeCount) * 100)
+        : 0;
 
     // Get assessment results for sessions with assessments
-    const sessionsWithAssessment = sessions.filter(s => s.assessment?.hasAssessment);
+    const sessionsWithAssessment = sessions.filter(
+      (s) => s.assessment?.hasAssessment,
+    );
     const assessmentResults = await Promise.all(
       sessionsWithAssessment.map(async (session) => {
         const results = await this.sessionAttendanceModel.find({
           session: session._id,
           'assessmentResult.score': { $exists: true },
-        });
+        }).limit(10000);
 
         const totalAttempts = results.length;
-        const passed = results.filter(r => r.assessmentResult?.passed).length;
-        const avgScore = totalAttempts > 0
-          ? results.reduce((sum, r) => sum + (r.assessmentResult?.percentage || 0), 0) / totalAttempts
-          : 0;
+        const passed = results.filter((r) => r.assessmentResult?.passed).length;
+        const avgScore =
+          totalAttempts > 0
+            ? results.reduce(
+                (sum, r) => sum + (r.assessmentResult?.percentage || 0),
+                0,
+              ) / totalAttempts
+            : 0;
 
         return {
           sessionId: session._id.toString(),
           sessionTitle: session.title,
           averageScore: Math.round(avgScore),
-          passRate: totalAttempts > 0 ? Math.round((passed / totalAttempts) * 100) : 0,
+          passRate:
+            totalAttempts > 0 ? Math.round((passed / totalAttempts) * 100) : 0,
           totalAttempts,
         };
       }),
@@ -1412,19 +2268,25 @@ export class EventsService {
     };
   }
 
-  async getTrainingCompletionSummary(eventId: string): Promise<TrainingCompletionSummaryDto> {
+  async getTrainingCompletionSummary(
+    eventId: string,
+  ): Promise<TrainingCompletionSummaryDto> {
     const event = await this.findById(eventId);
 
     const registrations = await this.registrationModel.find({
       event: event._id,
       status: { $nin: [RegistrationStatus.CANCELLED] },
-    });
+    }).limit(10000);
 
     const totalEnrolled = registrations.length;
-    const sessions = await this.sessionModel.find({ event: event._id });
+    const sessions = await this.sessionModel.find({ event: event._id }).limit(500);
     const totalRequiredSessions = event.trainingConfig?.requireAllSessions
       ? sessions.length
-      : Math.ceil(sessions.length * (event.trainingConfig?.minimumAttendancePercentage || 80) / 100);
+      : Math.ceil(
+          (sessions.length *
+            (event.trainingConfig?.minimumAttendancePercentage || 80)) /
+            100,
+        );
 
     let totalCompleted = 0;
     let totalCertified = 0;
@@ -1434,15 +2296,19 @@ export class EventsService {
     for (const registration of registrations) {
       const attendanceRecords = await this.sessionAttendanceModel.find({
         registration: registration._id,
-        status: { $in: [SessionAttendanceStatus.PRESENT, SessionAttendanceStatus.LATE] },
-      });
+        status: {
+          $in: [SessionAttendanceStatus.PRESENT, SessionAttendanceStatus.LATE],
+        },
+      }).limit(500);
 
       const sessionsAttended = attendanceRecords.length;
-      const attendancePercentage = sessions.length > 0
-        ? (sessionsAttended / sessions.length) * 100
-        : 0;
+      const attendancePercentage =
+        sessions.length > 0 ? (sessionsAttended / sessions.length) * 100 : 0;
 
-      if (attendancePercentage >= (event.trainingConfig?.minimumAttendancePercentage || 80)) {
+      if (
+        attendancePercentage >=
+        (event.trainingConfig?.minimumAttendancePercentage || 80)
+      ) {
         totalCompleted++;
         // Check certification (simplified - can be enhanced)
         if (event.trainingConfig?.hasCertification) {
@@ -1455,8 +2321,14 @@ export class EventsService {
       }
     }
 
-    const completionRate = totalEnrolled > 0 ? Math.round((totalCompleted / totalEnrolled) * 100) : 0;
-    const certificationRate = totalEnrolled > 0 ? Math.round((totalCertified / totalEnrolled) * 100) : 0;
+    const completionRate =
+      totalEnrolled > 0
+        ? Math.round((totalCompleted / totalEnrolled) * 100)
+        : 0;
+    const certificationRate =
+      totalEnrolled > 0
+        ? Math.round((totalCertified / totalEnrolled) * 100)
+        : 0;
 
     return {
       totalEnrolled,
@@ -1474,12 +2346,15 @@ export class EventsService {
   async getAttendeeProgress(eventId: string): Promise<AttendeeProgressDto[]> {
     const event = await this.findById(eventId);
 
-    const registrations = await this.registrationModel.find({
-      event: event._id,
-      status: { $nin: [RegistrationStatus.CANCELLED] },
-    }).populate('member', 'firstName lastName email');
+    const registrations = await this.registrationModel
+      .find({
+        event: event._id,
+        status: { $nin: [RegistrationStatus.CANCELLED] },
+      })
+      .populate('member', 'firstName lastName email')
+      .limit(10000);
 
-    const sessions = await this.sessionModel.find({ event: event._id });
+    const sessions = await this.sessionModel.find({ event: event._id }).limit(500);
     const totalSessionsRequired = sessions.length;
 
     // Count total learning objectives across all sessions
@@ -1493,38 +2368,50 @@ export class EventsService {
     for (const registration of registrations) {
       const attendanceRecords = await this.sessionAttendanceModel
         .find({ registration: registration._id })
-        .populate('session', 'title date');
+        .populate('session', 'title date')
+        .limit(500);
 
       const sessionsAttended = attendanceRecords.filter(
-        a => a.status === SessionAttendanceStatus.PRESENT || a.status === SessionAttendanceStatus.LATE,
+        (a) =>
+          a.status === SessionAttendanceStatus.PRESENT ||
+          a.status === SessionAttendanceStatus.LATE,
       ).length;
 
       const assessmentScores = attendanceRecords
-        .filter(a => a.assessmentResult?.score !== undefined)
-        .map(a => a.assessmentResult!);
+        .filter((a) => a.assessmentResult?.score !== undefined)
+        .map((a) => a.assessmentResult!);
 
-      const avgScore = assessmentScores.length > 0
-        ? assessmentScores.reduce((sum, a) => sum + a.percentage, 0) / assessmentScores.length
-        : 0;
+      const avgScore =
+        assessmentScores.length > 0
+          ? assessmentScores.reduce((sum, a) => sum + a.percentage, 0) /
+            assessmentScores.length
+          : 0;
 
-      const assessmentsPassed = assessmentScores.filter(a => a.passed).length;
-      const assessmentsFailed = assessmentScores.filter(a => !a.passed).length;
+      const assessmentsPassed = assessmentScores.filter((a) => a.passed).length;
+      const assessmentsFailed = assessmentScores.filter(
+        (a) => !a.passed,
+      ).length;
 
       const objectivesCompleted = attendanceRecords.reduce(
-        (sum, a) => sum + (a.objectivesCompletion?.filter(o => o.completed).length || 0),
+        (sum, a) =>
+          sum +
+          (a.objectivesCompletion?.filter((o) => o.completed).length || 0),
         0,
       );
 
-      const attendancePercentage = totalSessionsRequired > 0
-        ? Math.round((sessionsAttended / totalSessionsRequired) * 100)
-        : 0;
+      const attendancePercentage =
+        totalSessionsRequired > 0
+          ? Math.round((sessionsAttended / totalSessionsRequired) * 100)
+          : 0;
 
       const overallProgress = Math.round(
-        (attendancePercentage * 0.6) + // 60% weight for attendance
-        (avgScore * 0.4), // 40% weight for assessments
+        attendancePercentage * 0.6 + // 60% weight for attendance
+          avgScore * 0.4, // 40% weight for assessments
       );
 
-      const isCompleted = attendancePercentage >= (event.trainingConfig?.minimumAttendancePercentage || 80);
+      const isCompleted =
+        attendancePercentage >=
+        (event.trainingConfig?.minimumAttendancePercentage || 80);
       const isCertified = isCompleted && event.trainingConfig?.hasCertification;
 
       const attendeeName = registration.member
@@ -1552,7 +2439,7 @@ export class EventsService {
         overallProgress,
         isCompleted,
         isCertified: isCertified || false,
-        sessionDetails: attendanceRecords.map(a => ({
+        sessionDetails: attendanceRecords.map((a) => ({
           sessionId: a.session.toString(),
           sessionTitle: (a.session as any)?.title || '',
           date: a.checkInTime?.toISOString() || '',
@@ -1583,7 +2470,9 @@ export class EventsService {
     });
   }
 
-  private async updateSessionAttendanceCounts(sessionId: string): Promise<void> {
+  private async updateSessionAttendanceCounts(
+    sessionId: string,
+  ): Promise<void> {
     const [attendanceCount, lateCount, absentCount] = await Promise.all([
       this.sessionAttendanceModel.countDocuments({
         session: new Types.ObjectId(sessionId),
@@ -1629,16 +2518,19 @@ export class EventsService {
     }
 
     // Get events in range
-    const events = await this.eventModel.find(filter).sort({ startDate: 1 });
-    const eventIds = events.map(e => e._id);
+    const events = await this.eventModel.find(filter).sort({ startDate: 1 }).limit(1000);
+    const eventIds = events.map((e) => e._id);
 
     // Get all registrations for these events
     const registrations = await this.registrationModel.find({
       event: { $in: eventIds },
-    });
+    }).limit(50000);
 
     // Group by period
-    const groupedTrends: Map<string, { registrations: number; attendees: number; noShows: number }> = new Map();
+    const groupedTrends: Map<
+      string,
+      { registrations: number; attendees: number; noShows: number }
+    > = new Map();
 
     for (const event of events) {
       let periodKey: string;
@@ -1655,15 +2547,27 @@ export class EventsService {
       }
 
       if (!groupedTrends.has(periodKey)) {
-        groupedTrends.set(periodKey, { registrations: 0, attendees: 0, noShows: 0 });
+        groupedTrends.set(periodKey, {
+          registrations: 0,
+          attendees: 0,
+          noShows: 0,
+        });
       }
 
-      const eventRegs = registrations.filter(r => r.event.toString() === event._id.toString());
+      const eventRegs = registrations.filter(
+        (r) => r.event.toString() === event._id.toString(),
+      );
       const current = groupedTrends.get(periodKey)!;
 
-      current.registrations += eventRegs.filter(r => r.status !== RegistrationStatus.CANCELLED).length;
-      current.attendees += eventRegs.filter(r => r.status === RegistrationStatus.ATTENDED).length;
-      current.noShows += eventRegs.filter(r => r.status === RegistrationStatus.NO_SHOW).length;
+      current.registrations += eventRegs.filter(
+        (r) => r.status !== RegistrationStatus.CANCELLED,
+      ).length;
+      current.attendees += eventRegs.filter(
+        (r) => r.status === RegistrationStatus.ATTENDED,
+      ).length;
+      current.noShows += eventRegs.filter(
+        (r) => r.status === RegistrationStatus.NO_SHOW,
+      ).length;
     }
 
     const trends = Array.from(groupedTrends.entries()).map(([date, data]) => ({
@@ -1671,20 +2575,31 @@ export class EventsService {
       registrations: data.registrations,
       attendees: data.attendees,
       noShows: data.noShows,
-      attendanceRate: data.registrations > 0
-        ? Math.round((data.attendees / data.registrations) * 100)
-        : 0,
+      attendanceRate:
+        data.registrations > 0
+          ? Math.round((data.attendees / data.registrations) * 100)
+          : 0,
     }));
 
     // Calculate summary stats
     const totalAttendees = trends.reduce((sum, t) => sum + t.attendees, 0);
-    const totalRegistrations = trends.reduce((sum, t) => sum + t.registrations, 0);
-    const averageAttendanceRate = totalRegistrations > 0
-      ? Math.round((totalAttendees / totalRegistrations) * 100)
-      : 0;
+    const totalRegistrations = trends.reduce(
+      (sum, t) => sum + t.registrations,
+      0,
+    );
+    const averageAttendanceRate =
+      totalRegistrations > 0
+        ? Math.round((totalAttendees / totalRegistrations) * 100)
+        : 0;
 
-    const peakTrend = trends.reduce((max, t) => t.attendees > max.attendees ? t : max, trends[0] || { date: '', attendees: 0 });
-    const lowestTrend = trends.reduce((min, t) => t.attendees < min.attendees ? t : min, trends[0] || { date: '', attendees: 0 });
+    const peakTrend = trends.reduce(
+      (max, t) => (t.attendees > max.attendees ? t : max),
+      trends[0] || { date: '', attendees: 0 },
+    );
+    const lowestTrend = trends.reduce(
+      (min, t) => (t.attendees < min.attendees ? t : min),
+      trends[0] || { date: '', attendees: 0 },
+    );
 
     // Calculate growth rate (first vs last period)
     let growthRate = 0;
@@ -1709,17 +2624,29 @@ export class EventsService {
   async getRegistrationFunnel(eventId: string): Promise<RegistrationFunnelDto> {
     const event = await this.findById(eventId);
 
-    const registrations = await this.registrationModel.find({ event: event._id });
+    const registrations = await this.registrationModel.find({
+      event: event._id,
+    }).limit(10000);
 
     // Calculate funnel stages
     const total = registrations.length;
-    const confirmed = registrations.filter(r =>
-      [RegistrationStatus.CONFIRMED, RegistrationStatus.ATTENDED].includes(r.status)
+    const confirmed = registrations.filter((r) =>
+      [RegistrationStatus.CONFIRMED, RegistrationStatus.ATTENDED].includes(
+        r.status,
+      ),
     ).length;
-    const attended = registrations.filter(r => r.status === RegistrationStatus.ATTENDED).length;
-    const cancelled = registrations.filter(r => r.status === RegistrationStatus.CANCELLED).length;
-    const waitlisted = registrations.filter(r => r.status === RegistrationStatus.WAITLISTED).length;
-    const noShow = registrations.filter(r => r.status === RegistrationStatus.NO_SHOW).length;
+    const attended = registrations.filter(
+      (r) => r.status === RegistrationStatus.ATTENDED,
+    ).length;
+    const cancelled = registrations.filter(
+      (r) => r.status === RegistrationStatus.CANCELLED,
+    ).length;
+    const waitlisted = registrations.filter(
+      (r) => r.status === RegistrationStatus.WAITLISTED,
+    ).length;
+    const noShow = registrations.filter(
+      (r) => r.status === RegistrationStatus.NO_SHOW,
+    ).length;
 
     const stages = [
       {
@@ -1732,32 +2659,48 @@ export class EventsService {
         stage: 'Confirmed',
         count: confirmed,
         percentage: total > 0 ? Math.round((confirmed / total) * 100) : 0,
-        dropOffRate: total > 0 ? Math.round(((total - confirmed - waitlisted) / total) * 100) : 0,
+        dropOffRate:
+          total > 0
+            ? Math.round(((total - confirmed - waitlisted) / total) * 100)
+            : 0,
       },
       {
         stage: 'Attended',
         count: attended,
         percentage: total > 0 ? Math.round((attended / total) * 100) : 0,
-        dropOffRate: confirmed > 0 ? Math.round(((confirmed - attended) / confirmed) * 100) : 0,
+        dropOffRate:
+          confirmed > 0
+            ? Math.round(((confirmed - attended) / confirmed) * 100)
+            : 0,
       },
     ];
 
     // Calculate time metrics
-    const confirmedRegs = registrations.filter(r => r.confirmedAt);
-    const avgTimeToConfirmation = confirmedRegs.length > 0
-      ? confirmedRegs.reduce((sum, r) => {
-          const diff = new Date(r.confirmedAt!).getTime() - new Date(r.registeredAt).getTime();
-          return sum + diff;
-        }, 0) / confirmedRegs.length / (1000 * 60 * 60) // Convert to hours
-      : 0;
+    const confirmedRegs = registrations.filter((r) => r.confirmedAt);
+    const avgTimeToConfirmation =
+      confirmedRegs.length > 0
+        ? confirmedRegs.reduce((sum, r) => {
+            const diff =
+              new Date(r.confirmedAt!).getTime() -
+              new Date(r.registeredAt).getTime();
+            return sum + diff;
+          }, 0) /
+          confirmedRegs.length /
+          (1000 * 60 * 60) // Convert to hours
+        : 0;
 
-    const checkedInRegs = registrations.filter(r => r.checkedInAt);
-    const avgTimeToCheckIn = checkedInRegs.length > 0
-      ? checkedInRegs.reduce((sum, r) => {
-          const diff = new Date(r.checkedInAt!).getTime() - new Date(r.registeredAt).getTime();
-          return sum + diff;
-        }, 0) / checkedInRegs.length / (1000 * 60 * 60) // Convert to hours
-      : 0;
+    const checkedInRegs = registrations.filter((r) => r.checkedInAt);
+    const avgTimeToCheckIn =
+      checkedInRegs.length > 0
+        ? checkedInRegs.reduce((sum, r) => {
+            const diff =
+              new Date(r.checkedInAt!).getTime() -
+              new Date(r.registeredAt).getTime();
+            return sum + diff;
+          }, 0) /
+          checkedInRegs.length /
+          (1000 * 60 * 60) // Convert to hours
+        : 0;
 
     // Find peak registration patterns
     const hourCounts = new Map<number, number>();
@@ -1793,7 +2736,8 @@ export class EventsService {
     return {
       eventId: event._id.toString(),
       stages,
-      overallConversionRate: total > 0 ? Math.round((attended / total) * 100) : 0,
+      overallConversionRate:
+        total > 0 ? Math.round((attended / total) * 100) : 0,
       averageTimeToConfirmation: Math.round(avgTimeToConfirmation * 10) / 10,
       averageTimeToCheckIn: Math.round(avgTimeToCheckIn * 10) / 10,
       peakRegistrationHour: peakHour,
@@ -1807,7 +2751,7 @@ export class EventsService {
     const registrations = await this.registrationModel.find({
       event: event._id,
       checkedInAt: { $exists: true },
-    });
+    }).limit(10000);
 
     const totalCheckIns = registrations.length;
 
@@ -1820,7 +2764,10 @@ export class EventsService {
         const date = new Date(reg.checkedInAt);
         const timeKey = `${String(date.getHours()).padStart(2, '0')}:${String(Math.floor(date.getMinutes() / 15) * 15).padStart(2, '0')}`;
         timelineCounts.set(timeKey, (timelineCounts.get(timeKey) || 0) + 1);
-        hourCounts.set(date.getHours(), (hourCounts.get(date.getHours()) || 0) + 1);
+        hourCounts.set(
+          date.getHours(),
+          (hourCounts.get(date.getHours()) || 0) + 1,
+        );
       }
     }
 
@@ -1842,7 +2789,8 @@ export class EventsService {
       }
       return sum;
     }, 0);
-    const avgMinutes = totalCheckIns > 0 ? Math.round(totalMinutes / totalCheckIns) : 0;
+    const avgMinutes =
+      totalCheckIns > 0 ? Math.round(totalMinutes / totalCheckIns) : 0;
     const avgHours = Math.floor(avgMinutes / 60);
     const avgMins = avgMinutes % 60;
     const averageCheckInTime = `${String(avgHours).padStart(2, '0')}:${String(avgMins).padStart(2, '0')}`;
@@ -1861,7 +2809,8 @@ export class EventsService {
     for (const reg of registrations) {
       if (reg.checkedInAt) {
         const checkInTime = new Date(reg.checkedInAt);
-        const diffMinutes = (checkInTime.getTime() - eventStart.getTime()) / (1000 * 60);
+        const diffMinutes =
+          (checkInTime.getTime() - eventStart.getTime()) / (1000 * 60);
 
         if (diffMinutes < -30) {
           earlyCheckIns++;
@@ -1894,7 +2843,9 @@ export class EventsService {
     };
   }
 
-  async getCommitteeAnalytics(eventId: string): Promise<EventCommitteeAnalyticsDto> {
+  async getCommitteeAnalytics(
+    eventId: string,
+  ): Promise<EventCommitteeAnalyticsDto> {
     const event = await this.findById(eventId);
 
     const committeeMembers = event.committee || [];
@@ -1906,30 +2857,34 @@ export class EventsService {
       rolesCount.set(member.role, (rolesCount.get(member.role) || 0) + 1);
     }
 
-    const rolesDistribution = Array.from(rolesCount.entries()).map(([role, count]) => ({
-      role,
-      count,
-    }));
+    const rolesDistribution = Array.from(rolesCount.entries()).map(
+      ([role, count]) => ({
+        role,
+        count,
+      }),
+    );
 
     // Build member performance data
-    const memberPerformance: CommitteeMemberPerformanceDto[] = committeeMembers.map(cm => {
-      const member = cm.member as any;
-      return {
-        memberId: cm.member.toString(),
-        memberName: member?.firstName && member?.lastName
-          ? `${member.firstName} ${member.lastName}`
-          : 'Unknown',
-        role: cm.role,
-        assignedAt: cm.assignedAt,
-        eventsAssigned: 1, // Current event
-        tasksCompleted: 0, // Can be enhanced with task tracking
-        tasksTotal: 0,
-        checkInsPerformed: 0, // Can be enhanced with audit log analysis
-        registrationsProcessed: 0,
-        lastActivityDate: cm.assignedAt,
-        performanceScore: 85, // Default score - can be calculated
-      };
-    });
+    const memberPerformance: CommitteeMemberPerformanceDto[] =
+      committeeMembers.map((cm) => {
+        const member = cm.member as any;
+        return {
+          memberId: cm.member.toString(),
+          memberName:
+            member?.firstName && member?.lastName
+              ? `${member.firstName} ${member.lastName}`
+              : 'Unknown',
+          role: cm.role,
+          assignedAt: cm.assignedAt,
+          eventsAssigned: 1, // Current event
+          tasksCompleted: 0, // Can be enhanced with task tracking
+          tasksTotal: 0,
+          checkInsPerformed: 0, // Can be enhanced with audit log analysis
+          registrationsProcessed: 0,
+          lastActivityDate: cm.assignedAt,
+          performanceScore: 85, // Default score - can be calculated
+        };
+      });
 
     return {
       totalCommitteeMembers,
@@ -1950,30 +2905,38 @@ export class EventsService {
 
     if (queryDto.startDate || queryDto.endDate) {
       filter.startDate = {};
-      if (queryDto.startDate) filter.startDate.$gte = new Date(queryDto.startDate);
+      if (queryDto.startDate)
+        filter.startDate.$gte = new Date(queryDto.startDate);
       if (queryDto.endDate) filter.startDate.$lte = new Date(queryDto.endDate);
     }
 
-    const events = await this.eventModel.find(filter);
-    const eventIds = events.map(e => e._id);
+    const events = await this.eventModel.find(filter).limit(1000);
+    const eventIds = events.map((e) => e._id);
 
     // Get all attended registrations
-    const attendedRegs = await this.registrationModel.find({
-      event: { $in: eventIds },
-      status: RegistrationStatus.ATTENDED,
-      member: { $exists: true },
-    }).populate('member', 'firstName lastName email');
+    const attendedRegs = await this.registrationModel
+      .find({
+        event: { $in: eventIds },
+        status: RegistrationStatus.ATTENDED,
+        member: { $exists: true },
+      })
+      .populate('member', 'firstName lastName email')
+      .limit(50000);
 
     // Calculate unique and repeat attendees
-    const memberAttendance = new Map<string, { name: string; count: number; sessions: number }>();
+    const memberAttendance = new Map<
+      string,
+      { name: string; count: number; sessions: number }
+    >();
 
     for (const reg of attendedRegs) {
       if (reg.member) {
         const memberId = reg.member.toString();
         const member = reg.member as any;
-        const name = member?.firstName && member?.lastName
-          ? `${member.firstName} ${member.lastName}`
-          : 'Unknown';
+        const name =
+          member?.firstName && member?.lastName
+            ? `${member.firstName} ${member.lastName}`
+            : 'Unknown';
 
         if (!memberAttendance.has(memberId)) {
           memberAttendance.set(memberId, { name, count: 0, sessions: 0 });
@@ -1984,7 +2947,9 @@ export class EventsService {
     }
 
     const totalUniqueAttendees = memberAttendance.size;
-    const repeatAttendees = Array.from(memberAttendance.values()).filter(m => m.count > 1).length;
+    const repeatAttendees = Array.from(memberAttendance.values()).filter(
+      (m) => m.count > 1,
+    ).length;
     const firstTimeAttendees = totalUniqueAttendees - repeatAttendees;
 
     // Top attendees
@@ -2000,9 +2965,14 @@ export class EventsService {
       .slice(0, 10);
 
     // Attendees by event type
-    const typeAttendance = new Map<string, { unique: Set<string>; total: number }>();
+    const typeAttendance = new Map<
+      string,
+      { unique: Set<string>; total: number }
+    >();
     for (const event of events) {
-      const eventRegs = attendedRegs.filter(r => r.event.toString() === event._id.toString());
+      const eventRegs = attendedRegs.filter(
+        (r) => r.event.toString() === event._id.toString(),
+      );
 
       if (!typeAttendance.has(event.type)) {
         typeAttendance.set(event.type, { unique: new Set(), total: 0 });
@@ -2017,18 +2987,24 @@ export class EventsService {
       }
     }
 
-    const attendeesByEventType = Array.from(typeAttendance.entries()).map(([type, data]) => ({
-      eventType: type,
-      uniqueAttendees: data.unique.size,
-      totalAttendances: data.total,
-    }));
+    const attendeesByEventType = Array.from(typeAttendance.entries()).map(
+      ([type, data]) => ({
+        eventType: type,
+        uniqueAttendees: data.unique.size,
+        totalAttendances: data.total,
+      }),
+    );
 
     // Monthly engagement trend
-    const monthlyTrend = new Map<string, { unique: Set<string>; total: number; new: Set<string> }>();
+    const monthlyTrend = new Map<
+      string,
+      { unique: Set<string>; total: number; new: Set<string> }
+    >();
     const allTimeMembers = new Set<string>();
 
-    for (const reg of attendedRegs.sort((a, b) =>
-      new Date(a.registeredAt).getTime() - new Date(b.registeredAt).getTime()
+    for (const reg of attendedRegs.sort(
+      (a, b) =>
+        new Date(a.registeredAt).getTime() - new Date(b.registeredAt).getTime(),
     )) {
       if (reg.member) {
         const date = new Date(reg.registeredAt);
@@ -2036,7 +3012,11 @@ export class EventsService {
         const memberId = reg.member.toString();
 
         if (!monthlyTrend.has(monthKey)) {
-          monthlyTrend.set(monthKey, { unique: new Set(), total: 0, new: new Set() });
+          monthlyTrend.set(monthKey, {
+            unique: new Set(),
+            total: 0,
+            new: new Set(),
+          });
         }
 
         const current = monthlyTrend.get(monthKey)!;
@@ -2063,9 +3043,10 @@ export class EventsService {
       totalUniqueAttendees,
       repeatAttendees,
       firstTimeAttendees,
-      repeatAttendeeRate: totalUniqueAttendees > 0
-        ? Math.round((repeatAttendees / totalUniqueAttendees) * 100)
-        : 0,
+      repeatAttendeeRate:
+        totalUniqueAttendees > 0
+          ? Math.round((repeatAttendees / totalUniqueAttendees) * 100)
+          : 0,
       topAttendees,
       attendeesByEventType,
       engagementTrend,
@@ -2086,26 +3067,33 @@ export class EventsService {
     });
 
     // Get member engagement
-    const memberEngagement = await this.getMemberEngagementAnalytics(branchId, queryDto);
+    const memberEngagement = await this.getMemberEngagementAnalytics(
+      branchId,
+      queryDto,
+    );
 
     // Get upcoming events
     const now = new Date();
-    const upcomingEventsRaw = await this.eventModel.find({
-      branch: new Types.ObjectId(branchId),
-      startDate: { $gte: now },
-      status: EventStatus.PUBLISHED,
-    })
+    const upcomingEventsRaw = await this.eventModel
+      .find({
+        branch: new Types.ObjectId(branchId),
+        startDate: { $gte: now },
+        status: EventStatus.PUBLISHED,
+      })
       .sort({ startDate: 1 })
       .limit(5);
 
-    const upcomingEvents = upcomingEventsRaw.map(e => ({
+    const upcomingEvents = upcomingEventsRaw.map((e) => ({
       eventId: e._id.toString(),
       title: e.title,
       startDate: e.startDate,
       registrationCount: e.registrationCount || 0,
       capacity: e.registrationSettings?.maxAttendees,
       capacityPercentage: e.registrationSettings?.maxAttendees
-        ? Math.round(((e.registrationCount || 0) / e.registrationSettings.maxAttendees) * 100)
+        ? Math.round(
+            ((e.registrationCount || 0) / e.registrationSettings.maxAttendees) *
+              100,
+          )
         : undefined,
     }));
 
@@ -2116,9 +3104,12 @@ export class EventsService {
     const eventsForMonths = await this.eventModel.find({
       branch: new Types.ObjectId(branchId),
       startDate: { $gte: sixMonthsAgo },
-    });
+    }).limit(1000);
 
-    const monthlyEvents = new Map<string, { total: number; completed: number; cancelled: number }>();
+    const monthlyEvents = new Map<
+      string,
+      { total: number; completed: number; cancelled: number }
+    >();
     for (const event of eventsForMonths) {
       const monthKey = `${event.startDate.getFullYear()}-${String(event.startDate.getMonth() + 1).padStart(2, '0')}`;
 
@@ -2159,12 +3150,15 @@ export class EventsService {
   ): Promise<EventParticipantAccountabilitySummaryDto> {
     const event = await this.findById(eventId);
 
-    const registrations = await this.registrationModel.find({
-      event: event._id,
-      status: { $nin: [RegistrationStatus.CANCELLED] },
-    }).populate('member', 'firstName lastName email phone');
+    const registrations = await this.registrationModel
+      .find({
+        event: event._id,
+        status: { $nin: [RegistrationStatus.CANCELLED] },
+      })
+      .populate('member', 'firstName lastName email phone')
+      .limit(10000);
 
-    const sessions = await this.sessionModel.find({ event: event._id });
+    const sessions = await this.sessionModel.find({ event: event._id }).limit(500);
     const totalSessionsRequired = sessions.length;
 
     const participants: ParticipantAccountabilityDto[] = [];
@@ -2187,7 +3181,12 @@ export class EventsService {
     let inactiveParticipants = 0;
     let droppedParticipants = 0;
 
-    const alerts: { type: string; severity: string; count: number; participants: { id: string; name: string }[] }[] = [];
+    const alerts: {
+      type: string;
+      severity: string;
+      count: number;
+      participants: { id: string; name: string }[];
+    }[] = [];
     const missedSessionsParticipants: { id: string; name: string }[] = [];
     const failingAssessmentParticipants: { id: string; name: string }[] = [];
     const atRiskParticipants: { id: string; name: string }[] = [];
@@ -2195,27 +3194,41 @@ export class EventsService {
 
     for (const registration of registrations) {
       const member = registration.member as any;
-      const participantName = member?.firstName && member?.lastName
-        ? `${member.firstName} ${member.lastName}`
-        : `${registration.attendeeInfo.firstName} ${registration.attendeeInfo.lastName}`;
-      const participantEmail = member?.email || registration.attendeeInfo.email || '';
+      const participantName =
+        member?.firstName && member?.lastName
+          ? `${member.firstName} ${member.lastName}`
+          : `${registration.attendeeInfo.firstName} ${registration.attendeeInfo.lastName}`;
+      const participantEmail =
+        member?.email || registration.attendeeInfo.email || '';
       const participantPhone = member?.phone || registration.attendeeInfo.phone;
 
       // Get attendance records
-      const attendanceRecords = await this.sessionAttendanceModel.find({
-        registration: registration._id,
-      }).populate('session', 'title date');
+      const attendanceRecords = await this.sessionAttendanceModel
+        .find({
+          registration: registration._id,
+        })
+        .populate('session', 'title date')
+        .limit(500);
 
       const sessionsAttended = attendanceRecords.filter(
-        a => a.status === SessionAttendanceStatus.PRESENT || a.status === SessionAttendanceStatus.LATE
+        (a) =>
+          a.status === SessionAttendanceStatus.PRESENT ||
+          a.status === SessionAttendanceStatus.LATE,
       ).length;
-      const sessionsAbsent = attendanceRecords.filter(a => a.status === SessionAttendanceStatus.ABSENT).length;
-      const sessionsExcused = attendanceRecords.filter(a => a.status === SessionAttendanceStatus.EXCUSED).length;
-      const lateArrivals = attendanceRecords.filter(a => a.status === SessionAttendanceStatus.LATE).length;
+      const sessionsAbsent = attendanceRecords.filter(
+        (a) => a.status === SessionAttendanceStatus.ABSENT,
+      ).length;
+      const sessionsExcused = attendanceRecords.filter(
+        (a) => a.status === SessionAttendanceStatus.EXCUSED,
+      ).length;
+      const lateArrivals = attendanceRecords.filter(
+        (a) => a.status === SessionAttendanceStatus.LATE,
+      ).length;
 
-      const attendancePercentage = totalSessionsRequired > 0
-        ? Math.round((sessionsAttended / totalSessionsRequired) * 100)
-        : 0;
+      const attendancePercentage =
+        totalSessionsRequired > 0
+          ? Math.round((sessionsAttended / totalSessionsRequired) * 100)
+          : 0;
 
       // Determine attendance status
       let attendanceStatus: string;
@@ -2231,7 +3244,10 @@ export class EventsService {
       } else if (attendancePercentage >= 40) {
         attendanceStatus = 'at_risk';
         atRisk++;
-        atRiskParticipants.push({ id: registration._id.toString(), name: participantName });
+        atRiskParticipants.push({
+          id: registration._id.toString(),
+          name: participantName,
+        });
       } else {
         attendanceStatus = 'failed';
         failed++;
@@ -2240,15 +3256,27 @@ export class EventsService {
       totalAttendanceSum += attendancePercentage;
 
       // Assessment data
-      const assessmentResults = attendanceRecords.filter(a => a.assessmentResult?.score !== undefined);
-      const totalAssessments = sessions.filter(s => s.assessment?.hasAssessment).length;
+      const assessmentResults = attendanceRecords.filter(
+        (a) => a.assessmentResult?.score !== undefined,
+      );
+      const totalAssessments = sessions.filter(
+        (s) => s.assessment?.hasAssessment,
+      ).length;
       const assessmentsCompleted = assessmentResults.length;
-      const assessmentsPassed = assessmentResults.filter(a => a.assessmentResult?.passed).length;
-      const assessmentsFailed = assessmentResults.filter(a => !a.assessmentResult?.passed).length;
+      const assessmentsPassed = assessmentResults.filter(
+        (a) => a.assessmentResult?.passed,
+      ).length;
+      const assessmentsFailed = assessmentResults.filter(
+        (a) => !a.assessmentResult?.passed,
+      ).length;
 
-      const avgAssessmentScore = assessmentsCompleted > 0
-        ? assessmentResults.reduce((sum, a) => sum + (a.assessmentResult?.percentage || 0), 0) / assessmentsCompleted
-        : 0;
+      const avgAssessmentScore =
+        assessmentsCompleted > 0
+          ? assessmentResults.reduce(
+              (sum, a) => sum + (a.assessmentResult?.percentage || 0),
+              0,
+            ) / assessmentsCompleted
+          : 0;
 
       if (assessmentsCompleted > 0) {
         totalAssessmentSum += avgAssessmentScore;
@@ -2263,7 +3291,10 @@ export class EventsService {
       } else if (assessmentsFailed > 0) {
         assessmentStatus = 'failing';
         failingParticipants++;
-        failingAssessmentParticipants.push({ id: registration._id.toString(), name: participantName });
+        failingAssessmentParticipants.push({
+          id: registration._id.toString(),
+          name: participantName,
+        });
       } else {
         assessmentStatus = 'passing';
         passingParticipants++;
@@ -2271,13 +3302,18 @@ export class EventsService {
 
       // Completion and certification
       const completionPercentage = Math.round(
-        (attendancePercentage * 0.6) + (avgAssessmentScore * 0.4)
+        attendancePercentage * 0.6 + avgAssessmentScore * 0.4,
       );
-      const isEligibleForCertification = attendancePercentage >= (event.trainingConfig?.minimumAttendancePercentage || 80)
-        && assessmentsFailed === 0;
+      const isEligibleForCertification =
+        attendancePercentage >=
+          (event.trainingConfig?.minimumAttendancePercentage || 80) &&
+        assessmentsFailed === 0;
 
       let certificationStatus: string;
-      if (isEligibleForCertification && event.trainingConfig?.hasCertification) {
+      if (
+        isEligibleForCertification &&
+        event.trainingConfig?.hasCertification
+      ) {
         certificationStatus = 'certified';
         certified++;
         eligibleForCertification++;
@@ -2293,17 +3329,23 @@ export class EventsService {
           droppedParticipants++;
         } else {
           inactiveParticipants++;
-          inactiveList.push({ id: registration._id.toString(), name: participantName });
+          inactiveList.push({
+            id: registration._id.toString(),
+            name: participantName,
+          });
         }
       }
 
       // Check for missed sessions
       if (sessionsAbsent > 0) {
-        missedSessionsParticipants.push({ id: registration._id.toString(), name: participantName });
+        missedSessionsParticipants.push({
+          id: registration._id.toString(),
+          name: participantName,
+        });
       }
 
       // Build session records
-      const sessionRecords = attendanceRecords.map(a => ({
+      const sessionRecords = attendanceRecords.map((a) => ({
         sessionId: a.session.toString(),
         sessionTitle: (a.session as any)?.title || '',
         sessionDate: a.checkInTime || new Date(),
@@ -2317,7 +3359,10 @@ export class EventsService {
       }));
 
       // Calculate follow-up flags
-      const requiresFollowUp = attendanceStatus === 'at_risk' || attendanceStatus === 'failed' || assessmentStatus === 'failing';
+      const requiresFollowUp =
+        attendanceStatus === 'at_risk' ||
+        attendanceStatus === 'failed' ||
+        assessmentStatus === 'failing';
       let followUpReason: string | undefined;
       if (requiresFollowUp) {
         const reasons: string[] = [];
@@ -2331,20 +3376,36 @@ export class EventsService {
       }
 
       // Last activity
-      const lastAttendance = attendanceRecords.sort((a, b) =>
-        new Date(b.checkInTime || 0).getTime() - new Date(a.checkInTime || 0).getTime()
+      const lastAttendance = attendanceRecords.sort(
+        (a, b) =>
+          new Date(b.checkInTime || 0).getTime() -
+          new Date(a.checkInTime || 0).getTime(),
       )[0];
-      const lastActivityDate = lastAttendance?.checkInTime || registration.registeredAt;
-      const daysInactive = Math.floor((Date.now() - new Date(lastActivityDate).getTime()) / (1000 * 60 * 60 * 24));
+      const lastActivityDate =
+        lastAttendance?.checkInTime || registration.registeredAt;
+      const daysInactive = Math.floor(
+        (Date.now() - new Date(lastActivityDate).getTime()) /
+          (1000 * 60 * 60 * 24),
+      );
 
       // Apply query filters
-      if (queryDto.attendanceStatus && attendanceStatus !== queryDto.attendanceStatus) continue;
-      if (queryDto.certificationStatus && certificationStatus !== queryDto.certificationStatus) continue;
+      if (
+        queryDto.attendanceStatus &&
+        attendanceStatus !== queryDto.attendanceStatus
+      )
+        continue;
+      if (
+        queryDto.certificationStatus &&
+        certificationStatus !== queryDto.certificationStatus
+      )
+        continue;
       if (queryDto.requiresFollowUp && !requiresFollowUp) continue;
       if (queryDto.search) {
         const searchLower = queryDto.search.toLowerCase();
-        if (!participantName.toLowerCase().includes(searchLower) &&
-            !participantEmail.toLowerCase().includes(searchLower)) {
+        if (
+          !participantName.toLowerCase().includes(searchLower) &&
+          !participantEmail.toLowerCase().includes(searchLower)
+        ) {
           continue;
         }
       }
@@ -2421,12 +3482,30 @@ export class EventsService {
       const sortOrder = queryDto.sortOrder === 'desc' ? -1 : 1;
       participants.sort((a, b) => {
         switch (queryDto.sortBy) {
-          case 'name': return a.participantName.localeCompare(b.participantName) * sortOrder;
-          case 'attendance': return (a.attendancePercentage - b.attendancePercentage) * sortOrder;
-          case 'progress': return (a.completionPercentage - b.completionPercentage) * sortOrder;
-          case 'score': return (a.averageAssessmentScore - b.averageAssessmentScore) * sortOrder;
-          case 'lastActivity': return (new Date(a.lastActivityDate || 0).getTime() - new Date(b.lastActivityDate || 0).getTime()) * sortOrder;
-          default: return 0;
+          case 'name':
+            return (
+              a.participantName.localeCompare(b.participantName) * sortOrder
+            );
+          case 'attendance':
+            return (
+              (a.attendancePercentage - b.attendancePercentage) * sortOrder
+            );
+          case 'progress':
+            return (
+              (a.completionPercentage - b.completionPercentage) * sortOrder
+            );
+          case 'score':
+            return (
+              (a.averageAssessmentScore - b.averageAssessmentScore) * sortOrder
+            );
+          case 'lastActivity':
+            return (
+              (new Date(a.lastActivityDate || 0).getTime() -
+                new Date(b.lastActivityDate || 0).getTime()) *
+              sortOrder
+            );
+          default:
+            return 0;
         }
       });
     }
@@ -2434,15 +3513,20 @@ export class EventsService {
     // Pagination
     const page = queryDto.page || 1;
     const limit = queryDto.limit || 20;
-    const paginatedParticipants = participants.slice((page - 1) * limit, page * limit);
+    const paginatedParticipants = participants.slice(
+      (page - 1) * limit,
+      page * limit,
+    );
 
     const totalParticipants = registrations.length;
-    const averageAttendanceRate = totalParticipants > 0
-      ? Math.round(totalAttendanceSum / totalParticipants)
-      : 0;
-    const averageAssessmentScore = assessmentCount > 0
-      ? Math.round(totalAssessmentSum / assessmentCount)
-      : 0;
+    const averageAttendanceRate =
+      totalParticipants > 0
+        ? Math.round(totalAttendanceSum / totalParticipants)
+        : 0;
+    const averageAssessmentScore =
+      assessmentCount > 0
+        ? Math.round(totalAssessmentSum / assessmentCount)
+        : 0;
 
     return {
       eventId: event._id.toString(),
@@ -2464,7 +3548,10 @@ export class EventsService {
       eligibleForCertification,
       certified,
       pendingCertification: eligibleForCertification - certified,
-      certificationRate: totalParticipants > 0 ? Math.round((certified / totalParticipants) * 100) : 0,
+      certificationRate:
+        totalParticipants > 0
+          ? Math.round((certified / totalParticipants) * 100)
+          : 0,
       alerts,
       participants: paginatedParticipants,
     };
@@ -2475,72 +3562,127 @@ export class EventsService {
     queryDto: ParticipantAccountabilityQueryDto,
   ): Promise<TrainingAccountabilityReportDto> {
     const event = await this.findById(eventId);
-    const accountability = await this.getParticipantAccountability(eventId, queryDto);
+    const accountability = await this.getParticipantAccountability(
+      eventId,
+      queryDto,
+    );
 
-    const sessions = await this.sessionModel.find({ event: event._id }).sort({ order: 1 });
+    const sessions = await this.sessionModel
+      .find({ event: event._id })
+      .sort({ order: 1 })
+      .limit(500);
 
     // Build session breakdown
-    const sessionBreakdown = await Promise.all(sessions.map(async (session) => {
-      const attendances = await this.sessionAttendanceModel.find({ session: session._id });
-      const expectedAttendees = accountability.totalParticipants;
-      const actualAttendees = attendances.filter(
-        a => a.status === SessionAttendanceStatus.PRESENT || a.status === SessionAttendanceStatus.LATE
-      ).length;
-      const lateArrivals = attendances.filter(a => a.status === SessionAttendanceStatus.LATE).length;
-      const absences = attendances.filter(a => a.status === SessionAttendanceStatus.ABSENT).length;
-      const excused = attendances.filter(a => a.status === SessionAttendanceStatus.EXCUSED).length;
+    const sessionBreakdown = await Promise.all(
+      sessions.map(async (session) => {
+        const attendances = await this.sessionAttendanceModel.find({
+          session: session._id,
+        }).limit(10000);
+        const expectedAttendees = accountability.totalParticipants;
+        const actualAttendees = attendances.filter(
+          (a) =>
+            a.status === SessionAttendanceStatus.PRESENT ||
+            a.status === SessionAttendanceStatus.LATE,
+        ).length;
+        const lateArrivals = attendances.filter(
+          (a) => a.status === SessionAttendanceStatus.LATE,
+        ).length;
+        const absences = attendances.filter(
+          (a) => a.status === SessionAttendanceStatus.ABSENT,
+        ).length;
+        const excused = attendances.filter(
+          (a) => a.status === SessionAttendanceStatus.EXCUSED,
+        ).length;
 
-      // Assessment data
-      const assessmentResults = attendances.filter(a => a.assessmentResult?.score !== undefined);
-      const assessmentAverage = assessmentResults.length > 0
-        ? assessmentResults.reduce((sum, a) => sum + (a.assessmentResult?.percentage || 0), 0) / assessmentResults.length
-        : undefined;
-      const assessmentPassRate = assessmentResults.length > 0
-        ? Math.round((assessmentResults.filter(a => a.assessmentResult?.passed).length / assessmentResults.length) * 100)
-        : undefined;
+        // Assessment data
+        const assessmentResults = attendances.filter(
+          (a) => a.assessmentResult?.score !== undefined,
+        );
+        const assessmentAverage =
+          assessmentResults.length > 0
+            ? assessmentResults.reduce(
+                (sum, a) => sum + (a.assessmentResult?.percentage || 0),
+                0,
+              ) / assessmentResults.length
+            : undefined;
+        const assessmentPassRate =
+          assessmentResults.length > 0
+            ? Math.round(
+                (assessmentResults.filter((a) => a.assessmentResult?.passed)
+                  .length /
+                  assessmentResults.length) *
+                  100,
+              )
+            : undefined;
 
-      return {
-        sessionId: session._id.toString(),
-        sessionTitle: session.title,
-        sessionDate: session.date,
-        expectedAttendees,
-        actualAttendees,
-        attendanceRate: expectedAttendees > 0 ? Math.round((actualAttendees / expectedAttendees) * 100) : 0,
-        lateArrivals,
-        absences,
-        excused,
-        assessmentAverage: assessmentAverage ? Math.round(assessmentAverage) : undefined,
-        assessmentPassRate,
-      };
-    }));
+        return {
+          sessionId: session._id.toString(),
+          sessionTitle: session.title,
+          sessionDate: session.date,
+          expectedAttendees,
+          actualAttendees,
+          attendanceRate:
+            expectedAttendees > 0
+              ? Math.round((actualAttendees / expectedAttendees) * 100)
+              : 0,
+          lateArrivals,
+          absences,
+          excused,
+          assessmentAverage: assessmentAverage
+            ? Math.round(assessmentAverage)
+            : undefined,
+          assessmentPassRate,
+        };
+      }),
+    );
 
     // Participant status breakdown
     const statusGroups = {
-      'excellent': accountability.participants.filter(p => p.attendanceStatus === 'excellent'),
-      'good': accountability.participants.filter(p => p.attendanceStatus === 'good'),
-      'needs_improvement': accountability.participants.filter(p => p.attendanceStatus === 'needs_improvement'),
-      'at_risk': accountability.participants.filter(p => p.attendanceStatus === 'at_risk'),
-      'failed': accountability.participants.filter(p => p.attendanceStatus === 'failed'),
+      excellent: accountability.participants.filter(
+        (p) => p.attendanceStatus === 'excellent',
+      ),
+      good: accountability.participants.filter(
+        (p) => p.attendanceStatus === 'good',
+      ),
+      needs_improvement: accountability.participants.filter(
+        (p) => p.attendanceStatus === 'needs_improvement',
+      ),
+      at_risk: accountability.participants.filter(
+        (p) => p.attendanceStatus === 'at_risk',
+      ),
+      failed: accountability.participants.filter(
+        (p) => p.attendanceStatus === 'failed',
+      ),
     };
 
-    const participantStatusBreakdown = Object.entries(statusGroups).map(([status, participants]) => ({
-      status,
-      count: participants.length,
-      percentage: accountability.totalParticipants > 0
-        ? Math.round((participants.length / accountability.totalParticipants) * 100)
-        : 0,
-      participants: participants.slice(0, 5).map(p => ({
-        id: p.registrationId,
-        name: p.participantName,
-        email: p.participantEmail,
-        progress: p.completionPercentage,
-      })),
-    }));
+    const participantStatusBreakdown = Object.entries(statusGroups).map(
+      ([status, participants]) => ({
+        status,
+        count: participants.length,
+        percentage:
+          accountability.totalParticipants > 0
+            ? Math.round(
+                (participants.length / accountability.totalParticipants) * 100,
+              )
+            : 0,
+        participants: participants.slice(0, 5).map((p) => ({
+          id: p.registrationId,
+          name: p.participantName,
+          email: p.participantEmail,
+          progress: p.completionPercentage,
+        })),
+      }),
+    );
 
     // At-risk participants with detailed info
     const atRiskParticipants = accountability.participants
-      .filter(p => p.attendanceStatus === 'at_risk' || p.attendanceStatus === 'failed' || p.assessmentStatus === 'failing')
-      .map(p => {
+      .filter(
+        (p) =>
+          p.attendanceStatus === 'at_risk' ||
+          p.attendanceStatus === 'failed' ||
+          p.assessmentStatus === 'failing',
+      )
+      .map((p) => {
         const riskFactors: string[] = [];
         let riskLevel: 'medium' | 'high' | 'critical' = 'medium';
 
@@ -2587,19 +3729,26 @@ export class EventsService {
 
     // Top performers
     const topPerformers = accountability.participants
-      .filter(p => p.attendanceStatus === 'excellent' || p.attendanceStatus === 'good')
+      .filter(
+        (p) =>
+          p.attendanceStatus === 'excellent' || p.attendanceStatus === 'good',
+      )
       .sort((a, b) => {
-        const scoreA = (a.attendancePercentage * 0.5) + (a.averageAssessmentScore * 0.5);
-        const scoreB = (b.attendancePercentage * 0.5) + (b.averageAssessmentScore * 0.5);
+        const scoreA =
+          a.attendancePercentage * 0.5 + a.averageAssessmentScore * 0.5;
+        const scoreB =
+          b.attendancePercentage * 0.5 + b.averageAssessmentScore * 0.5;
         return scoreB - scoreA;
       })
       .slice(0, 10)
-      .map(p => ({
+      .map((p) => ({
         registrationId: p.registrationId,
         participantName: p.participantName,
         attendanceRate: p.attendancePercentage,
         assessmentAverage: p.averageAssessmentScore,
-        overallScore: Math.round((p.attendancePercentage * 0.5) + (p.averageAssessmentScore * 0.5)),
+        overallScore: Math.round(
+          p.attendancePercentage * 0.5 + p.averageAssessmentScore * 0.5,
+        ),
       }));
 
     return {
@@ -2608,12 +3757,15 @@ export class EventsService {
       reportGeneratedAt: new Date(),
       totalEnrolled: accountability.totalParticipants,
       totalActive: accountability.activeParticipants,
-      totalCompleted: accountability.certified + accountability.excellentAttendance,
+      totalCompleted:
+        accountability.certified + accountability.excellentAttendance,
       totalDropped: accountability.droppedParticipants,
       completionRate: accountability.certificationRate,
       averageProgress: Math.round(
-        accountability.participants.reduce((sum, p) => sum + p.completionPercentage, 0) /
-        (accountability.participants.length || 1)
+        accountability.participants.reduce(
+          (sum, p) => sum + p.completionPercentage,
+          0,
+        ) / (accountability.participants.length || 1),
       ),
       sessionBreakdown,
       participantStatusBreakdown,
@@ -2632,15 +3784,18 @@ export class EventsService {
     submitPartnerDto: SubmitPartnerDto,
   ): Promise<EventPartnerDocument> {
     // Find event by registrationSlug
-    const event = await this.eventModel.findOne({ registrationSlug: eventSlug });
+    const event = await this.eventModel.findOne(publicEventFilter(eventSlug));
     if (!event) {
       throw new NotFoundException('Event not found');
     }
 
     // Check if event accepts partnerships
-    if (event.status === EventStatus.CANCELLED || event.status === EventStatus.COMPLETED) {
+    if (
+      event.status === EventStatus.CANCELLED ||
+      event.status === EventStatus.COMPLETED
+    ) {
       throw new BadRequestException(
-        `Event is ${event.status.toLowerCase()}. Partnership inquiries are not accepted.`
+        `Event is ${event.status.toLowerCase()}. Partnership inquiries are not accepted.`,
       );
     }
 
@@ -2652,7 +3807,7 @@ export class EventsService {
 
     if (existing) {
       throw new ConflictException(
-        'A partnership inquiry with this email already exists for this event'
+        'A partnership inquiry with this email already exists for this event',
       );
     }
 
@@ -2670,28 +3825,32 @@ export class EventsService {
 
     await partner.save();
 
-    // Queue confirmation email to partner
-    await this.emailQueue.add('partner-inquiry-confirmation', {
-      partnerId: partner._id.toString(),
-      partnerEmail: partner.email,
-      partnerName: partner.name,
-      eventTitle: event.title,
-    });
-
-    // Queue notification email to admin
-    await this.emailQueue.add('partner-inquiry-notification', {
-      partnerId: partner._id.toString(),
-      partnerName: partner.name,
-      partnerEmail: partner.email,
-      partnerCompany: partner.company,
-      partnerPhone: partner.phone,
-      eventTitle: event.title,
-      interestDetails: partner.interestDetails,
-      adminEmail: event.contactEmail || 'lbs@powerpointtribe.org',
+    // Queue partner emails (fire-and-forget)
+    Promise.all([
+      this.emailQueue.add('partner-inquiry-confirmation', {
+        partnerId: partner._id.toString(),
+        partnerEmail: partner.email,
+        partnerName: partner.name,
+        eventTitle: event.title,
+      }),
+      this.emailQueue.add('partner-inquiry-notification', {
+        partnerId: partner._id.toString(),
+        partnerName: partner.name,
+        partnerEmail: partner.email,
+        partnerCompany: partner.company,
+        partnerPhone: partner.phone,
+        eventTitle: event.title,
+        interestDetails: partner.interestDetails,
+        adminEmail: event.contactEmail || 'lbs@powerpointtribe.org',
+      }),
+    ]).catch((err) => {
+      this.logger.error(
+        `Failed to queue partner emails for ${partner.email}: ${err.message}`,
+      );
     });
 
     this.logger.log(
-      `Partnership inquiry submitted for event ${event.title} by ${partner.email}`
+      `Partnership inquiry submitted for event ${event.title} by ${partner.email}`,
     );
 
     return partner;
@@ -2722,7 +3881,7 @@ export class EventsService {
     }
 
     if (queryDto.search) {
-      const searchRegex = new RegExp(queryDto.search, 'i');
+      const searchRegex = new RegExp(queryDto.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$or = [
         { name: searchRegex },
         { email: searchRegex },
@@ -2806,10 +3965,51 @@ export class EventsService {
     await partner.save();
 
     this.logger.log(
-      `Partner ${partnerId} status updated to ${updateDto.status} for event ${eventId}`
+      `Partner ${partnerId} status updated to ${updateDto.status} for event ${eventId}`,
     );
 
     return partner;
+  }
+
+  async updatePartnerDetails(
+    eventId: string,
+    partnerId: string,
+    dto: UpdatePartnerDetailsDto,
+  ): Promise<EventPartnerDocument> {
+    const partner = await this.partnerModel.findOne({
+      _id: partnerId,
+      event: new Types.ObjectId(eventId),
+    });
+
+    if (!partner) {
+      throw new NotFoundException('Partner not found');
+    }
+
+    if (dto.name !== undefined) partner.name = dto.name;
+    if (dto.company !== undefined) partner.company = dto.company;
+    if (dto.email !== undefined) partner.email = dto.email;
+    if (dto.phone !== undefined) partner.phone = dto.phone;
+    if (dto.interestDetails !== undefined)
+      partner.interestDetails = dto.interestDetails;
+    if (dto.notes !== undefined) partner.notes = dto.notes;
+
+    return partner.save();
+  }
+
+  async deletePartner(
+    eventId: string,
+    partnerId: string,
+  ): Promise<{ deleted: boolean }> {
+    const result = await this.partnerModel.findOneAndDelete({
+      _id: partnerId,
+      event: new Types.ObjectId(eventId),
+    });
+
+    if (!result) {
+      throw new NotFoundException('Partner not found');
+    }
+
+    return { deleted: true };
   }
 
   /**
@@ -2844,7 +4044,10 @@ export class EventsService {
     // Update partner status if requested
     if (contactDto.updateStatus) {
       partner.status = contactDto.updateStatus;
-      if (contactDto.updateStatus === PartnerStatus.CONTACTED && !partner.contactedAt) {
+      if (
+        contactDto.updateStatus === PartnerStatus.CONTACTED &&
+        !partner.contactedAt
+      ) {
         partner.contactedAt = new Date();
       }
       await partner.save();
@@ -2856,7 +4059,7 @@ export class EventsService {
     }
 
     this.logger.log(
-      `Email sent to partner ${partner.email} for event ${event.title}`
+      `Email sent to partner ${partner.email} for event ${event.title}`,
     );
   }
 
@@ -2877,7 +4080,9 @@ export class EventsService {
 
     // If specific partner IDs provided, use those
     if (bulkEmailDto.partnerIds && bulkEmailDto.partnerIds.length > 0) {
-      filter._id = { $in: bulkEmailDto.partnerIds.map(id => new Types.ObjectId(id)) };
+      filter._id = {
+        $in: bulkEmailDto.partnerIds.map((id) => new Types.ObjectId(id)),
+      };
     }
     // Otherwise filter by status
     else if (bulkEmailDto.statuses && bulkEmailDto.statuses.length > 0) {
@@ -2885,33 +4090,42 @@ export class EventsService {
     }
 
     // Get all matching partners
-    const partners = await this.partnerModel.find(filter).select('_id email name company');
+    const partners = await this.partnerModel
+      .find(filter)
+      .select('_id email name company')
+      .limit(10000);
 
     if (partners.length === 0) {
       throw new BadRequestException('No partners match the specified criteria');
     }
 
     // Queue bulk email job
-    const job = await this.emailQueue.add('bulk-partner-email', {
-      eventId: event._id.toString(),
-      eventTitle: event.title,
-      subject: bulkEmailDto.subject,
-      message: bulkEmailDto.message,
-      partners: partners.map(p => ({
-        id: p._id.toString(),
-        email: p.email,
-        name: p.name,
-        company: p.company,
-      })),
-      scheduledFor: bulkEmailDto.scheduledFor,
-    }, {
-      delay: bulkEmailDto.scheduledFor
-        ? new Date(bulkEmailDto.scheduledFor).getTime() - Date.now()
-        : 0,
-    });
+    const job = await this.emailQueue.add(
+      'bulk-partner-email',
+      {
+        eventId: event._id.toString(),
+        eventTitle: event.title,
+        subject: bulkEmailDto.subject,
+        message: bulkEmailDto.message,
+        partners: partners.map((p) => ({
+          id: p._id.toString(),
+          email: p.email,
+          name: p.name,
+          company: p.company,
+        })),
+        scheduledFor: bulkEmailDto.scheduledFor,
+        senderEmail: event.registrationSettings?.senderEmail,
+        senderName: event.registrationSettings?.senderName,
+      },
+      {
+        delay: bulkEmailDto.scheduledFor
+          ? new Date(bulkEmailDto.scheduledFor).getTime() - Date.now()
+          : 0,
+      },
+    );
 
     this.logger.log(
-      `Bulk email queued for ${partners.length} partners for event ${event.title}`
+      `Bulk email queued for ${partners.length} partners for event ${event.title}`,
     );
 
     return {
@@ -2932,7 +4146,10 @@ export class EventsService {
       registrationIds?: string[];
       scheduledFor?: string;
     },
-  ): Promise<{ jobId: string; recipientCount: number }> {
+    // In-app-only (facilitator announcements): persist the notification for the
+    // learner portal bell/Updates, but DO NOT send an email.
+    inAppOnly = false,
+  ): Promise<{ jobId: string | null; recipientCount: number }> {
     // Verify event exists and user has access
     const event = await this.findById(eventId);
 
@@ -2942,8 +4159,13 @@ export class EventsService {
     };
 
     // If specific registration IDs provided, use those
-    if (bulkEmailDto.registrationIds && bulkEmailDto.registrationIds.length > 0) {
-      filter._id = { $in: bulkEmailDto.registrationIds.map(id => new Types.ObjectId(id)) };
+    if (
+      bulkEmailDto.registrationIds &&
+      bulkEmailDto.registrationIds.length > 0
+    ) {
+      filter._id = {
+        $in: bulkEmailDto.registrationIds.map((id) => new Types.ObjectId(id)),
+      };
     }
     // Otherwise filter by status
     else if (bulkEmailDto.statuses && bulkEmailDto.statuses.length > 0) {
@@ -2953,41 +4175,124 @@ export class EventsService {
     // Get all matching registrations
     const registrations = await this.registrationModel
       .find(filter)
-      .select('_id attendeeInfo customFieldResponses checkInCode');
+      .select('_id attendeeInfo customFieldResponses checkInCode')
+      .limit(10000);
 
     if (registrations.length === 0) {
-      throw new BadRequestException('No registrations match the specified criteria');
+      throw new BadRequestException(
+        'No registrations match the specified criteria',
+      );
     }
 
-    // Queue bulk email job
-    const job = await this.emailQueue.add('bulk-registration-email', {
-      eventId: event._id.toString(),
-      eventTitle: event.title,
-      subject: bulkEmailDto.subject,
-      message: bulkEmailDto.message,
-      registrations: registrations.map(r => ({
-        id: r._id.toString(),
-        email: r.attendeeInfo.email,
-        firstName: r.attendeeInfo.firstName,
-        lastName: r.attendeeInfo.lastName,
-        checkInCode: r.checkInCode,
-        customFieldResponses: r.customFieldResponses,
-      })),
-      scheduledFor: bulkEmailDto.scheduledFor,
-    }, {
-      delay: bulkEmailDto.scheduledFor
-        ? new Date(bulkEmailDto.scheduledFor).getTime() - Date.now()
-        : 0,
-    });
-
-    this.logger.log(
-      `Bulk email queued for ${registrations.length} registrations for event ${event.title}`
+    // Queue the bulk email — skipped entirely for in-app-only announcements.
+    let job: any = null;
+    if (!inAppOnly)
+      job = await this.emailQueue.add(
+      'bulk-registration-email',
+      {
+        eventId: event._id.toString(),
+        eventTitle: event.title,
+        subject: bulkEmailDto.subject,
+        message: bulkEmailDto.message,
+        registrations: registrations.map((r) => ({
+          id: r._id.toString(),
+          email: r.attendeeInfo.email,
+          firstName: r.attendeeInfo.firstName,
+          lastName: r.attendeeInfo.lastName,
+          checkInCode: r.checkInCode,
+          customFieldResponses: r.customFieldResponses,
+        })),
+        senderEmail: event.registrationSettings?.senderEmail,
+        senderName: event.registrationSettings?.senderName,
+        scheduledFor: bulkEmailDto.scheduledFor,
+      },
+      {
+        delay: bulkEmailDto.scheduledFor
+          ? new Date(bulkEmailDto.scheduledFor).getTime() - Date.now()
+          : 0,
+      },
     );
 
+    if (job)
+      this.logger.log(
+        `Bulk email queued for ${registrations.length} registrations for event ${event.title}`,
+      );
+
+    // Also persist it as an in-app notification for the learner portal (bell +
+    // Updates tab). Non-fatal if it fails — the email is the primary channel.
+    try {
+      await this.announcementModel.create({
+        event: event._id,
+        subject: bulkEmailDto.subject,
+        message: bulkEmailDto.message,
+        audience:
+          bulkEmailDto.registrationIds &&
+          bulkEmailDto.registrationIds.length > 0
+            ? 'accepted'
+            : 'all',
+        senderName: event.registrationSettings?.senderName,
+      });
+    } catch (e) {
+      this.logger.warn(
+        `Failed to persist announcement notification: ${(e as Error).message}`,
+      );
+    }
+
     return {
-      jobId: job.id.toString(),
+      jobId: job ? job.id.toString() : null,
       recipientCount: registrations.length,
     };
+  }
+
+  /** List an event's announcements (facilitator history), newest first. */
+  async listAnnouncements(eventId: string) {
+    const event = await this.findById(eventId);
+    const items = await this.announcementModel
+      .find({ event: event._id })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    return {
+      items: items.map((a) => ({
+        id: String(a._id),
+        subject: a.subject,
+        message: a.message,
+        audience: a.audience,
+        senderName: a.senderName,
+        createdAt: (a as any).createdAt,
+        updatedAt: (a as any).updatedAt,
+      })),
+    };
+  }
+
+  /** Edit an announcement's subject/message (updates the learners' Updates). */
+  async updateAnnouncement(
+    eventId: string,
+    announcementId: string,
+    dto: { subject?: string; message?: string },
+  ) {
+    const event = await this.findById(eventId);
+    const update: Record<string, string> = {};
+    if (dto.subject !== undefined) update.subject = dto.subject;
+    if (dto.message !== undefined) update.message = dto.message;
+    const updated = await this.announcementModel.findOneAndUpdate(
+      { _id: announcementId, event: event._id },
+      { $set: update },
+      { new: true },
+    );
+    if (!updated) throw new NotFoundException('Announcement not found');
+    return { success: true };
+  }
+
+  /** Delete an announcement (also removes it from learners' Updates). */
+  async deleteAnnouncement(eventId: string, announcementId: string) {
+    const event = await this.findById(eventId);
+    const res = await this.announcementModel.deleteOne({
+      _id: announcementId,
+      event: event._id,
+    });
+    if (!res.deletedCount) throw new NotFoundException('Announcement not found');
+    return { success: true };
   }
 
   /**
@@ -3024,6 +4329,7 @@ export class EventsService {
       .find(query)
       .populate('member', 'firstName lastName email phone')
       .sort({ registeredAt: -1 })
+      .limit(10000)
       .exec();
 
     // Get custom field definitions from event
@@ -3046,7 +4352,7 @@ export class EventsService {
     ];
 
     // Add custom field columns
-    customFields.forEach(field => {
+    customFields.forEach((field) => {
       columns.push({
         header: field.label,
         key: field.id,
@@ -3057,7 +4363,7 @@ export class EventsService {
     columns.push({ header: 'Notes', key: 'notes', width: 30 });
 
     // Transform data
-    const data = registrations.map(reg => {
+    const data = registrations.map((reg) => {
       const baseData: any = {
         registrationId: reg._id.toString(),
         firstName: reg.attendeeInfo.firstName,
@@ -3088,46 +4394,57 @@ export class EventsService {
     if (format === 'csv') {
       return ExportUtil.generateCSV(data, columns);
     } else if (format === 'xlsx') {
-      return ExportUtil.generateExcel(data, columns, `${event.title} - Registrations`);
+      return ExportUtil.generateExcel(
+        data,
+        columns,
+        `${event.title} - Registrations`,
+      );
     } else if (format === 'pdf') {
-      return ExportUtil.generatePDF(data, columns, `${event.title} - Registrations`);
+      return ExportUtil.generatePDF(
+        data,
+        columns,
+        `${event.title} - Registrations`,
+      );
     }
   }
 
   /**
    * Get partner analytics
    */
-  async getPartnerAnalytics(
-    eventId: string,
-  ): Promise<any> {
+  async getPartnerAnalytics(eventId: string): Promise<any> {
     // Verify event exists and user has access
     const event = await this.findById(eventId);
 
     // Get all partners for the event
     const partners = await this.partnerModel.find({
       event: new Types.ObjectId(eventId),
-    });
+    }).limit(10000);
 
     // Calculate statistics
     const total = partners.length;
     const statusBreakdown = {
-      pending: partners.filter(p => p.status === PartnerStatus.PENDING).length,
-      contacted: partners.filter(p => p.status === PartnerStatus.CONTACTED).length,
-      inDiscussion: partners.filter(p => p.status === PartnerStatus.IN_DISCUSSION).length,
-      confirmed: partners.filter(p => p.status === PartnerStatus.CONFIRMED).length,
-      declined: partners.filter(p => p.status === PartnerStatus.DECLINED).length,
+      pending: partners.filter((p) => p.status === PartnerStatus.PENDING)
+        .length,
+      contacted: partners.filter((p) => p.status === PartnerStatus.CONTACTED)
+        .length,
+      inDiscussion: partners.filter(
+        (p) => p.status === PartnerStatus.IN_DISCUSSION,
+      ).length,
+      confirmed: partners.filter((p) => p.status === PartnerStatus.CONFIRMED)
+        .length,
+      declined: partners.filter((p) => p.status === PartnerStatus.DECLINED)
+        .length,
     };
 
-    const conversionRate = total > 0
-      ? Math.round((statusBreakdown.confirmed / total) * 100)
-      : 0;
+    const conversionRate =
+      total > 0 ? Math.round((statusBreakdown.confirmed / total) * 100) : 0;
 
     // Timeline data (last 30 days)
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     const recentInquiries = partners.filter(
-      p => p.submittedAt >= thirtyDaysAgo
+      (p) => p.submittedAt >= thirtyDaysAgo,
     );
 
     return {
@@ -3145,10 +4462,12 @@ export class EventsService {
   /**
    * Helper: Get top companies from partners
    */
-  private getTopCompanies(partners: EventPartnerDocument[]): Array<{ company: string; count: number }> {
+  private getTopCompanies(
+    partners: EventPartnerDocument[],
+  ): Array<{ company: string; count: number }> {
     const companyMap = new Map<string, number>();
 
-    partners.forEach(p => {
+    partners.forEach((p) => {
       if (p.company) {
         const count = companyMap.get(p.company) || 0;
         companyMap.set(p.company, count + 1);
@@ -3194,6 +4513,7 @@ export class EventsService {
       .find(query)
       .populate('assignedTo', 'firstName lastName email')
       .sort({ submittedAt: -1 })
+      .limit(10000)
       .exec();
 
     // Define columns
@@ -3214,11 +4534,14 @@ export class EventsService {
     ];
 
     // Transform data
-    const data = partners.map(partner => {
+    const data = partners.map((partner) => {
       const assignedMember = partner.assignedTo as any;
-      const assignedToName = assignedMember && typeof assignedMember === 'object' && assignedMember.firstName
-        ? `${assignedMember.firstName} ${assignedMember.lastName}`
-        : '';
+      const assignedToName =
+        assignedMember &&
+        typeof assignedMember === 'object' &&
+        assignedMember.firstName
+          ? `${assignedMember.firstName} ${assignedMember.lastName}`
+          : '';
 
       return {
         partnerId: partner._id.toString(),
@@ -3241,7 +4564,11 @@ export class EventsService {
     if (format === 'csv') {
       return ExportUtil.generateCSV(data, columns);
     } else if (format === 'xlsx') {
-      return ExportUtil.generateExcel(data, columns, `${event.title} - Partners`);
+      return ExportUtil.generateExcel(
+        data,
+        columns,
+        `${event.title} - Partners`,
+      );
     } else if (format === 'pdf') {
       return ExportUtil.generatePDF(data, columns, `${event.title} - Partners`);
     }
@@ -3267,7 +4594,7 @@ export class EventsService {
           $lt: nextDay,
         },
         status: EventStatus.PUBLISHED,
-      });
+      }).limit(100);
 
       events.push(...upcomingEvents);
     }
@@ -3278,10 +4605,411 @@ export class EventsService {
   /**
    * Get confirmed registrations for event (used by reminder scheduler)
    */
-  async getConfirmedRegistrations(eventId: Types.ObjectId): Promise<EventRegistrationDocument[]> {
+  async getConfirmedRegistrations(
+    eventId: Types.ObjectId,
+  ): Promise<EventRegistrationDocument[]> {
     return this.registrationModel.find({
       event: eventId,
       status: RegistrationStatus.CONFIRMED,
+    }).limit(10000);
+  }
+
+  // ========== ACCOUNTABILITY TRACKING ==========
+
+  /**
+   * Record or update weekly accountability metrics for a participant
+   */
+  async recordAccountability(
+    eventId: string,
+    dto: RecordAccountabilityDto,
+    submittedBy?: string,
+  ): Promise<AccountabilityEntryDocument> {
+    const event = await this.findById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+
+    const registration = await this.registrationModel.findById(
+      dto.registrationId,
+    );
+    if (!registration) throw new NotFoundException('Registration not found');
+
+    const data: any = {
+      event: new Types.ObjectId(eventId),
+      registration: new Types.ObjectId(dto.registrationId),
+      week: dto.week,
+      platform: dto.platform,
+      postCount: dto.postCount,
+      postLinks: dto.postLinks || [],
+      engagementRate: dto.engagementRate,
+      followerGrowth: dto.followerGrowth,
+      consistencyScore: dto.consistencyScore,
+      peerReviewScore: dto.peerReviewScore || 0,
+      notes: dto.notes,
+    };
+
+    if (dto.weekStartDate) data.weekStartDate = new Date(dto.weekStartDate);
+    if (submittedBy) data.submittedBy = new Types.ObjectId(submittedBy);
+
+    const entry = await this.accountabilityModel.findOneAndUpdate(
+      {
+        event: new Types.ObjectId(eventId),
+        registration: new Types.ObjectId(dto.registrationId),
+        week: dto.week,
+      },
+      { $set: data },
+      { upsert: true, new: true },
+    );
+
+    return entry;
+  }
+
+  /**
+   * Get all accountability entries for one participant
+   */
+  async getAccountabilityForRegistration(
+    eventId: string,
+    registrationId: string,
+  ): Promise<AccountabilityEntryDocument[]> {
+    return this.accountabilityModel
+      .find({
+        event: new Types.ObjectId(eventId),
+        registration: new Types.ObjectId(registrationId),
+      })
+      .sort({ week: 1 })
+      .limit(500)
+      .exec();
+  }
+
+  /**
+   * Get accountability overview for all participants (optionally filtered by week)
+   */
+  async getAccountabilityOverview(
+    eventId: string,
+    query?: AccountabilityQueryDto,
+  ): Promise<{
+    entries: any[];
+    summary: any;
+  }> {
+    const filter: any = { event: new Types.ObjectId(eventId) };
+    if (query?.week) filter.week = query.week;
+
+    const entries = await this.accountabilityModel
+      .find(filter)
+      .populate({
+        path: 'registration',
+        select: 'attendeeInfo customFieldResponses checkInCode',
+      })
+      .sort({ week: 1, 'registration.attendeeInfo.firstName': 1 })
+      .limit(10000)
+      .exec();
+
+    // Calculate summary
+    const weekEntries = query?.week
+      ? entries
+      : entries.filter(
+          (e) => e.week === Math.max(...entries.map((x) => x.week)),
+        );
+
+    const totalParticipants = weekEntries.length;
+    const avgPostCount =
+      totalParticipants > 0
+        ? weekEntries.reduce((sum, e) => sum + e.postCount, 0) /
+          totalParticipants
+        : 0;
+    const avgEngagement =
+      totalParticipants > 0
+        ? weekEntries.reduce((sum, e) => sum + e.engagementRate, 0) /
+          totalParticipants
+        : 0;
+    const avgConsistency =
+      totalParticipants > 0
+        ? weekEntries.reduce((sum, e) => sum + e.consistencyScore, 0) /
+          totalParticipants
+        : 0;
+    const totalFollowerGrowth = weekEntries.reduce(
+      (sum, e) => sum + e.followerGrowth,
+      0,
+    );
+
+    return {
+      entries,
+      summary: {
+        totalParticipants,
+        avgPostCount: Math.round(avgPostCount * 10) / 10,
+        avgEngagement: Math.round(avgEngagement * 10) / 10,
+        avgConsistency: Math.round(avgConsistency * 10) / 10,
+        totalFollowerGrowth,
+        weeksTracked: [...new Set(entries.map((e) => e.week))].length,
+      },
+    };
+  }
+
+  // ========== TESTIMONY OPERATIONS ==========
+
+  async enableTestimonyForm(eventId: string): Promise<EventDocument> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+    event.testimonyFormEnabled = true;
+    await event.save();
+    return event;
+  }
+
+  async disableTestimonyForm(eventId: string): Promise<EventDocument> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+    event.testimonyFormEnabled = false;
+    await event.save();
+    return event;
+  }
+
+  async submitTestimony(
+    slug: string,
+    data: { fullName: string; email?: string; phone?: string; testimony: string; title?: string; isAnonymous?: boolean },
+  ): Promise<TestimonyDocument> {
+    const event = await this.eventModel.findOne(publicEventFilter(slug));
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+    if (!event.testimonyFormEnabled) {
+      throw new BadRequestException('Testimony form is not enabled for this event');
+    }
+    const testimony = await this.testimonyModel.create({
+      event: event._id,
+      fullName: data.isAnonymous ? 'Anonymous' : data.fullName,
+      email: data.email,
+      phone: data.phone,
+      testimony: data.testimony,
+      title: data.title,
+      isAnonymous: data.isAnonymous || false,
     });
+    await this.eventModel.updateOne(
+      { _id: event._id },
+      { $inc: { testimonyCount: 1 } },
+    );
+    return testimony;
+  }
+
+  async getTestimonies(
+    eventId: string,
+    query: { page?: number; limit?: number; search?: string },
+  ): Promise<{ data: TestimonyDocument[]; total: number; page: number; limit: number }> {
+    const page = query.page || 1;
+    const limit = query.limit || 20;
+    const skip = (page - 1) * limit;
+    const filter: FilterQuery<TestimonyDocument> = { event: new Types.ObjectId(eventId) };
+    if (query.search) {
+      filter.$or = [
+        { fullName: { $regex: query.search, $options: 'i' } },
+        { testimony: { $regex: query.search, $options: 'i' } },
+        { title: { $regex: query.search, $options: 'i' } },
+      ];
+    }
+    const [data, total] = await Promise.all([
+      this.testimonyModel
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .exec(),
+      this.testimonyModel.countDocuments(filter),
+    ]);
+    return { data, total, page, limit };
+  }
+
+  async toggleTestimonyFeatured(testimonyId: string): Promise<TestimonyDocument> {
+    const testimony = await this.testimonyModel.findById(testimonyId);
+    if (!testimony) {
+      throw new NotFoundException('Testimony not found');
+    }
+    testimony.isFeatured = !testimony.isFeatured;
+    await testimony.save();
+    return testimony;
+  }
+
+  async deleteTestimony(testimonyId: string): Promise<void> {
+    const testimony = await this.testimonyModel.findById(testimonyId);
+    if (!testimony) {
+      throw new NotFoundException('Testimony not found');
+    }
+    await this.eventModel.updateOne(
+      { _id: testimony.event },
+      { $inc: { testimonyCount: -1 } },
+    );
+    await this.testimonyModel.deleteOne({ _id: testimonyId });
+  }
+
+  async getTestimonyFormInfo(slug: string): Promise<{
+    event: { title: string; bannerImage?: string; description?: string };
+    enabled: boolean;
+    formConfig?: any;
+  }> {
+    const event = await this.eventModel
+      .findOne(publicEventFilter(slug))
+      .select('title bannerImage description testimonyFormEnabled testimonyFormId')
+      .populate('testimonyFormId')
+      .exec();
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+
+    const formConfig = event.testimonyFormId
+      ? (event.testimonyFormId as any)
+      : null;
+
+    return {
+      event: {
+        title: event.title,
+        bannerImage: event.bannerImage,
+        description: event.description,
+      },
+      enabled: event.testimonyFormEnabled,
+      formConfig: formConfig?.isActive ? formConfig : null,
+    };
+  }
+
+  async linkTestimonyForm(eventId: string, formId: string): Promise<EventDocument> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    event.testimonyFormId = new Types.ObjectId(formId);
+    await event.save();
+    return event;
+  }
+
+  async unlinkTestimonyForm(eventId: string): Promise<EventDocument> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    event.testimonyFormId = undefined;
+    await event.save();
+    return event;
+  }
+
+  // ==================== Feedback ====================
+
+  async enableFeedbackForm(eventId: string): Promise<EventDocument> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    event.feedbackFormEnabled = true;
+    await event.save();
+    return event;
+  }
+
+  async disableFeedbackForm(eventId: string): Promise<EventDocument> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    event.feedbackFormEnabled = false;
+    await event.save();
+    return event;
+  }
+
+  async submitFeedback(
+    slug: string,
+    data: {
+      fullName: string;
+      email?: string;
+      rating?: number;
+      message: string;
+      isAnonymous?: boolean;
+    },
+  ): Promise<FeedbackDocument> {
+    const event = await this.eventModel.findOne(publicEventFilter(slug));
+    if (!event) throw new NotFoundException('Event not found');
+    if (!event.feedbackFormEnabled) {
+      throw new BadRequestException('Feedback form is not enabled for this event');
+    }
+    const feedback = await this.feedbackModel.create({
+      event: event._id,
+      fullName: data.isAnonymous ? 'Anonymous' : data.fullName,
+      email: data.email,
+      rating: data.rating,
+      message: data.message,
+      isAnonymous: data.isAnonymous || false,
+    });
+    await this.eventModel.updateOne(
+      { _id: event._id },
+      { $inc: { feedbackCount: 1 } },
+    );
+    return feedback;
+  }
+
+  async getFeedbacks(
+    eventId: string,
+    query: { page?: number; limit?: number; search?: string },
+  ): Promise<{ data: FeedbackDocument[]; total: number; page: number; limit: number }> {
+    const page = query.page || 1;
+    const limit = query.limit || 20;
+    const skip = (page - 1) * limit;
+    const filter: FilterQuery<FeedbackDocument> = { event: new Types.ObjectId(eventId) };
+    if (query.search) {
+      filter.$or = [
+        { fullName: { $regex: query.search, $options: 'i' } },
+        { message: { $regex: query.search, $options: 'i' } },
+      ];
+    }
+    const [data, total] = await Promise.all([
+      this.feedbackModel
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .exec(),
+      this.feedbackModel.countDocuments(filter),
+    ]);
+    return { data, total, page, limit };
+  }
+
+  async deleteFeedback(feedbackId: string): Promise<void> {
+    const feedback = await this.feedbackModel.findById(feedbackId);
+    if (!feedback) throw new NotFoundException('Feedback not found');
+    await this.eventModel.updateOne(
+      { _id: feedback.event },
+      { $inc: { feedbackCount: -1 } },
+    );
+    await this.feedbackModel.deleteOne({ _id: feedbackId });
+  }
+
+  async getFeedbackFormInfo(slug: string): Promise<{
+    event: { title: string; bannerImage?: string; description?: string };
+    enabled: boolean;
+    formConfig?: any;
+  }> {
+    const event = await this.eventModel
+      .findOne(publicEventFilter(slug))
+      .select('title bannerImage description feedbackFormEnabled feedbackFormId')
+      .populate('feedbackFormId')
+      .exec();
+    if (!event) throw new NotFoundException('Event not found');
+
+    const formConfig = event.feedbackFormId
+      ? (event.feedbackFormId as any)
+      : null;
+
+    return {
+      event: {
+        title: event.title,
+        bannerImage: event.bannerImage,
+        description: event.description,
+      },
+      enabled: event.feedbackFormEnabled,
+      formConfig: formConfig?.isActive ? formConfig : null,
+    };
+  }
+
+  async linkFeedbackForm(eventId: string, formId: string): Promise<EventDocument> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    event.feedbackFormId = new Types.ObjectId(formId);
+    await event.save();
+    return event;
+  }
+
+  async unlinkFeedbackForm(eventId: string): Promise<EventDocument> {
+    const event = await this.eventModel.findById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    event.feedbackFormId = undefined;
+    await event.save();
+    return event;
   }
 }

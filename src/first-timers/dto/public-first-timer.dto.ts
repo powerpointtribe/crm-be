@@ -11,6 +11,7 @@ import {
   IsBoolean,
   Min,
   Matches,
+  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -71,9 +72,12 @@ export class PublicCreateFirstTimerDto {
   @IsNotEmpty()
   lastName: string;
 
-  @ApiProperty({ description: 'Phone number', example: '+234801234567' })
+  @ApiProperty({ description: 'Phone number', example: '08012345678' })
   @IsString()
   @IsNotEmpty()
+  @Matches(/^(\+?234|0)\d{10}$/, {
+    message: 'Please enter a valid Nigerian phone number (e.g. 08012345678 or +2348012345678)',
+  })
   phone: string;
 
   @ApiPropertyOptional({ description: 'Email address' })
@@ -88,13 +92,13 @@ export class PublicCreateFirstTimerDto {
   @Type(() => PublicAddressDto)
   address?: PublicAddressDto;
 
-  @ApiPropertyOptional({ description: 'Date of birth (month and day only)', example: '01-15' })
-  @IsOptional()
+  @ApiProperty({ description: 'Date of birth (month and day only)', example: '01-15' })
+  @IsNotEmpty({ message: 'Date of birth is required' })
   @IsString()
   @Matches(/^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/, {
     message: 'dateOfBirth must be in MM-DD format (month and day only)',
   })
-  dateOfBirth?: string;
+  dateOfBirth: string;
 
   @ApiPropertyOptional({
     description: 'Gender',
@@ -126,10 +130,10 @@ export class PublicCreateFirstTimerDto {
     other?: string;
   };
 
-  @ApiPropertyOptional({ description: 'What they enjoyed about the service' })
-  @IsOptional()
+  @ApiProperty({ description: 'What they enjoyed about the service' })
+  @IsNotEmpty({ message: 'Service experience is required' })
   @IsString()
-  serviceExperience?: string;
+  serviceExperience: string;
 
   @ApiPropertyOptional({ description: 'Profile photo URL' })
   @IsOptional()
@@ -140,6 +144,13 @@ export class PublicCreateFirstTimerDto {
   @IsOptional()
   @IsString()
   invitedBy?: string;
+
+  @ApiPropertyOptional({ description: 'Name of school/university (for students)' })
+  // Required when the visitor's occupation is "Student"; ignored otherwise.
+  @ValidateIf((o) => o.occupation === 'Student')
+  @IsNotEmpty({ message: 'School name is required for students' })
+  @IsString()
+  schoolName?: string;
 
   @ApiPropertyOptional({
     description: 'How did they hear about the church',

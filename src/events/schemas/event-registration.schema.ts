@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
+import * as crypto from 'crypto';
 
 export type EventRegistrationDocument = EventRegistration &
   Document & { _id: Types.ObjectId };
@@ -20,6 +21,18 @@ export enum AttendeeType {
   VISITOR = 'visitor',
 }
 
+// Registration track
+export enum RegistrationTrack {
+  PROFESSIONAL = 'Professional',
+  ENTREPRENEUR = 'Entrepreneur',
+}
+
+// Check-in code prefix
+export enum CheckInCodePrefix {
+  PROFESSIONAL = 'PRO',
+  ENTREPRENEUR = 'ENT',
+}
+
 // Attendee information type
 export interface AttendeeInfo {
   firstName: string;
@@ -38,8 +51,10 @@ export class EventRegistration {
   @Prop({ type: Types.ObjectId, ref: 'Event', required: true })
   event: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true })
-  branch: Types.ObjectId;
+  // Optional: global events (isGlobal: true) are not scoped to a branch.
+  // For branch-scoped events this is populated from event.branch at registration time.
+  @Prop({ type: Types.ObjectId, ref: 'Branch', required: false })
+  branch?: Types.ObjectId;
 
   // Member Reference (optional for visitors)
   @Prop({ type: Types.ObjectId, ref: 'Member' })
@@ -80,8 +95,56 @@ export class EventRegistration {
   customFieldResponses: Map<string, string>;
 
   // Check-in Code (for QR code check-in)
-  @Prop({ unique: true, sparse: true, trim: true })
+  @Prop({ sparse: true, trim: true })
   checkInCode?: string;
+
+  // Application token — a unique, unguessable token used to build a public,
+  // per-registrant application form link (e.g. {baseUrl}/apply/{token}).
+  // Generated automatically on first save.
+  @Prop({ unique: true, sparse: true, trim: true })
+  applicationToken?: string;
+
+  // Set when the registrant submits the full application form via their link.
+  @Prop({ type: Date })
+  applicationSubmittedAt?: Date;
+
+  // Tracks the "finish your application" reminder emails sent to registrants
+  // who haven't submitted yet. Drives the recurring reminder scheduler.
+  @Prop({ type: Date })
+  applicationReminderSentAt?: Date;
+
+  @Prop({ type: Number, default: 0 })
+  applicationReminderCount?: number;
+
+  // Unique CMIT student ID, assigned when the admission letter is issued
+  // (e.g. "CMIT/C1/0007"). Shown on the admission letter and for support.
+  @Prop({ trim: true })
+  studentId?: string;
+
+  // Set when the admission letter PDF has been emailed (guards re-sends).
+  @Prop({ type: Date })
+  admissionLetterSentAt?: Date;
+
+  // Admission decision — separate from `status` (registration lifecycle).
+  // Gates LMS portal access: only 'accepted' registrants get a login invite.
+  @Prop({
+    type: String,
+    enum: ['applied', 'accepted', 'rejected', 'waitlisted'],
+    default: 'applied',
+  })
+  admissionStatus: string;
+
+  @Prop({ type: Date })
+  acceptedAt?: Date;
+
+  // Set when the set-password (login) invite has been sent — guards the
+  // auto-invite cron (sent ~15 min after acceptance) against re-sending.
+  @Prop({ type: Date })
+  portalInviteSentAt?: Date;
+
+  // Legacy check-in code (preserved from old PRO-/ENT- format)
+  @Prop({ trim: true })
+  legacyCheckInCode?: string;
 
   // Important Dates
   @Prop({ type: Date, default: Date.now })
@@ -116,20 +179,69 @@ EventRegistrationSchema.index({ event: 1 });
 EventRegistrationSchema.index({ branch: 1 });
 EventRegistrationSchema.index({ member: 1 });
 EventRegistrationSchema.index({ status: 1 });
-EventRegistrationSchema.index({ checkInCode: 1 });
+EventRegistrationSchema.index({ event: 1, checkInCode: 1 }, { unique: true });
 EventRegistrationSchema.index({ 'attendeeInfo.email': 1 });
 EventRegistrationSchema.index({ 'attendeeInfo.phone': 1 });
 EventRegistrationSchema.index({ event: 1, status: 1 });
-EventRegistrationSchema.index({ event: 1, member: 1 }, { unique: true, sparse: true });
+EventRegistrationSchema.index(
+  { event: 1, member: 1 },
+  { unique: true, partialFilterExpression: { member: { $type: 'objectId' } } },
+);
 EventRegistrationSchema.index({ registeredAt: -1 });
 
-// Pre-save hook to generate check-in code if not present
-EventRegistrationSchema.pre('save', function (next) {
+EventRegistrationSchema.pre('save', async function (next) {
+  // Generate a unique application token for the per-registrant form link.
+  if (!this.applicationToken) {
+    this.applicationToken = crypto.randomBytes(24).toString('hex');
+  }
+
   if (!this.checkInCode) {
-    // Generate a unique check-in code
-    const timestamp = Date.now().toString(36);
-    const randomPart = Math.random().toString(36).substring(2, 8).toUpperCase();
-    this.checkInCode = `${timestamp}-${randomPart}`;
+    const Model = this.constructor as any;
+
+    let prefix = 'LBS';
+    try {
+      const eventDoc: any = await this.model('Event').findById(this.event).select('checkInCodePrefix').lean();
+      if (eventDoc?.checkInCodePrefix) prefix = eventDoc.checkInCodePrefix;
+    } catch {}
+
+    // Highest existing number for this prefix — computed NUMERICALLY via an
+    // indexed aggregation ($max of the numeric suffix). A plain
+    // `.sort({ checkInCode: -1 })` is lexicographic, so once codes pass 999 it
+    // wrongly ranks "PREFIX-999" above "PREFIX-1000" and regenerates an existing
+    // code, violating the unique {event, checkInCode} index (500). Using $max
+    // (instead of loading every code) keeps this O(index) as the roster grows.
+    const agg: Array<{ max?: number }> = await Model.aggregate([
+      { $match: { event: this.event, checkInCode: new RegExp(`^${prefix}-\\d+$`) } },
+      {
+        $project: {
+          n: {
+            $toInt: {
+              $arrayElemAt: [{ $split: ['$checkInCode', '-'] }, -1],
+            },
+          },
+        },
+      },
+      { $group: { _id: null, max: { $max: '$n' } } },
+    ]);
+    const maxNum = agg[0]?.max || 0;
+
+    // Walk forward to the first free code (guards against races / gaps).
+    let nextNum = maxNum + 1;
+    for (let i = 0; i < 100 && !this.checkInCode; i++) {
+      const candidate = `${prefix}-${String(nextNum).padStart(3, '0')}`;
+      const exists = await Model.exists({
+        event: this.event,
+        checkInCode: candidate,
+      });
+      if (!exists) {
+        this.checkInCode = candidate;
+      } else {
+        nextNum += 1;
+      }
+    }
+    if (!this.checkInCode) {
+      this.checkInCode = `${prefix}-${String(nextNum).padStart(3, '0')}-${crypto.randomBytes(2).toString('hex')}`;
+    }
   }
   next();
 });

@@ -92,6 +92,9 @@ export class FirstTimer {
   @Prop({ type: Types.ObjectId, ref: 'Member' })
   invitedByMember?: Types.ObjectId;
 
+  @Prop({ trim: true })
+  schoolName?: string;
+
   @Prop({
     type: String,
     enum: Object.values(EngagementStatus),
@@ -177,6 +180,7 @@ export class FirstTimer {
             'busy',
             'not_interested',
             'interested',
+            'undecided',
             'follow_up_needed',
           ],
           required: true,
@@ -185,6 +189,8 @@ export class FirstTimer {
         nextFollowUpDate: Date,
         // Visit number for in_visit method (2nd, 3rd, 4th visit)
         visitNumber: { type: Number, min: 2, max: 4 },
+        // Date the record was entered into the system (auto-set to now)
+        dateEntered: { type: Date, default: Date.now },
       },
     },
   ])
@@ -196,6 +202,7 @@ export class FirstTimer {
     contactedBy: Types.ObjectId;
     nextFollowUpDate?: Date;
     visitNumber?: number;
+    dateEntered?: Date;
   }>;
 
   // Total church visits count (starts at 1 for first visit)
@@ -471,6 +478,9 @@ FirstTimerSchema.index({ exemptFromAutoArchive: 1 });
 FirstTimerSchema.index({ followUpCount: 1, dateOfVisit: 1, isArchived: 1, exemptFromAutoArchive: 1 }); // For auto-archive job
 FirstTimerSchema.index({ readyForIntegration: 1 }); // For ready for integration queries
 FirstTimerSchema.index({ readyForIntegration: 1, isArchived: 1, isActive: 1 }); // Compound index for ready for integration tab
+FirstTimerSchema.index({ dateOfBirth: 1, stage: 1, isActive: 1, isArchived: 1 }); // For birthday notification cron job
+FirstTimerSchema.index({ createdAt: -1 }); // Dashboard recent-activity queries
+FirstTimerSchema.index({ branch: 1, createdAt: -1 });
 
 // Prevent duplicate first-timer entries for the same phone on the same date
 // This allows the same person to visit on different dates, but prevents accidental duplicate entries on same day

@@ -22,6 +22,7 @@ import { Member, MemberDocument } from '../members/schemas/member.schema';
 import { CreateMemberDto } from '../members/dto/create-member.dto';
 import { MembershipStatus } from '../common/enums/member-status.enum';
 import { UserRole } from '../common/enums/user-roles.enums';
+import { AccountType } from '../common/enums/account-type.enum';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { UserInvitation, UserInvitationDocument, InvitationStatus } from '../user-invitations/schemas/user-invitation.schema';
@@ -112,6 +113,11 @@ export class AuthService {
       requirePasswordChange = true;
     }
 
+    // Check persistent mustChangePassword flag (survives across logins)
+    if (member.mustChangePassword) {
+      requirePasswordChange = true;
+    }
+
     // Update last login
     await this.membersService.updateLastLogin(member._id.toString());
 
@@ -132,7 +138,25 @@ export class AuthService {
       accessibleModules =
         this.accessControlService.getAccessibleModules(member) as any;
       // Convert module names to basic view permissions for backward compatibility
-      permissions = accessibleModules.map(module => `${module}:view`);
+      permissions = accessibleModules.map((module) => `${module}:view`);
+    }
+
+    // Merge permissions from additional roles
+    if (member.additionalRoles?.length > 0) {
+      for (const addRole of member.additionalRoles) {
+        try {
+          const addRoleId = (addRole as any)._id || addRole;
+          const addPerms = await this.userPermissionsService.getUserPermissions(addRoleId);
+          permissions.push(...addPerms.permissions);
+          // Merge accessible modules from additional roles
+          const addModules = Object.keys(addPerms.permissionsGrouped);
+          accessibleModules.push(...addModules);
+        } catch {
+          // Skip inactive/deleted roles
+        }
+      }
+      permissions = [...new Set(permissions)];
+      accessibleModules = [...new Set(accessibleModules)];
     }
 
     // Create JWT payload - minimal for smaller token size
@@ -162,6 +186,8 @@ export class AuthService {
         role: roleInfo,
         permissions,
         accessibleModules,
+        accountType: (member as any).accountType || AccountType.MEMBER,
+        lastVisitedRoute: member.lastVisitedRoute || null,
       },
     };
   }
@@ -183,12 +209,11 @@ export class AuthService {
       10,
     );
 
-    // Log default password for admin notification (only if generated)
     if (!registerDto.password) {
       this.logger.log(
-        `Generated default password for ${registerDto.email}: ${defaultPassword}`,
+        `Generated default password for ${registerDto.email} (password not logged for security)`,
       );
-      // TODO: Send password to user via email instead of logging
+      // TODO: Send password to user via email
     }
 
     // Create new member with authentication capabilities
@@ -254,7 +279,24 @@ export class AuthService {
       accessibleModules =
         this.accessControlService.getAccessibleModules(member) as any;
       // Convert module names to basic view permissions for backward compatibility
-      permissions = accessibleModules.map(module => `${module}:view`);
+      permissions = accessibleModules.map((module) => `${module}:view`);
+    }
+
+    // Merge permissions from additional roles
+    if (member.additionalRoles?.length > 0) {
+      for (const addRole of member.additionalRoles) {
+        try {
+          const addPerms =
+            await this.userPermissionsService.getUserPermissions(addRole);
+          permissions.push(...addPerms.permissions);
+          const addModules = Object.keys(addPerms.permissionsGrouped);
+          accessibleModules.push(...addModules);
+        } catch {
+          // Skip inactive/deleted roles
+        }
+      }
+      permissions = [...new Set(permissions)];
+      accessibleModules = [...new Set(accessibleModules)];
     }
 
     return {
@@ -263,6 +305,10 @@ export class AuthService {
       permissions,
       accessibleModules,
     };
+  }
+
+  async saveLastRoute(memberId: string, route: string) {
+    await this.membersService.saveLastVisitedRoute(memberId, route);
   }
 
   /**
@@ -330,7 +376,24 @@ export class AuthService {
     } else {
       accessibleModules =
         this.accessControlService.getAccessibleModules(member) as any;
-      permissions = accessibleModules.map(module => `${module}:view`);
+      permissions = accessibleModules.map((module) => `${module}:view`);
+    }
+
+    // Merge permissions from additional roles
+    if (member.additionalRoles?.length > 0) {
+      for (const addRole of member.additionalRoles) {
+        try {
+          const addPerms =
+            await this.userPermissionsService.getUserPermissions(addRole);
+          permissions.push(...addPerms.permissions);
+          const addModules = Object.keys(addPerms.permissionsGrouped);
+          accessibleModules.push(...addModules);
+        } catch {
+          // Skip inactive/deleted roles
+        }
+      }
+      permissions = [...new Set(permissions)];
+      accessibleModules = [...new Set(accessibleModules)];
     }
 
     // Determine if member is a leader based on membershipStatus
@@ -349,6 +412,7 @@ export class AuthService {
       permissions,
       accessibleModules,
       isLeader,
+      accountType: (member as any).accountType || AccountType.MEMBER,
     };
   }
 
@@ -529,8 +593,9 @@ export class AuthService {
     // Hash new password
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    // Update password
+    // Update password and clear mustChangePassword flag
     member.password = hashedPassword;
+    member.mustChangePassword = false;
     await member.save();
 
     return {

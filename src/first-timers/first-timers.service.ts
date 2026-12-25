@@ -20,6 +20,7 @@ import {
 import { QueryBuilder } from '../common/utils/query-builder.util';
 import { CSVParserUtil } from '../common/utils/csv-parser.util';
 import { EngagementStatus } from '../common/enums/engagement-status.enum';
+import { IntegrationStage } from '../common/enums/integration-stage.enum';
 import { MembershipStatus } from '../common/enums/member-status.enum';
 import { validate } from 'class-validator';
 import { plainToClass } from 'class-transformer';
@@ -124,7 +125,7 @@ export class FirstTimersService {
       servingInterests: createFirstTimerDto.servingInterests || [],
       followUpCount: 0,
       lastStatusChange: new Date(),
-      interestedInJoining: createFirstTimerDto.interestedInJoining || false,
+      interestedInJoining: createFirstTimerDto.interestedInJoining,
       // Include duplicate tracking information
       hasDuplicatePhone: duplicateTracking.hasDuplicatePhone,
       hasDuplicateEmail: duplicateTracking.hasDuplicateEmail,
@@ -140,6 +141,157 @@ export class FirstTimersService {
     return firstTimer.save();
   }
 
+  async exportForCSV(
+    searchDto: FirstTimerSearchDto,
+    fields: string[],
+    branchFilterContext?: BranchFilterContext,
+  ): Promise<string> {
+    const allFields = [
+      'firstName', 'lastName', 'phone', 'email', 'gender', 'dateOfBirth',
+      'occupation', 'maritalStatus', 'address', 'dateOfVisit', 'howDidYouHear',
+      'visitorType', 'status', 'stage', 'interestedInJoining',
+      'integrationStage', 'converted', 'notes', 'previousChurch',
+      'totalVisits', 'callReportsCount', 'followUpCount',
+      'branch', 'assignedTo', 'followUpPerson', 'giaLeader',
+      'readyForIntegration', 'isArchived', 'createdAt', 'updatedAt',
+    ];
+
+    const selectedFields = fields.length > 0
+      ? fields.filter((f) => allFields.includes(f))
+      : allFields;
+
+    if (selectedFields.length === 0) {
+      throw new BadRequestException('No valid fields specified for export');
+    }
+
+    const {
+      search, status, assignedTo, visitDateFrom, visitDateTo,
+      converted, needsFollowUp, visitorType, howDidYouHear,
+      branchId, excludeReadyForIntegration, dateRange,
+      sortBy = 'dateOfVisit', sortOrder = 'desc',
+    } = searchDto;
+
+    let filterQuery: FilterQuery<FirstTimerDocument> = { isActive: true };
+
+    if (excludeReadyForIntegration) {
+      filterQuery.readyForIntegration = { $ne: true };
+    }
+
+    if (dateRange && dateRange !== 'all') {
+      const now = new Date();
+      let fromDate: Date;
+      switch (dateRange) {
+        case '7days': fromDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000); break;
+        case '30days': fromDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000); break;
+        case '3months': fromDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000); break;
+        default: fromDate = new Date(0);
+      }
+      filterQuery.dateOfVisit = { $gte: fromDate };
+    }
+
+    if (branchFilterContext) {
+      const effectiveContext: BranchFilterContext = {
+        ...branchFilterContext,
+        selectedBranchId: branchId || branchFilterContext.selectedBranchId,
+      };
+      filterQuery = this.branchAccessService.applyBranchFilter(
+        filterQuery, effectiveContext, 'branch',
+      );
+    }
+
+    if (search) {
+      const searchQuery = QueryBuilder.buildSearchQuery(search, [
+        'firstName', 'lastName', 'phone', 'email', 'invitedBy',
+      ]);
+      Object.assign(filterQuery, searchQuery);
+    }
+
+    if (status) filterQuery.status = status;
+    if (assignedTo) filterQuery.assignedTo = assignedTo;
+    if (converted !== undefined) filterQuery.converted = converted;
+    if (visitorType) filterQuery.visitorType = visitorType;
+    if (howDidYouHear) filterQuery.howDidYouHear = howDidYouHear;
+
+    if (visitDateFrom || visitDateTo) {
+      const startDate = visitDateFrom ? new Date(visitDateFrom) : undefined;
+      const endDate = visitDateTo ? new Date(visitDateTo + 'T23:59:59.999Z') : undefined;
+      const dateQuery = QueryBuilder.buildDateRangeQuery(startDate, endDate, 'dateOfVisit');
+      Object.assign(filterQuery, dateQuery);
+    }
+
+    if (needsFollowUp) {
+      filterQuery.$or = [
+        { status: EngagementStatus.NEW },
+        { nextFollowUpDate: { $lte: new Date() }, status: { $nin: [EngagementStatus.CLOSED] } },
+      ];
+    }
+
+    const sortQuery = QueryBuilder.buildSortQuery(sortBy, sortOrder);
+    if (!('createdAt' in sortQuery)) {
+      sortQuery.createdAt = -1;
+    }
+
+    const records = await this.firstTimerModel
+      .find(filterQuery)
+      .populate('assignedTo', 'firstName lastName')
+      .populate('followUpPerson', 'firstName lastName')
+      .populate('giaLeader', 'firstName lastName')
+      .populate('branch', 'name')
+      .sort(sortQuery)
+      .limit(10000)
+      .lean()
+      .exec();
+
+    const escapeCSV = (val: any): string => {
+      if (val === null || val === undefined) return '';
+      const str = String(val);
+      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const formatField = (record: any, field: string): string => {
+      const val = record[field];
+      if (val === null || val === undefined) return '';
+      switch (field) {
+        case 'address':
+          if (typeof val === 'object') {
+            return [val.street, val.city, val.state, val.country].filter(Boolean).join(', ');
+          }
+          return String(val);
+        case 'assignedTo':
+        case 'followUpPerson':
+        case 'giaLeader':
+          if (typeof val === 'object' && val.firstName) {
+            return `${val.firstName} ${val.lastName || ''}`.trim();
+          }
+          return String(val);
+        case 'branch':
+          if (typeof val === 'object' && val.name) return val.name;
+          return String(val);
+        case 'dateOfVisit':
+        case 'createdAt':
+        case 'updatedAt':
+          return val instanceof Date ? val.toISOString().split('T')[0] : String(val).split('T')[0];
+        case 'converted':
+        case 'readyForIntegration':
+        case 'isArchived':
+          return val ? 'Yes' : 'No';
+        default:
+          if (Array.isArray(val)) return val.join('; ');
+          return String(val);
+      }
+    };
+
+    const headerRow = selectedFields.map(escapeCSV).join(',');
+    const dataRows = records.map((record) =>
+      selectedFields.map((field) => escapeCSV(formatField(record, field))).join(','),
+    );
+
+    return [headerRow, ...dataRows].join('\n');
+  }
+
   async findAll(
     searchDto: FirstTimerSearchDto,
     branchFilterContext?: BranchFilterContext,
@@ -148,7 +300,10 @@ export class FirstTimersService {
       page = 1,
       limit = 10,
       search,
-      sortBy = 'createdAt',
+      // Default ordering is by the visitor's actual visit date (dateOfVisit),
+      // not the system entry/creation date (createdAt). Callers can still
+      // override via the sortBy query param.
+      sortBy = 'dateOfVisit',
       sortOrder = 'desc',
       status,
       assignedTo,
@@ -258,8 +413,12 @@ export class FirstTimersService {
       ];
     }
 
-    // Build sort query
+    // Build sort query. Add createdAt as a stable tiebreaker so records sharing
+    // the same primary sort value (e.g. the same visit date) keep a consistent order.
     const sortQuery = QueryBuilder.buildSortQuery(sortBy, sortOrder);
+    if (!('createdAt' in sortQuery)) {
+      sortQuery.createdAt = -1;
+    }
 
     // Execute queries with proper population
     const [firstTimers, total] = await Promise.all([
@@ -274,11 +433,12 @@ export class FirstTimersService {
         .sort(sortQuery)
         .skip(skip)
         .limit(limit)
+        .lean()
         .exec(),
       this.firstTimerModel.countDocuments(filterQuery),
     ]);
 
-    return createPaginatedResult(firstTimers, total, page, limit);
+    return createPaginatedResult(firstTimers as any, total, page, limit);
   }
 
   async findById(id: string): Promise<FirstTimerDocument | null> {
@@ -321,7 +481,7 @@ export class FirstTimersService {
       .findOne({
         phone,
         email: email?.toLowerCase(),
-        firstName: { $regex: new RegExp(`^${firstName}$`, 'i') },
+        firstName: { $regex: new RegExp(`^${firstName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         isActive: true,
       })
       .exec();
@@ -344,9 +504,10 @@ export class FirstTimersService {
 
     // Add the follow-up record
     const followUp: any = {
-      date: new Date(),
+      date: followUpDto.date ? new Date(followUpDto.date) : new Date(),
+      dateEntered: followUpDto.dateEntered ? new Date(followUpDto.dateEntered) : new Date(),
       method: followUpDto.method,
-      notes: followUpDto.notes,
+      notes: followUpDto.notes || 'N/A',
       outcome: followUpDto.outcome,
       contactedBy: followUpDto.contactedBy,
       nextFollowUpDate: followUpDto?.nextFollowUpDate
@@ -498,7 +659,7 @@ export class FirstTimersService {
 
   async update(
     id: string,
-    data: Partial<FirstTimer>,
+    data: Record<string, any>,
   ): Promise<FirstTimerDocument> {
     const firstTimer = await this.firstTimerModel.findByIdAndUpdate(
       id,
@@ -508,7 +669,7 @@ export class FirstTimersService {
           lastStatusChange: new Date(),
         },
       },
-      { new: true },
+      { new: true, runValidators: true },
     );
 
     if (!firstTimer) {
@@ -799,7 +960,13 @@ export class FirstTimersService {
   }
 
   // Analytics and Reports
-  async getFirstTimerStats(): Promise<any> {
+  async getFirstTimerStats(branchId?: string): Promise<any> {
+    // Build branch filter
+    const branchFilter: any = {};
+    if (branchId) {
+      branchFilter.branch = new Types.ObjectId(branchId);
+    }
+
     const [
       statusStats,
       conversionStats,
@@ -812,13 +979,13 @@ export class FirstTimersService {
     ] = await Promise.all([
       // Status distribution (exclude archived)
       this.firstTimerModel.aggregate([
-        { $match: { isActive: true, isArchived: { $ne: true } } },
+        { $match: { isActive: true, isArchived: { $ne: true }, ...branchFilter } },
         { $group: { _id: '$status', count: { $sum: 1 } } },
       ]),
 
       // Conversion analytics (exclude archived) - for active count
       this.firstTimerModel.aggregate([
-        { $match: { isActive: true, isArchived: { $ne: true } } },
+        { $match: { isActive: true, isArchived: { $ne: true }, ...branchFilter } },
         {
           $group: {
             _id: null,
@@ -831,7 +998,7 @@ export class FirstTimersService {
 
       // Total count including archived (for "Total Visitors" display)
       this.firstTimerModel.aggregate([
-        { $match: { isActive: true } },
+        { $match: { isActive: true, ...branchFilter } },
         {
           $group: {
             _id: null,
@@ -843,7 +1010,7 @@ export class FirstTimersService {
 
       // Traffic sources (exclude archived)
       this.firstTimerModel.aggregate([
-        { $match: { isActive: true, isArchived: { $ne: true } } },
+        { $match: { isActive: true, isArchived: { $ne: true }, ...branchFilter } },
         { $group: { _id: '$howDidYouHear', count: { $sum: 1 } } },
         { $sort: { count: -1 } },
       ]),
@@ -854,6 +1021,7 @@ export class FirstTimersService {
           $match: {
             isActive: true,
             isArchived: { $ne: true },
+            ...branchFilter,
             dateOfVisit: {
               $gte: new Date(Date.now() - 8 * 7 * 24 * 60 * 60 * 1000),
             },
@@ -873,7 +1041,7 @@ export class FirstTimersService {
 
       // Assignment stats (exclude archived)
       this.firstTimerModel.aggregate([
-        { $match: { isActive: true, isArchived: { $ne: true } } },
+        { $match: { isActive: true, isArchived: { $ne: true }, ...branchFilter } },
         {
           $group: {
             _id: '$assignedTo',
@@ -896,12 +1064,14 @@ export class FirstTimersService {
         isActive: true,
         isArchived: { $ne: true },
         readyForIntegration: true,
+        ...branchFilter,
       }),
 
       // Closed count (converted to member or marked inactive)
       this.firstTimerModel.countDocuments({
         isActive: true,
         status: EngagementStatus.CLOSED,
+        ...branchFilter,
       }),
     ]);
 
@@ -1427,16 +1597,16 @@ export class FirstTimersService {
       isActive: true,
       status: { $in: [EngagementStatus.NEW, EngagementStatus.ENGAGED] },
       lastStatusChange: { $lte: cutoffDate },
-    });
+    }).limit(1000);
   }
 
   async findInterestedFirstTimers(): Promise<FirstTimerDocument[]> {
     return this.firstTimerModel.find({
       isActive: true,
-      interestedInJoining: true,
+      interestedInJoining: 'yes',
       status: { $nin: [EngagementStatus.CLOSED] },
       remindersSent: { $lt: 3 },
-    });
+    }).limit(1000);
   }
 
   private mapFollowUpOutcomeToCallReportStatus(outcome: string): string {
@@ -1531,6 +1701,7 @@ export class FirstTimersService {
       dateOfBirth: createFirstTimerDto.dateOfBirth,
       gender: createFirstTimerDto.gender,
       occupation: createFirstTimerDto.occupation,
+      schoolName: createFirstTimerDto.schoolName,
       alternateContactMethod: createFirstTimerDto.alternateContactMethod,
       socialMediaHandles: createFirstTimerDto.socialMediaHandles,
       serviceExperience: createFirstTimerDto.serviceExperience,
@@ -1744,7 +1915,7 @@ export class FirstTimersService {
       exemptFromAutoArchive: { $ne: true },
       followUpCount: { $gt: 3 },
       dateOfVisit: { $lte: sixMonthsAgo },
-    });
+    }).limit(1000);
   }
 
   /**
@@ -1778,7 +1949,7 @@ export class FirstTimersService {
   /**
    * Get archive statistics
    */
-  async getArchiveStats(): Promise<{
+  async getArchiveStats(branchId?: string): Promise<{
     totalArchived: number;
     archivedThisMonth: number;
     exemptCount: number;
@@ -1788,15 +1959,24 @@ export class FirstTimersService {
     startOfMonth.setDate(1);
     startOfMonth.setHours(0, 0, 0, 0);
 
+    const branchFilter: any = {};
+    if (branchId) {
+      branchFilter.branch = new Types.ObjectId(branchId);
+    }
+
     const [totalArchived, archivedThisMonth, exemptCount, eligibleForArchive] = await Promise.all([
-      this.firstTimerModel.countDocuments({ isArchived: true, isActive: true }),
+      this.firstTimerModel.countDocuments({ isArchived: true, isActive: true, ...branchFilter }),
       this.firstTimerModel.countDocuments({
         isArchived: true,
         isActive: true,
         archivedAt: { $gte: startOfMonth },
+        ...branchFilter,
       }),
-      this.firstTimerModel.countDocuments({ exemptFromAutoArchive: true, isActive: true }),
-      this.findAutoArchiveEligible().then((docs) => docs.length),
+      this.firstTimerModel.countDocuments({ exemptFromAutoArchive: true, isActive: true, ...branchFilter }),
+      this.findAutoArchiveEligible().then((docs) => {
+        if (!branchId) return docs.length;
+        return docs.filter((d) => d.branch?.toString() === branchId).length;
+      }),
     ]);
 
     return { totalArchived, archivedThisMonth, exemptCount, eligibleForArchive };
@@ -2038,12 +2218,18 @@ export class FirstTimersService {
   /**
    * Get count of first timers ready for integration
    */
-  async getReadyForIntegrationCount(): Promise<number> {
-    return this.firstTimerModel.countDocuments({
+  async getReadyForIntegrationCount(branchId?: string): Promise<number> {
+    const filter: any = {
       isActive: true,
       isArchived: { $ne: true },
       readyForIntegration: true,
-    });
+    };
+
+    if (branchId) {
+      filter.branch = new Types.ObjectId(branchId);
+    }
+
+    return this.firstTimerModel.countDocuments(filter);
   }
 
   /**
@@ -2192,7 +2378,7 @@ export class FirstTimersService {
             memberCreatedAt: new Date(),
             assignedDistrict: districtId,
             districtAssignmentDate: new Date(),
-            integrationStage: 'assigned_to_district',
+            integrationStage: IntegrationStage.ASSIGNED_TO_DISTRICT,
             integrationStageDate: new Date(),
           },
         },
@@ -2248,6 +2434,7 @@ export class FirstTimersService {
       })
       .populate('assignedTo', 'firstName lastName email')
       .populate('followUps.contactedBy', 'firstName lastName email')
+      .limit(1000)
       .exec();
 
     // Extract the specific follow-ups that are due today
@@ -2305,19 +2492,23 @@ export class FirstTimersService {
    * Get comprehensive report statistics for first timers
    * Includes traffic sources, join us choices, and 2nd/3rd timer retention rates
    */
-  async getReportStatistics(startDate: string, endDate: string): Promise<any> {
+  async getReportStatistics(startDate: string, endDate: string, branchId?: string): Promise<any> {
     const start = new Date(startDate);
     start.setHours(0, 0, 0, 0);
     const end = new Date(endDate);
     end.setHours(23, 59, 59, 999);
 
-    const dateFilter = {
+    const dateFilter: any = {
       isActive: true,
       dateOfVisit: { $gte: start, $lte: end },
     };
 
+    if (branchId) {
+      dateFilter.branch = new Types.ObjectId(branchId);
+    }
+
     // Get all first timers in the date range
-    const firstTimers = await this.firstTimerModel.find(dateFilter).exec();
+    const firstTimers = await this.firstTimerModel.find(dateFilter).limit(10000).exec();
     const totalFirstTimers = firstTimers.length;
 
     // Traffic Source by Service (grouped by date of visit)
@@ -2326,13 +2517,14 @@ export class FirstTimersService {
       {
         $group: {
           _id: {
+            sortKey: { $dateToString: { format: '%Y-%m-%d', date: '$dateOfVisit' } },
             date: { $dateToString: { format: '%b %d, %Y', date: '$dateOfVisit' } },
             source: '$howDidYouHear',
           },
           count: { $sum: 1 },
         },
       },
-      { $sort: { '_id.date': 1 } },
+      { $sort: { '_id.sortKey': 1 } },
     ]);
 
     // Transform traffic source by service for stacked bar chart
@@ -2344,11 +2536,14 @@ export class FirstTimersService {
         serviceMap.set(service, {
           service,
           'Friend/Colleague': 0,
-          'Others': 0,
-          'Outreach': 0,
-          'Social Media': 0,
-          'Special Programs': 0,
           'Family': 0,
+          'Social Media': 0,
+          'Outreach': 0,
+          'Special Programs': 0,
+          'Advertisement': 0,
+          'Walk-in/Passerby': 0,
+          'Media': 0,
+          'Other': 0,
         });
       }
       const entry = serviceMap.get(service);
@@ -2362,11 +2557,18 @@ export class FirstTimersService {
       { $sort: { count: -1 } },
     ]);
 
-    const trafficSummary = trafficSourceSummary.map((item) => ({
-      name: this.mapHowDidYouHear(item._id),
-      value: item.count,
-      percentage: totalFirstTimers > 0 ? (item.count / totalFirstTimers) * 100 : 0,
-    }));
+    const consolidatedMap = new Map<string, number>();
+    trafficSourceSummary.forEach((item) => {
+      const label = this.mapHowDidYouHear(item._id);
+      consolidatedMap.set(label, (consolidatedMap.get(label) || 0) + item.count);
+    });
+    const trafficSummary = Array.from(consolidatedMap.entries())
+      .map(([name, value]) => ({
+        name,
+        value,
+        percentage: totalFirstTimers > 0 ? (value / totalFirstTimers) * 100 : 0,
+      }))
+      .sort((a, b) => b.value - a.value);
 
     // Join Us Choices by Service
     const joinUsChoicesByService = await this.firstTimerModel.aggregate([
@@ -2374,13 +2576,14 @@ export class FirstTimersService {
       {
         $group: {
           _id: {
+            sortKey: { $dateToString: { format: '%Y-%m-%d', date: '$dateOfVisit' } },
             date: { $dateToString: { format: '%b %d, %Y', date: '$dateOfVisit' } },
             joinUs: '$interestedInJoining',
           },
           count: { $sum: 1 },
         },
       },
-      { $sort: { '_id.date': 1 } },
+      { $sort: { '_id.sortKey': 1 } },
     ]);
 
     // Transform join us choices for stacked bar chart
@@ -2408,11 +2611,24 @@ export class FirstTimersService {
       { name: 'No', value: noCount, percentage: totalFirstTimers > 0 ? (noCount / totalFirstTimers) * 100 : 0 },
     ];
 
+    // Service Experience Summary (what visitors enjoyed)
+    const serviceExperienceSummary = await this.firstTimerModel.aggregate([
+      { $match: { ...dateFilter, serviceExperience: { $exists: true, $ne: '' } } },
+      { $group: { _id: '$serviceExperience', count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+    ]);
+    const totalWithExperience = serviceExperienceSummary.reduce((sum, item) => sum + item.count, 0);
+    const experienceSummary = serviceExperienceSummary.map((item) => ({
+      name: item._id,
+      value: item.count,
+      percentage: totalWithExperience > 0 ? (item.count / totalWithExperience) * 100 : 0,
+    }));
+
     // 2nd Timer Retention (based on follow-ups with visitNumber = 2)
     const secondTimerData = await this.calculateRetentionByVisitNumber(firstTimers, 2);
 
-    // 3rd Timer Retention (based on follow-ups with visitNumber = 3)
-    const thirdTimerData = await this.calculateRetentionByVisitNumber(firstTimers, 3);
+    // 3rd Timer Retention — use 2nd timers actual count as the expected base
+    const thirdTimerData = await this.calculateRetentionByVisitNumber(firstTimers, 3, secondTimerData.actualCount);
 
     return {
       totalFirstTimers,
@@ -2420,6 +2636,7 @@ export class FirstTimersService {
       trafficSourceSummary: trafficSummary,
       joinUsChoicesByService: Array.from(joinUsMap.values()),
       joinUsChoicesSummary: joinUsSummary,
+      serviceExperienceSummary: experienceSummary,
       secondTimerRetention: secondTimerData,
       thirdTimerRetention: thirdTimerData,
     };
@@ -2432,16 +2649,71 @@ export class FirstTimersService {
     const mapping: Record<string, string> = {
       friend: 'Friend/Colleague',
       family: 'Family',
-      advertisement: 'Others',
+      advertisement: 'Advertisement',
       online: 'Social Media',
       event: 'Special Programs',
-      walkby: 'Others',
+      walkby: 'Walk-in/Passerby',
       website: 'Social Media',
       social_media: 'Social Media',
-      other: 'Others',
+      other: 'Other',
       outreach: 'Outreach',
+      church_outreach: 'Outreach',
+      community_outreach: 'Outreach',
+      campus_outreach: 'Outreach',
+      evangelism_program: 'Outreach',
+      street_evangelism: 'Outreach',
+      neighborhood_evangelism: 'Outreach',
+      door_to_door: 'Outreach',
+      market_evangelism: 'Outreach',
+      crusade: 'Special Programs',
+      conference: 'Special Programs',
+      special_program: 'Special Programs',
+      guest_speaker: 'Special Programs',
+      musical_concert: 'Special Programs',
+      drama_presentation: 'Special Programs',
+      youth_program: 'Special Programs',
+      children_program: 'Special Programs',
+      women_program: 'Special Programs',
+      men_program: 'Special Programs',
+      singles_program: 'Special Programs',
+      couples_program: 'Special Programs',
+      christmas_service: 'Special Programs',
+      easter_service: 'Special Programs',
+      new_year_service: 'Special Programs',
+      thanksgiving_service: 'Special Programs',
+      wedding_invitation: 'Special Programs',
+      funeral_service: 'Special Programs',
+      baby_dedication: 'Special Programs',
+      radio: 'Media',
+      television: 'Media',
+      podcast: 'Media',
+      youtube: 'Social Media',
+      facebook: 'Social Media',
+      instagram: 'Social Media',
+      twitter: 'Social Media',
+      whatsapp: 'Social Media',
+      invitation_card: 'Advertisement',
+      flyer: 'Advertisement',
+      banner: 'Advertisement',
+      billboard: 'Advertisement',
+      newspaper: 'Media',
+      magazine: 'Media',
+      google_search: 'Social Media',
+      church_website: 'Social Media',
+      online_service: 'Social Media',
+      live_stream: 'Social Media',
+      church_app: 'Social Media',
+      community_service: 'Outreach',
+      charity_work: 'Outreach',
+      hospital_ministry: 'Outreach',
+      prison_ministry: 'Outreach',
+      school_ministry: 'Outreach',
+      workplace_ministry: 'Outreach',
+      business_network: 'Friend/Colleague',
+      professional_network: 'Friend/Colleague',
+      alumni_network: 'Friend/Colleague',
     };
-    return mapping[source] || 'Others';
+    return mapping[source] || 'Other';
   }
 
   /**
@@ -2450,34 +2722,39 @@ export class FirstTimersService {
   private async calculateRetentionByVisitNumber(
     firstTimers: FirstTimerDocument[],
     visitNumber: number,
+    overrideExpectedCount?: number,
   ): Promise<{
     byService: Array<{ service: string; Yes: number; null: number }>;
     expectedCount: number;
     actualCount: number;
     retentionRate: number;
   }> {
-    // Group by date of visit
-    const serviceMap = new Map<string, { Yes: number; null: number }>();
-
-    // Expected count = those who said "Yes" to joining
-    const expectedCount = firstTimers.filter((ft) => ft.interestedInJoining === 'yes').length;
+    // Expected count: use override (e.g. 2nd timers count for 3rd visit calc) or default to Yes+Maybe
+    const expectedCount = overrideExpectedCount !== undefined
+      ? overrideExpectedCount
+      : firstTimers.filter(
+          (ft) => ft.interestedInJoining === 'yes' || ft.interestedInJoining === 'maybe'
+        ).length;
 
     let actualCount = 0;
 
+    const serviceDateMap = new Map<string, { sortKey: string; label: string; Yes: number; null: number }>();
+
     firstTimers.forEach((ft) => {
-      const service = new Date(ft.dateOfVisit).toLocaleDateString('en-US', {
+      const d = new Date(ft.dateOfVisit);
+      const sortKey = d.toISOString().slice(0, 10);
+      const label = d.toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
       });
 
-      if (!serviceMap.has(service)) {
-        serviceMap.set(service, { Yes: 0, null: 0 });
+      if (!serviceDateMap.has(sortKey)) {
+        serviceDateMap.set(sortKey, { sortKey, label, Yes: 0, null: 0 });
       }
 
-      const entry = serviceMap.get(service)!;
+      const entry = serviceDateMap.get(sortKey)!;
 
-      // Check if there's a follow-up with the specified visitNumber
       const hasVisit = ft.followUps?.some(
         (followUp: any) => followUp.visitNumber === visitNumber
       );
@@ -2492,9 +2769,11 @@ export class FirstTimersService {
 
     const retentionRate = expectedCount > 0 ? (actualCount / expectedCount) * 100 : 0;
 
+    const sortedEntries = Array.from(serviceDateMap.values()).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+
     return {
-      byService: Array.from(serviceMap.entries()).map(([service, data]) => ({
-        service,
+      byService: sortedEntries.map((data) => ({
+        service: data.label,
         Yes: data.Yes,
         null: data.null,
       })),

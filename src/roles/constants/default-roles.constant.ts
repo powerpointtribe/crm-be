@@ -22,6 +22,8 @@ export interface DefaultRoleConfig {
   isSystemRole: boolean;
   colorCode?: string;
   permissions: string[]; // Permission names. Special values: '*' = all, 'view:*' = all view permissions
+  excludePermissions?: string[]; // Permission prefixes to exclude from wildcard expansion (e.g. 'finance:' excludes all finance except view)
+  excludeExactPermissions?: string[]; // Exact permission names to exclude even if they pass the view filter
 }
 
 export const DEFAULT_ROLES: DefaultRoleConfig[] = [
@@ -35,6 +37,8 @@ export const DEFAULT_ROLES: DefaultRoleConfig[] = [
     isSystemRole: true,
     colorCode: '#EF4444',
     permissions: ['*'], // All permissions (will be handled specially in seeder)
+    excludePermissions: ['finance:'], // Exclude non-view finance permissions; only scoped view permissions (e.g. view-my-requisitions) are kept
+    excludeExactPermissions: ['finance:view-requisitions', 'finance:view-dashboard', 'finance:view-reports'], // Also exclude these broad-access view permissions
   },
   {
     name: 'Admin',
@@ -46,6 +50,42 @@ export const DEFAULT_ROLES: DefaultRoleConfig[] = [
     isSystemRole: true,
     colorCode: '#F59E0B',
     permissions: ['view:*'], // All view/read-only permissions (handled by seeder)
+  },
+  {
+    name: 'Campus Administrator',
+    slug: 'campus-administrator',
+    displayName: 'Campus Administrator',
+    description:
+      'Administrator with view access to all system data plus edit rights for members, service reports, and first timers.',
+    level: 85,
+    isSystemRole: true,
+    colorCode: '#3B82F6',
+    permissions: [
+      'view:*',
+      // Members edit permissions
+      'members:update',
+      'members:update-own-profile',
+      'members:update-status',
+      'members:update-roles',
+      'members:assign-district',
+      'members:assign-unit',
+      'members:assign-ministry',
+      'members:update-spiritual-journey',
+      // Service reports permissions
+      'service-reports:create',
+      'service-reports:submit',
+      'service-reports:update',
+      'service-reports:update-any',
+      'service-reports:approve',
+      'service-reports:reject',
+      'service-reports:delete',
+      // First timers edit permissions
+      'first-timers:update',
+      'first-timers:assign',
+      'first-timers:update-follow-up',
+      'first-timers:add-call-report',
+      'first-timers:update-integration-stage',
+    ],
   },
 ];
 
@@ -60,7 +100,7 @@ export const DEFAULT_ROLES: DefaultRoleConfig[] = [
  *   "name": "Senior Pastor",
  *   "slug": "senior-pastor",
  *   "displayName": "Senior Pastor",
- *   "description": "Senior Pastor with view access to all data across all branches. Can approve requisitions.",
+ *   "description": "Senior Pastor with view access to all data across all campuses. Can approve requisitions.",
  *   "level": 80,
  *   "isSystemRole": false,
  *   "colorCode": "#8B5CF6",

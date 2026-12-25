@@ -102,7 +102,8 @@ export class RolesService {
       .find(query)
       .populate('permissions')
       .populate('parentRole')
-      .sort({ level: -1, name: 1 });
+      .sort({ level: -1, name: 1 })
+      .limit(100);
   }
 
   /**
@@ -178,9 +179,9 @@ export class RolesService {
       throw new NotFoundException(`Role with ID '${id}' not found`);
     }
 
-    // Prevent modification of system roles
-    if (role.isSystemRole) {
-      throw new ForbiddenException('System roles cannot be modified');
+    // Prevent renaming system roles (but allow permission/module updates by super admin)
+    if (role.isSystemRole && updateRoleDto.name && updateRoleDto.name !== role.name) {
+      throw new ForbiddenException('System role names cannot be changed');
     }
 
     // Check if new name conflicts with existing
@@ -204,15 +205,13 @@ export class RolesService {
     // Handle module-based permission updates
     let finalPermissionIds: string[] | undefined = updateRoleDto.permissions;
 
-    if (updateRoleDto.modules !== undefined) {
-      // Validate modules if provided
-      if (updateRoleDto.modules.length > 0) {
-        const validation = this.modulePermissionsService.validateModules(updateRoleDto.modules);
-        if (!validation.valid) {
-          throw new BadRequestException(
-            `Invalid modules: ${validation.invalidModules.join(', ')}`,
-          );
-        }
+    if (updateRoleDto.modules !== undefined && updateRoleDto.modules.length > 0) {
+      // Validate modules
+      const validation = this.modulePermissionsService.validateModules(updateRoleDto.modules);
+      if (!validation.valid) {
+        throw new BadRequestException(
+          `Invalid modules: ${validation.invalidModules.join(', ')}`,
+        );
       }
 
       // Get view permission IDs for the new modules
@@ -236,10 +235,15 @@ export class RolesService {
       await this.validatePermissions(finalPermissionIds);
     }
 
-    // Build update object
+    // Build update object — exclude permissions and modules if not explicitly changing them
     const updateData: any = { ...updateRoleDto };
-    if (finalPermissionIds !== undefined) {
+    delete updateData.modules; // modules is a derived field, not stored directly
+
+    if (finalPermissionIds !== undefined && finalPermissionIds.length > 0) {
       updateData.permissions = finalPermissionIds.map((id) => new Types.ObjectId(id));
+    } else if (!updateRoleDto.permissions) {
+      // Don't touch permissions if none were explicitly provided
+      delete updateData.permissions;
     }
 
     const updatedRole = await this.roleModel
@@ -269,13 +273,6 @@ export class RolesService {
 
     if (!role) {
       throw new NotFoundException(`Role with ID '${roleId}' not found`);
-    }
-
-    // Prevent modification of system roles
-    if (role.isSystemRole) {
-      throw new ForbiddenException(
-        'System role permissions cannot be modified',
-      );
     }
 
     // Validate all permissions exist
@@ -316,13 +313,6 @@ export class RolesService {
 
     if (!role) {
       throw new NotFoundException(`Role with ID '${roleId}' not found`);
-    }
-
-    // Prevent modification of system roles
-    if (role.isSystemRole) {
-      throw new ForbiddenException(
-        'System role permissions cannot be modified',
-      );
     }
 
     // Validate all permissions exist
@@ -369,13 +359,6 @@ export class RolesService {
 
     if (!role) {
       throw new NotFoundException(`Role with ID '${roleId}' not found`);
-    }
-
-    // Prevent modification of system roles
-    if (role.isSystemRole) {
-      throw new ForbiddenException(
-        'System role permissions cannot be modified',
-      );
     }
 
     // Remove specified permissions
@@ -456,6 +439,16 @@ export class RolesService {
     );
 
     return uniquePermissions;
+  }
+
+  async findRoleIdsByPermission(permissionName: string): Promise<Types.ObjectId[]> {
+    const permission = await this.permissionsService.findByName(permissionName).catch(() => null);
+    if (!permission) return [];
+    const roles = await this.roleModel
+      .find({ permissions: (permission as any)._id, isActive: true })
+      .select('_id')
+      .lean();
+    return roles.map((r) => r._id);
   }
 
   /**

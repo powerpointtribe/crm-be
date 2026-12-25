@@ -59,7 +59,7 @@ export class UserPermissionsService {
       const permissionDocs = await this.permissionModel.find({
         _id: { $in: role.permissions },
         isActive: true,
-      });
+      }).limit(500);
 
       for (const perm of permissionDocs) {
         rolePermissions.add(perm.name);
@@ -79,7 +79,7 @@ export class UserPermissionsService {
         const parentPermissionDocs = await this.permissionModel.find({
           _id: { $in: parentRole.permissions },
           isActive: true,
-        });
+        }).limit(500);
 
         for (const perm of parentPermissionDocs) {
           rolePermissions.add(perm.name);
@@ -183,7 +183,7 @@ export class UserPermissionsService {
     const rolesWithPermission = await this.roleModel.find({
       permissions: permission._id,
       isActive: true,
-    });
+    }).limit(100);
 
     const roleIds = rolesWithPermission.map((role) => role._id);
 
@@ -191,7 +191,7 @@ export class UserPermissionsService {
     const childRoles = await this.roleModel.find({
       parentRole: { $in: roleIds },
       isActive: true,
-    });
+    }).limit(100);
 
     const allRoleIds = [...roleIds, ...childRoles.map((role) => role._id)];
 
@@ -210,6 +210,7 @@ export class UserPermissionsService {
       .find(query)
       .populate('role', 'name displayName')
       .populate('branch', 'name')
+      .limit(5000)
       .exec();
   }
 }

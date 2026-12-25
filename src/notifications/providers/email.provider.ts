@@ -127,7 +127,12 @@ export class EmailProvider {
       throw new Error('ZEPTOMAIL_API_KEY is required');
     }
     const url = 'https://api.zeptomail.com/v1.1/email';
-    this.zeptoClient = new SendMailClient({ url, token: apiKey });
+    // The Send Mail API expects the token in `Zoho-enczapikey <key>` form.
+    // Add the prefix defensively so a bare key (also used for SMTP) still works.
+    const token = /^Zoho-enczapikey/i.test(apiKey)
+      ? apiKey
+      : `Zoho-enczapikey ${apiKey}`;
+    this.zeptoClient = new SendMailClient({ url, token });
     this.logger.log('ZeptoMail client initialized successfully');
   }
 
@@ -180,6 +185,14 @@ export class EmailProvider {
     subject: string;
     html: string;
     from?: string;
+    cc?: string[];
+    bcc?: string[];
+    replyTo?: string;
+    attachments?: Array<{
+      filename: string;
+      content: Buffer | string; // Buffer or base64 string
+      contentType?: string;
+    }>;
   }): Promise<any> {
     if (this.emailProvider === 'sendgrid') {
       return this.sendEmailWithSendGrid(options);
@@ -250,8 +263,7 @@ export class EmailProvider {
     const recipients = Array.isArray(options.to) ? options.to : [options.to];
     const defaultSender =
       this.configService.get<string>('SENDER_EMAIL') || 'hello@comtrova.com';
-    const fromEmail =
-      options.from || `The Powerpoint Tribe <${defaultSender}>`;
+    const fromEmail = options.from || `The Powerpoint Tribe <${defaultSender}>`;
 
     this.logger.log(
       `[SendGrid] Attempting to send email to: ${recipients.join(', ')}`,
@@ -296,12 +308,13 @@ export class EmailProvider {
     subject: string;
     html: string;
     from?: string;
+    cc?: string[];
+    bcc?: string[];
   }): Promise<any> {
     const recipients = Array.isArray(options.to) ? options.to : [options.to];
     const defaultSender =
       this.configService.get<string>('SENDER_EMAIL') || 'hello@comtrova.com';
-    const fromEmail =
-      options.from || `The Powerpoint Tribe <${defaultSender}>`;
+    const fromEmail = options.from || `The Powerpoint Tribe <${defaultSender}>`;
 
     this.logger.log(
       `[Nodemailer] Attempting to send email to: ${recipients.join(', ')}`,
@@ -310,12 +323,14 @@ export class EmailProvider {
     this.logger.log(`From: ${fromEmail}`);
 
     try {
-      const mailOptions = {
+      const mailOptions: any = {
         from: fromEmail,
         to: recipients.join(', '),
         subject: options.subject,
         html: options.html,
       };
+      if (options.cc?.length) mailOptions.cc = options.cc.join(', ');
+      if (options.bcc?.length) mailOptions.bcc = options.bcc.join(', ');
 
       this.logger.debug(
         'Nodemailer email payload:',
@@ -349,30 +364,87 @@ export class EmailProvider {
     }
   }
 
+  /**
+   * Parse a "from" string into { name, address }. Accepts either a bare email
+   * ("info@cmithub.org") or a "Name <email>" form. Returns undefined when no
+   * from is provided so callers can fall back to the platform default.
+   */
+  private parseFrom(
+    from?: string,
+  ): { name?: string; address: string } | undefined {
+    if (!from) return undefined;
+    const match = from.match(/^\s*(.*?)\s*<\s*([^>]+)\s*>\s*$/);
+    if (match) {
+      return { name: match[1] || undefined, address: match[2].trim() };
+    }
+    return { address: from.trim() };
+  }
+
   private async sendEmailWithZeptoMailer(options: {
     to: string | string[];
     subject: string;
     html: string;
     from?: string;
+    cc?: string[];
+    replyTo?: string;
+    attachments?: Array<{
+      filename: string;
+      content: Buffer | string;
+      contentType?: string;
+    }>;
   }): Promise<any> {
     const recipients = Array.isArray(options.to) ? options.to : [options.to];
     const defaultSender =
       this.configService.get<string>('SENDER_EMAIL') || 'hello@comtrova.com';
-    const fromEmail = defaultSender;
+
+    // Honor a per-event sender when provided. options.from may be either a bare
+    // address ("info@cmithub.org") or a "Name <address>" string — parse both so
+    // the event's sender (e.g. CMIT) is used instead of the platform default.
+    const parsedFrom = this.parseFrom(options.from);
+    const fromAddress = parsedFrom?.address || defaultSender;
+    const fromName = parsedFrom?.name || 'The Powerpoint Tribe';
 
     this.logger.log(
       `[Zeptomail] Attempting to send email to: ${recipients.join(', ')}`,
     );
     this.logger.log(`Subject: ${options.subject}`);
-    this.logger.log(`From: ${fromEmail}`);
+    this.logger.log(`From: ${fromName} <${fromAddress}>`);
+
+    const attachments = options.attachments?.length
+      ? options.attachments.map((a) => ({
+          name: a.filename,
+          mime_type: a.contentType || 'application/octet-stream',
+          content: Buffer.isBuffer(a.content)
+            ? a.content.toString('base64')
+            : a.content,
+        }))
+      : undefined;
+
+    const ccList = (options.cc || []).filter(Boolean);
+
+    // Reply-To: an explicit option wins. Otherwise, emails sent from a CMIT
+    // address (@cmithub.*) route replies to the CMIT inbox — CMIT is the only
+    // event using that sender domain, so other events are unaffected and keep
+    // the default (reply goes to the sender address).
+    const senderDomain = fromAddress.split('@')[1]?.toLowerCase() || '';
+    const replyToAddress =
+      options.replyTo ||
+      (/(^|\.)cmithub\.(org|com)$/.test(senderDomain)
+        ? 'cmithub@gmail.com'
+        : undefined);
 
     const payload = {
-      from: { address: defaultSender, name: 'The Powerpoint Tribe' },
+      from: { address: fromAddress, name: fromName },
       to: recipients.map((email) => ({
         email_address: { address: email },
       })),
+      ...(ccList.length
+        ? { cc: ccList.map((email) => ({ email_address: { address: email } })) }
+        : {}),
+      ...(replyToAddress ? { reply_to: [{ address: replyToAddress }] } : {}),
       subject: options.subject,
       htmlbody: options.html,
+      ...(attachments ? { attachments } : {}),
     };
 
     try {
@@ -399,12 +471,14 @@ export class EmailProvider {
     subject: string;
     html: string;
     from?: string;
+    cc?: string[];
+    bcc?: string[];
+    replyTo?: string;
   }): Promise<any> {
     const recipients = Array.isArray(options.to) ? options.to : [options.to];
     const defaultSender =
       this.configService.get<string>('SENDER_EMAIL') || 'hello@comtrova.com';
-    const fromEmail =
-      options.from || `The Powerpoint Tribe <${defaultSender}>`;
+    const fromEmail = options.from || `The Powerpoint Tribe <${defaultSender}>`;
 
     this.logger.log(
       `[ZeptoMail SMTP] Attempting to send email to: ${recipients.join(', ')}`,
@@ -413,12 +487,14 @@ export class EmailProvider {
     this.logger.log(`From: ${fromEmail}`);
 
     try {
-      const mailOptions = {
+      const mailOptions: any = {
         from: fromEmail,
         to: recipients.join(', '),
         subject: options.subject,
         html: options.html,
       };
+      if (options.cc?.length) mailOptions.cc = options.cc.join(', ');
+      if (options.bcc?.length) mailOptions.bcc = options.bcc.join(', ');
 
       const result = await this.nodemailerTransporter.sendMail(mailOptions);
 
@@ -491,8 +567,7 @@ export class EmailProvider {
   }): Promise<any> {
     const defaultSender =
       this.configService.get<string>('SENDER_EMAIL') || 'hello@comtrova.com';
-    const fromEmail =
-      options.from || `The Powerpoint Tribe <${defaultSender}>`;
+    const fromEmail = options.from || `The Powerpoint Tribe <${defaultSender}>`;
 
     const emails = options.recipients.map((recipient) => ({
       to: recipient.email,
@@ -524,8 +599,7 @@ export class EmailProvider {
   }): Promise<any> {
     const defaultSender =
       this.configService.get<string>('SENDER_EMAIL') || 'hello@comtrova.com';
-    const fromEmail =
-      options.from || `The Powerpoint Tribe <${defaultSender}>`;
+    const fromEmail = options.from || `The Powerpoint Tribe <${defaultSender}>`;
 
     this.logger.log(
       `[Nodemailer] Sending bulk email to ${options.recipients.length} recipients`,
@@ -598,8 +672,7 @@ export class EmailProvider {
   }): Promise<any> {
     const defaultSender =
       this.configService.get<string>('SENDER_EMAIL') || 'hello@comtrova.com';
-    const fromEmail =
-      options.from || `The Powerpoint Tribe <${defaultSender}>`;
+    const fromEmail = options.from || `The Powerpoint Tribe <${defaultSender}>`;
 
     this.logger.log(
       `[Zeptomail] Sending bulk email to ${options.recipients.length} recipients`,
@@ -667,8 +740,7 @@ export class EmailProvider {
   }): Promise<any> {
     const defaultSender =
       this.configService.get<string>('SENDER_EMAIL') || 'hello@comtrova.com';
-    const fromEmail =
-      options.from || `The Powerpoint Tribe <${defaultSender}>`;
+    const fromEmail = options.from || `The Powerpoint Tribe <${defaultSender}>`;
 
     this.logger.log(
       `[ZeptoMail SMTP] Sending bulk email to ${options.recipients.length} recipients`,

@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -13,6 +14,7 @@ import {
   InvitationStatus,
 } from './schemas/user-invitation.schema';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
+import { CreateOperationalInvitationDto } from './dto/create-operational-invitation.dto';
 import { RevokeInvitationDto } from './dto/revoke-invitation.dto';
 import { UpdateInvitationRoleDto } from './dto/update-invitation-role.dto';
 import { InvitationQueryDto } from './dto/invitation-query.dto';
@@ -20,9 +22,12 @@ import { Member, MemberDocument } from '../members/schemas/member.schema';
 import { Role, RoleDocument } from '../roles/schemas/role.schema';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { QueueService } from '../queue/queue.service';
+import { AccountType } from '../common/enums/account-type.enum';
 
 @Injectable()
 export class UserInvitationsService {
+  private readonly logger = new Logger(UserInvitationsService.name);
+
   constructor(
     @InjectModel(UserInvitation.name)
     private invitationModel: Model<UserInvitationDocument>,
@@ -40,9 +45,10 @@ export class UserInvitationsService {
    */
   private generateTemporaryPassword(): string {
     const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+    const bytes = require('crypto').randomBytes(12);
     let password = '';
     for (let i = 0; i < 12; i++) {
-      password += charset.charAt(Math.floor(Math.random() * charset.length));
+      password += charset.charAt(bytes[i] % charset.length);
     }
     return password;
   }
@@ -85,16 +91,16 @@ export class UserInvitationsService {
 
     // Validate branch exists
     if (!Types.ObjectId.isValid(createInvitationDto.branchId)) {
-      throw new BadRequestException('Invalid branch ID');
+      throw new BadRequestException('Invalid campus ID');
     }
 
     const branch = await this.branchModel.findById(createInvitationDto.branchId);
     if (!branch) {
-      throw new NotFoundException('Branch not found');
+      throw new NotFoundException('Campus not found');
     }
 
     if (!branch.isActive) {
-      throw new BadRequestException('Cannot assign to inactive branch');
+      throw new BadRequestException('Cannot assign to inactive campus');
     }
 
     // Check for existing pending invitation for this member
@@ -121,12 +127,14 @@ export class UserInvitationsService {
 
     // Set the member's password using findByIdAndUpdate to avoid full document validation
     // Also set branch if not already set (for legacy members)
+    // Set mustChangePassword to force password change on first login
     await this.memberModel.findByIdAndUpdate(
       createInvitationDto.memberId,
       {
         $set: {
           password: hashedPassword,
           isActive: true,
+          mustChangePassword: true,
           ...(member.branch ? {} : { branch: createInvitationDto.branchId }),
         },
       },
@@ -163,13 +171,115 @@ export class UserInvitationsService {
         },
       });
     } catch (error) {
-      console.error('Failed to queue invitation email:', error);
+      this.logger.error('Failed to queue invitation email', error);
       // Don't fail the invitation creation if queueing fails
     }
 
     return invitation.populate(['member', 'role', 'branch', 'invitedBy']);
   }
 
+  /**
+   * Create an operational user and send invitation in one step.
+   * Creates a minimal Member record (accountType: 'operational') and an invitation.
+   */
+  async createOperationalUser(
+    dto: CreateOperationalInvitationDto,
+    invitedById: string,
+  ): Promise<UserInvitation> {
+    // 1. Check email uniqueness
+    const existingMember = await this.memberModel.findOne({
+      email: dto.email.toLowerCase().trim(),
+    });
+    if (existingMember) {
+      throw new ConflictException('A user with this email already exists');
+    }
+
+    // 2. Validate role exists and is active
+    if (!Types.ObjectId.isValid(dto.roleId)) {
+      throw new BadRequestException('Invalid role ID');
+    }
+    const role = await this.roleModel.findById(dto.roleId);
+    if (!role) {
+      throw new NotFoundException('Role not found');
+    }
+    if (!role.isActive) {
+      throw new BadRequestException('Cannot assign inactive role');
+    }
+
+    // 3. Validate branch exists and is active
+    if (!Types.ObjectId.isValid(dto.branchId)) {
+      throw new BadRequestException('Invalid campus ID');
+    }
+    const branch = await this.branchModel.findById(dto.branchId);
+    if (!branch) {
+      throw new NotFoundException('Campus not found');
+    }
+    if (!branch.isActive) {
+      throw new BadRequestException('Cannot assign to inactive campus');
+    }
+
+    // 4. Generate temporary password
+    const temporaryPassword = this.generateTemporaryPassword();
+    const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
+
+    // 5. Create minimal Member record with accountType: 'operational'
+    const memberDoc = await this.memberModel.create({
+      firstName: dto.firstName.trim(),
+      lastName: dto.lastName.trim(),
+      email: dto.email.toLowerCase().trim(),
+      password: hashedPassword,
+      accountType: AccountType.OPERATIONAL,
+      isActive: true,
+      mustChangePassword: true,
+      role: new Types.ObjectId(dto.roleId),
+      branch: new Types.ObjectId(dto.branchId),
+      assignedDistricts: (dto.assignedDistricts || []).map(
+        (id) => new Types.ObjectId(id),
+      ),
+    });
+
+    // 6. Create invitation with 7-day expiration
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+
+    const invitation = new this.invitationModel({
+      member: memberDoc._id,
+      role: new Types.ObjectId(dto.roleId),
+      branch: new Types.ObjectId(dto.branchId),
+      assignedDistricts: (dto.assignedDistricts || []).map(
+        (id) => new Types.ObjectId(id),
+      ),
+      temporaryPassword: hashedPassword,
+      status: InvitationStatus.PENDING,
+      invitedBy: new Types.ObjectId(invitedById),
+      expiresAt,
+      notes: dto.notes,
+    });
+
+    await invitation.save();
+
+    // 7. Queue invitation email
+    try {
+      await this.queueService.addUserInvitationEmailJob({
+        type: 'user_invitation',
+        invitationId: invitation._id.toString(),
+        memberEmail: memberDoc.email,
+        memberFirstName: memberDoc.firstName,
+        memberLastName: memberDoc.lastName,
+        roleDisplayName: role.displayName || role.name,
+        temporaryPassword,
+        metadata: {
+          invitedById,
+          accountType: AccountType.OPERATIONAL,
+          notes: dto.notes,
+        },
+      });
+    } catch (error) {
+      this.logger.error('Failed to queue operational invitation email', error);
+    }
+
+    return invitation.populate(['member', 'role', 'branch', 'invitedBy']);
+  }
 
   /**
    * Find all invitations with filters and pagination
@@ -305,6 +415,7 @@ export class UserInvitationsService {
         $set: {
           password: hashedPassword,
           isActive: true,
+          mustChangePassword: true,
         },
       },
       { runValidators: false },
@@ -324,7 +435,7 @@ export class UserInvitationsService {
         temporaryPassword,
       });
     } catch (error) {
-      console.error('Failed to queue invitation resend email:', error);
+      this.logger.error('Failed to queue invitation resend email', error);
       // Don't fail the resend if queueing fails
     }
 
@@ -481,8 +592,67 @@ export class UserInvitationsService {
       this.memberModel
         .find(query)
         .populate('role', 'name displayName')
-        .select('firstName lastName email phone isActive role lastLogin')
+        .populate('additionalRoles', 'name displayName')
+        .select('firstName lastName email phone isActive role additionalRoles lastLogin accountType')
         .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .exec(),
+      this.memberModel.countDocuments(query),
+    ]);
+
+    return {
+      data,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  /**
+   * Get all deactivated users (members who had platform access but were deactivated)
+   */
+  async getDeactivatedUsers(options?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }): Promise<{
+    data: MemberDocument[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  }> {
+    const { page = 1, limit = 10, search = '' } = options || {};
+
+    const query: any = {
+      isActive: false,
+      role: { $ne: null },
+    };
+
+    if (search) {
+      query.$or = [
+        { firstName: { $regex: search, $options: 'i' } },
+        { lastName: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } },
+      ];
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [data, total] = await Promise.all([
+      this.memberModel
+        .find(query)
+        .populate('role', 'name displayName')
+        .select(
+          'firstName lastName email phone isActive role lastLogin accountType updatedAt',
+        )
+        .sort({ updatedAt: -1 })
         .skip(skip)
         .limit(limit)
         .exec(),

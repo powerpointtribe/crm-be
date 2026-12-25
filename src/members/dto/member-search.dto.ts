@@ -15,7 +15,7 @@ import { MembershipStatus } from '../../common/enums/member-status.enum';
 
 export class MemberSearchDto extends SearchDto {
   @ApiPropertyOptional({
-    description: 'Filter by branch ID (only for users with branches:view-all permission)',
+    description: 'Filter by campus ID (only for users with branches:view-all permission)',
   })
   @IsOptional()
   @IsMongoId()
@@ -44,6 +44,14 @@ export class MemberSearchDto extends SearchDto {
   @IsOptional()
   @IsEnum(['single', 'married', 'divorced', 'widowed'])
   maritalStatus?: string;
+
+  @ApiPropertyOptional({
+    description: 'Filter by leadership role in groups',
+    enum: ['unit_head', 'district_pastor', 'ministry_director'],
+  })
+  @IsOptional()
+  @IsString()
+  leadershipRole?: string;
 
   @ApiPropertyOptional({ description: 'Filter by district ID' })
   @IsOptional()
@@ -95,4 +103,11 @@ export class MemberSearchDto extends SearchDto {
   @Min(1)
   @Max(12)
   birthdayMonth?: number;
+
+  @ApiPropertyOptional({
+    description: 'Filter members whose role grants this permission (e.g. first-timers:view)',
+  })
+  @IsOptional()
+  @IsString()
+  hasPermission?: string;
 }

@@ -15,7 +15,11 @@ import {
   BadRequestException,
   ConflictException,
   Request,
+  Res,
+  Header,
+  Logger,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Express } from 'express';
 import {
@@ -39,6 +43,7 @@ import { BulkUploadResultDto } from './dto/bulk-upload-first-timer.dto';
 import { CreateCallReportDto } from './dto/create-call-report.dto';
 import { UpdateIntegrationStageDto } from './dto/update-integration-stage.dto';
 import { IntegrateFirstTimerDto } from './dto/integrate-first-timer.dto';
+import { UpdateFirstTimerDto } from './dto/update-first-timer.dto';
 import { CSVParserUtil } from '../common/utils/csv-parser.util';
 import { QueueService } from '../queue/queue.service';
 import { JobType } from '../common/interfaces/queue-job.interface';
@@ -64,12 +69,42 @@ import { BranchFilterContext } from '../common/services/branch-access.service';
 @UseInterceptors(AuditLogInterceptor)
 @Controller('first-timers')
 export class FirstTimersController {
+  private readonly logger = new Logger(FirstTimersController.name);
+
   constructor(
     private readonly firstTimersService: FirstTimersService,
     private readonly callReportsService: CallReportsService,
     private readonly queueService: QueueService,
     private readonly userPermissionsService: UserPermissionsService,
   ) {}
+
+  /**
+   * Get the effective branch ID for filtering.
+   * Returns undefined if user can view all branches (no filtering needed).
+   * Returns the user's branch ID if they are branch-scoped.
+   */
+  private async getUserBranchId(user: any): Promise<string | undefined> {
+    const roleId = user.role?._id || user.role;
+    const result = await this.userPermissionsService.getUserPermissions(roleId);
+    const allPermissions = [...result.permissions];
+
+    // Also check additional roles
+    if (user.additionalRoles && Array.isArray(user.additionalRoles)) {
+      for (const addRole of user.additionalRoles) {
+        const addRoleId = addRole._id || addRole;
+        try {
+          const addResult = await this.userPermissionsService.getUserPermissions(addRoleId);
+          allPermissions.push(...addResult.permissions);
+        } catch {}
+      }
+    }
+
+    if (allPermissions.includes('branches:view-all')) {
+      return undefined; // Can see all branches
+    }
+    const branchId = user.branch?._id || user.branch;
+    return branchId?.toString();
+  }
 
   @Get('public/form-config')
   @Public()
@@ -133,26 +168,26 @@ export class FirstTimersController {
   @ApiOperation({
     summary: 'Get branch-specific public registration form configuration',
   })
-  @ApiParam({ name: 'slug', description: 'Branch slug (e.g., lagos-mainland)' })
+  @ApiParam({ name: 'slug', description: 'Campus slug (e.g., lagos-mainland)' })
   @ApiResponse({
     status: 200,
-    description: 'Branch-specific form configuration retrieved successfully',
+    description: 'Campus-specific form configuration retrieved successfully',
   })
   @ApiResponse({
     status: 404,
-    description: 'Branch not found',
+    description: 'Campus not found',
   })
   async getBranchFormConfig(@Param('slug') slug: string) {
     const branchConfig =
       await this.firstTimersService.getBranchFormConfig(slug);
 
     if (!branchConfig) {
-      return ResponseUtil.error('Branch not found');
+      return ResponseUtil.error('Campus not found');
     }
 
     return ResponseUtil.success(
       branchConfig,
-      'Branch form configuration retrieved successfully',
+      'Campus form configuration retrieved successfully',
     );
   }
 
@@ -163,10 +198,10 @@ export class FirstTimersController {
     summary:
       'Register a new first-time visitor via branch-specific form (Public endpoint)',
   })
-  @ApiParam({ name: 'slug', description: 'Branch slug (e.g., lagos-mainland)' })
+  @ApiParam({ name: 'slug', description: 'Campus slug (e.g., lagos-mainland)' })
   @ApiResponse({
     status: 201,
-    description: 'First-timer registered successfully with branch assignment',
+    description: 'First-timer registered successfully with campus assignment',
   })
   @ApiResponse({
     status: 400,
@@ -174,7 +209,7 @@ export class FirstTimersController {
   })
   @ApiResponse({
     status: 404,
-    description: 'Branch not found',
+    description: 'Campus not found',
   })
   async createPublicWithBranch(
     @Param('slug') slug: string,
@@ -184,7 +219,7 @@ export class FirstTimersController {
       // Verify branch exists and get branch ID
       const branch = await this.firstTimersService.getBranchBySlug(slug);
       if (!branch) {
-        throw new BadRequestException(`Branch with slug '${slug}' not found`);
+        throw new BadRequestException(`Campus with slug '${slug}' not found`);
       }
 
       const existingDuplicate =
@@ -202,7 +237,7 @@ export class FirstTimersController {
       // Create first timer with branch assignment
       const firstTimer = await this.firstTimersService.createWithBranch(
         createFirstTimerDto,
-        branch._id as string,
+        branch._id.toString(),
       );
 
       return ResponseUtil.success(
@@ -224,7 +259,7 @@ export class FirstTimersController {
       ) {
         throw error;
       }
-      console.error('Error in createPublicWithBranch:', error);
+      this.logger.error('Error in createPublicWithBranch', error);
       throw new BadRequestException(
         'We encountered an issue while processing your registration. Please try again.',
       );
@@ -262,8 +297,6 @@ export class FirstTimersController {
       // Convert public DTO to internal DTO and add metadata
       // Extract only the relevant properties and ignore the ones that should be handled internally
       const {
-        dateOfBirth,
-        occupation,
         serviceType,
         status,
         converted,
@@ -286,7 +319,7 @@ export class FirstTimersController {
 
       const internalDto: CreateFirstTimerDto = {
         ...relevantData,
-        dateOfVisit: new Date().toISOString().split('T')[0], // Set to today
+        dateOfVisit: new Date().toISOString().split('T')[0],
         interestedInJoining: validInterestedInJoining,
         notes: createFirstTimerDto.notes
           ? `[PUBLIC DOMAIN] ${createFirstTimerDto.notes}`
@@ -315,7 +348,7 @@ export class FirstTimersController {
       }
 
       // Log the error for debugging
-      console.error('Error in createPublic:', error);
+      this.logger.error('Error in createPublic', error);
 
       // For other errors, return a user-friendly error response
       throw new BadRequestException(
@@ -410,8 +443,18 @@ export class FirstTimersController {
     status: 200,
     description: 'First-timer stats retrieved successfully',
   })
-  async getFirstTimerStats() {
-    const stats = await this.firstTimersService.getFirstTimerStats();
+  async getFirstTimerStats(
+    @CurrentUser() user: any,
+    @Query('branchId') branchId?: string,
+  ) {
+    // getUserBranchId returns the user's own branch, or undefined if they can
+    // view all branches. Non view-all users are always locked to their own
+    // branch; the optional branchId query param is only honored for users who
+    // can view all branches (e.g. switching the campus on the dashboard).
+    const userBranchId = await this.getUserBranchId(user);
+    const effectiveBranchId = userBranchId ?? (branchId || undefined);
+    const stats =
+      await this.firstTimersService.getFirstTimerStats(effectiveBranchId);
     return ResponseUtil.success(
       stats,
       'First-timer stats retrieved successfully',
@@ -430,8 +473,10 @@ export class FirstTimersController {
   async getReportStatistics(
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
+    @CurrentUser() user: any,
   ) {
-    const stats = await this.firstTimersService.getReportStatistics(startDate, endDate);
+    const branchId = await this.getUserBranchId(user);
+    const stats = await this.firstTimersService.getReportStatistics(startDate, endDate, branchId);
     return ResponseUtil.success(
       stats,
       'Report statistics retrieved successfully',
@@ -555,11 +600,14 @@ export class FirstTimersController {
   async getGlobalCallReportsAnalytics(
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
+    @CurrentUser() user?: any,
   ) {
+    const branchId = user ? await this.getUserBranchId(user) : undefined;
     const analytics =
       await this.callReportsService.getGlobalCallReportsAnalytics({
         fromDate: fromDate ? new Date(fromDate) : undefined,
         toDate: toDate ? new Date(toDate) : undefined,
+        branchId,
       });
     return ResponseUtil.success(
       analytics,
@@ -577,11 +625,14 @@ export class FirstTimersController {
   async getTeamPerformanceAnalytics(
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
+    @CurrentUser() user?: any,
   ) {
+    const branchId = user ? await this.getUserBranchId(user) : undefined;
     const analytics =
       await this.callReportsService.getTeamPerformanceAnalytics({
         fromDate: fromDate ? new Date(fromDate) : undefined,
         toDate: toDate ? new Date(toDate) : undefined,
+        branchId,
       });
     return ResponseUtil.success(
       analytics,
@@ -671,8 +722,9 @@ export class FirstTimersController {
     status: 200,
     description: 'Archive statistics retrieved successfully',
   })
-  async getArchiveStats() {
-    const stats = await this.firstTimersService.getArchiveStats();
+  async getArchiveStats(@CurrentUser() user: any) {
+    const branchId = await this.getUserBranchId(user);
+    const stats = await this.firstTimersService.getArchiveStats(branchId);
     return ResponseUtil.success(stats, 'Archive statistics retrieved successfully');
   }
 
@@ -704,9 +756,38 @@ export class FirstTimersController {
     status: 200,
     description: 'Ready for integration count retrieved successfully',
   })
-  async getReadyForIntegrationCount() {
-    const count = await this.firstTimersService.getReadyForIntegrationCount();
+  async getReadyForIntegrationCount(@CurrentUser() user: any) {
+    const branchId = await this.getUserBranchId(user);
+    const count = await this.firstTimersService.getReadyForIntegrationCount(branchId);
     return ResponseUtil.success({ count }, 'Ready for integration count retrieved successfully');
+  }
+
+  @Get('export')
+  @RequirePermission(FirstTimersPermission.EXPORT_FIRST_TIMERS)
+  @ApiOperation({ summary: 'Export first-timers as CSV with selectable fields' })
+  @ApiQuery({ name: 'fields', required: false, description: 'Comma-separated field names to include' })
+  @ApiResponse({ status: 200, description: 'CSV file downloaded' })
+  async exportFirstTimers(
+    @Query() searchDto: FirstTimerSearchDto,
+    @Query('fields') fields: string,
+    @CurrentUser() user: any,
+    @Res() res: Response,
+  ) {
+    const branchFilterContext = await this.buildBranchFilterContext(user);
+    const selectedFields = fields
+      ? fields.split(',').map((f) => f.trim()).filter(Boolean)
+      : [];
+
+    const csv = await this.firstTimersService.exportForCSV(
+      searchDto,
+      selectedFields,
+      branchFilterContext,
+    );
+
+    const filename = `first-timers-export-${new Date().toISOString().split('T')[0]}.csv`;
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(csv);
   }
 
   @Get(':id')
@@ -747,7 +828,7 @@ export class FirstTimersController {
   })
   async update(
     @Param('id') id: string,
-    @Body() updateFirstTimerDto: Partial<FirstTimer>,
+    @Body() updateFirstTimerDto: UpdateFirstTimerDto,
     @CurrentUser() user: any,
   ) {
     const firstTimer = await this.firstTimersService.update(
@@ -1069,8 +1150,8 @@ export class FirstTimersController {
         }
       } catch (error: any) {
         // Log error but don't fail the assignment
-        console.error(
-          `Failed to send notification to member ${memberId}:`,
+        this.logger.error(
+          `Failed to send notification to member ${memberId}`,
           error.message,
         );
       }
@@ -1450,15 +1531,26 @@ export class FirstTimersController {
 
     // Send notification to users with the RECEIVE_READY_FOR_INTEGRATION_NOTIFICATION permission
     try {
-      await this.queueService.addJob('ready-for-integration-notification', {
-        firstTimerId: id,
-        firstTimerName: `${firstTimer.firstName} ${firstTimer.lastName}`,
-        markedBy: `${user.firstName} ${user.lastName}`,
-        markedAt: new Date().toISOString(),
-      });
+      const branchId = user.branch?._id?.toString() || user.branch?.toString();
+      const recipients = await this.userPermissionsService.getMembersWithPermission(
+        FirstTimersPermission.RECEIVE_READY_FOR_INTEGRATION_NOTIFICATION,
+        branchId,
+      );
+      const recipientList = recipients
+        .filter((r) => r.email)
+        .map((r) => ({ email: r.email, name: `${r.firstName || ''} ${r.lastName || ''}`.trim() }));
+
+      if (recipientList.length > 0) {
+        await this.queueService.addJob('ready-for-integration-notification', {
+          firstTimerId: id,
+          firstTimerName: `${firstTimer.firstName} ${firstTimer.lastName}`,
+          markedBy: `${user.firstName} ${user.lastName}`,
+          markedAt: new Date().toISOString(),
+          recipients: recipientList,
+        });
+      }
     } catch (error) {
-      // Log error but don't fail the main operation
-      console.error('Failed to queue ready for integration notification:', error);
+      this.logger.error('Failed to queue ready for integration notification', error);
     }
 
     return ResponseUtil.success(

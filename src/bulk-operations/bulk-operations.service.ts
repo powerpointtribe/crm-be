@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
@@ -40,6 +41,8 @@ interface BulkOperationStats {
 
 @Injectable()
 export class BulkOperationsService {
+  private readonly logger = new Logger(BulkOperationsService.name);
+
   private templates = {
     members: {
       headers: [
@@ -502,7 +505,7 @@ export class BulkOperationsService {
           );
         }
         return await this.groupsService.update(
-          existingGroup._id as string,
+          existingGroup._id.toString(),
           groupData,
         );
       default:
@@ -540,7 +543,7 @@ export class BulkOperationsService {
           );
         }
         return await this.firstTimersService.update(
-          existingFirstTimer._id as string,
+          existingFirstTimer._id.toString(),
           firstTimerData,
         );
       default:
@@ -570,6 +573,7 @@ export class BulkOperationsService {
           .find(finalFilters)
           .populate('district', 'name')
           .populate('unit', 'name')
+          .limit(10000)
           .lean();
         data = members.map((member) => ({
           firstName: member.firstName,
@@ -592,6 +596,7 @@ export class BulkOperationsService {
           .find(finalFilters)
           .populate('districtPastor', 'firstName lastName')
           .populate('unitHead', 'firstName lastName')
+          .limit(5000)
           .lean();
         data = groups.map((group) => ({
           name: group.name,
@@ -616,6 +621,7 @@ export class BulkOperationsService {
           .find(finalFilters)
           .populate('assignedTo', 'firstName lastName')
           .populate('invitedByMember', 'firstName lastName')
+          .limit(10000)
           .lean();
         data = firstTimers.map((ft) => ({
           firstName: ft.firstName,
@@ -836,11 +842,7 @@ export class BulkOperationsService {
     // In a real implementation, you would check user permissions
     // and filter based on district/unit access rights
 
-    console.log('Built filter query for export:', {
-      entityType,
-      filters,
-      query,
-    });
+    this.logger.debug(`Built filter query for export: ${entityType}`);
 
     return query;
   }
@@ -869,16 +871,9 @@ export class BulkOperationsService {
 
       await historyEntry.save();
 
-      console.log('Operation history recorded successfully:', {
-        entityType,
-        operation,
-        total: result.totalCount,
-        success: result.successCount,
-        errors: result.errorCount,
-        userId,
-      });
+      this.logger.log(`Operation history recorded: ${entityType}/${operation} (${result.successCount}/${result.totalCount})`);
     } catch (error) {
-      console.error('Failed to record operation history:', error);
+      this.logger.error('Failed to record operation history', error);
       // Don't throw error as this shouldn't fail the main operation
     }
   }

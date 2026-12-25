@@ -15,6 +15,9 @@ export class DashboardStatsDto {
 
   @ApiProperty({ description: 'Total number of groups/units' })
   totalGroups: number;
+
+  @ApiProperty({ description: 'Total number of events' })
+  totalEvents?: number;
 }
 
 export class RecentActivityDto {
@@ -34,6 +37,13 @@ export class RecentActivityDto {
 
   @ApiProperty({ description: 'Recent group formations' })
   recentGroups: {
+    count: number;
+    percentage: number;
+    trend: 'up' | 'down' | 'stable';
+  };
+
+  @ApiProperty({ description: 'Recent events created' })
+  recentEvents?: {
     count: number;
     percentage: number;
     trend: 'up' | 'down' | 'stable';
@@ -93,8 +103,8 @@ export class DateRangeDto {
 }
 
 export class DashboardScopeDto {
-  @ApiProperty({ description: 'Scope type: full (all data), module-limited (filtered by accessible modules)' })
-  type: 'full' | 'module-limited';
+  @ApiProperty({ description: 'Scope type: full (all data), module-limited (filtered by accessible modules), leadership-scoped (filtered by district/unit/ministry)' })
+  type: 'full' | 'module-limited' | 'leadership-scoped';
 
   @ApiProperty({ description: 'List of accessible modules for this user' })
   accessibleModules: string[];

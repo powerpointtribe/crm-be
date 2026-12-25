@@ -18,6 +18,7 @@ import {
   FormFieldConfigSchema,
 } from './schemas/form-field-config.schema';
 import { ActionToken, ActionTokenSchema } from './schemas/action-token.schema';
+import { Counter, CounterSchema } from './schemas/counter.schema';
 import { Group, GroupSchema } from '../groups/schemas/group.schema';
 import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
 import { Member, MemberSchema } from '../members/schemas/member.schema';
@@ -35,6 +36,7 @@ import { QueueModule } from '../queue/queue.module';
       { name: ExpenseCategory.name, schema: ExpenseCategorySchema },
       { name: FormFieldConfig.name, schema: FormFieldConfigSchema },
       { name: ActionToken.name, schema: ActionTokenSchema },
+      { name: Counter.name, schema: CounterSchema },
       { name: Group.name, schema: GroupSchema },
       { name: Branch.name, schema: BranchSchema },
       { name: Member.name, schema: MemberSchema },

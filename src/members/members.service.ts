@@ -28,11 +28,12 @@ import {
   PaginatedResult,
   createPaginatedResult,
 } from '../common/utils/pagination.util';
-import { QueryBuilder } from '../common/utils/query-builder.util';
+import { QueryBuilder, escapeRegex } from '../common/utils/query-builder.util';
 import { BulkOperationUtil } from '../common/utils/bulk-operation.util';
 import { BulkOperationType } from '../common/interfaces/bulk-operation.interface';
 import { MemberCSVMappingUtil } from './utils/member-csv-mapping.util';
 import { MembershipStatus } from '../common/enums/member-status.enum';
+import { AccountType } from '../common/enums/account-type.enum';
 import {
   BranchAccessService,
   BranchFilterContext,
@@ -40,6 +41,11 @@ import {
 import { RolesService } from '../roles/services/roles.service';
 import { MemberLifecycleService } from '../activity-tracker/member-lifecycle.service';
 import { generateDefaultPassword } from '../common/utils/password-generator';
+import {
+  ProfileSubmission,
+  ProfileSubmissionDocument,
+  SubmissionStatus,
+} from './schemas/profile-submission.schema';
 
 @Injectable()
 export class MembersService {
@@ -47,6 +53,7 @@ export class MembersService {
 
   constructor(
     @InjectModel(Member.name) private memberModel: Model<MemberDocument>,
+    @InjectModel(ProfileSubmission.name) private submissionModel: Model<ProfileSubmissionDocument>,
     @InjectModel(Group.name) private groupModel: Model<GroupDocument>,
     @InjectModel(Branch.name) private branchModel: Model<BranchDocument>,
     private branchAccessService: BranchAccessService,
@@ -56,23 +63,32 @@ export class MembersService {
   ) {}
 
   async create(createMemberDto: CreateMemberDto, initiatedByUserId?: string): Promise<MemberDocument> {
-    // District assignment is now optional
-    // Members can be created without district assignment and assigned later
+    // Auto-generate password if not provided
+    if (!createMemberDto.password) {
+      createMemberDto.password = generateDefaultPassword();
+    }
+
+    // Hash the password
+    const bcrypt = await import('bcryptjs');
+    createMemberDto.password = await bcrypt.hash(createMemberDto.password, 10);
 
     // Check for exact duplicate (all four fields must match)
     await this.checkForExactDuplicate(
       createMemberDto.firstName,
       createMemberDto.lastName,
       createMemberDto.email,
-      createMemberDto.phone,
+      createMemberDto.phone || '',
     );
 
     // Validate and convert dateOfBirth
-    const dateOfBirth = new Date(createMemberDto.dateOfBirth);
-    if (isNaN(dateOfBirth.getTime())) {
-      throw new BadRequestException(
-        'Invalid date format for dateOfBirth. Use YYYY-MM-DD format.',
-      );
+    let dateOfBirth: Date | undefined;
+    if (createMemberDto.dateOfBirth) {
+      dateOfBirth = new Date(createMemberDto.dateOfBirth);
+      if (isNaN(dateOfBirth.getTime())) {
+        throw new BadRequestException(
+          'Invalid date format for dateOfBirth. Use YYYY-MM-DD format.',
+        );
+      }
     }
 
     // Validate district exists and is of type 'district'
@@ -125,6 +141,7 @@ export class MembersService {
       email: createMemberDto.email.toLowerCase(),
       dateOfBirth,
       membershipStatus,
+      isActive: true,
       dateJoined: createMemberDto.dateJoined
         ? new Date(createMemberDto.dateJoined)
         : new Date(),
@@ -148,7 +165,7 @@ export class MembersService {
     // Use the provided user ID or fall back to the member's own ID
     const effectiveInitiatorId = initiatedByUserId || savedMember._id.toString();
     this.logMemberCreationEvents(savedMember, createMemberDto, effectiveInitiatorId).catch((err) => {
-      console.error('Error logging member creation events:', err);
+      this.logger.error('Error logging member creation events:', err);
     });
 
     return savedMember;
@@ -172,9 +189,9 @@ export class MembersService {
         'member-creation',
         member.dateJoined,
       );
-      console.log(`Activity logged: Member registration for ${memberId}, dateJoined: ${member.dateJoined}`);
+      this.logger.log(`Activity logged: Member registration for ${memberId}, dateJoined: ${member.dateJoined}`);
     } catch (error) {
-      console.error(`Failed to log member registration for ${memberId}:`, error);
+      this.logger.error(`Failed to log member registration for ${memberId}:`, error);
     }
 
     // 2. Log district assignment if provided
@@ -188,10 +205,10 @@ export class MembersService {
             district.name,
             initiatedBy,
           );
-          console.log(`Activity logged: District assignment for ${memberId}`);
+          this.logger.log(`Activity logged: District assignment for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log district assignment for ${memberId}:`, error);
+        this.logger.error(`Failed to log district assignment for ${memberId}:`, error);
       }
     }
 
@@ -209,10 +226,10 @@ export class MembersService {
             undefined, // no previous unit name
             true, // is first unit assignment (DC enrollment)
           );
-          console.log(`Activity logged: Unit assignment (DC enrollment) for ${memberId}`);
+          this.logger.log(`Activity logged: Unit assignment (DC enrollment) for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log unit assignment for ${memberId}:`, error);
+        this.logger.error(`Failed to log unit assignment for ${memberId}:`, error);
       }
     }
   }
@@ -262,8 +279,8 @@ export class MembersService {
   ): Promise<MemberDocument | null> {
     return this.memberModel
       .findOne({
-        firstName: { $regex: new RegExp(`^${firstName}$`, 'i') },
-        lastName: { $regex: new RegExp(`^${lastName}$`, 'i') },
+        firstName: { $regex: new RegExp(`^${escapeRegex(firstName)}$`, 'i') },
+        lastName: { $regex: new RegExp(`^${escapeRegex(lastName)}$`, 'i') },
         email: email?.toLowerCase(),
         phone: phone,
         isActive: true,
@@ -326,6 +343,7 @@ export class MembersService {
     return this.memberModel
       .find(query)
       .select('firstName lastName email phone membershipStatus dateJoined')
+      .limit(100)
       .exec();
   }
 
@@ -438,7 +456,7 @@ export class MembersService {
     const duplicateMembers = await this.memberModel.find({
       _id: { $in: duplicateMemberIds },
       isActive: true,
-    });
+    }).limit(50);
 
     if (duplicateMembers.length !== duplicateMemberIds.length) {
       throw new BadRequestException('Some duplicate members not found');
@@ -493,9 +511,81 @@ export class MembersService {
     return mergedMember;
   }
 
+  /**
+   * Build a leadership scope filter for the requesting user.
+   * If the user leads groups, only members in those groups are visible.
+   * If the user has no leadership but has district/unit, show those members.
+   * Otherwise, only show self.
+   */
+  async buildLeadershipScopeFilter(
+    userId: Types.ObjectId,
+    userDistrict?: Types.ObjectId,
+    userUnit?: Types.ObjectId,
+  ): Promise<FilterQuery<MemberDocument>> {
+    // Find groups where this user is a leader
+    // Compare against both ObjectId and String because bulk import may store as either
+    const userIdStr = userId.toString();
+    const leadGroups = await this.groupModel
+      .find({
+        $or: [
+          { districtPastor: { $in: [userId, userIdStr] } },
+          { unitHead: { $in: [userId, userIdStr] } },
+          { assistantUnitHead: { $in: [userId, userIdStr] } },
+          { ministryDirector: { $in: [userId, userIdStr] } },
+        ],
+        isActive: true,
+      })
+      .select('_id type')
+      .limit(100)
+      .lean();
+
+    if (leadGroups.length > 0) {
+      const districtIds = leadGroups
+        .filter((g) => g.type === GroupType.DISTRICT)
+        .map((g) => g._id);
+      const unitIds = leadGroups
+        .filter((g) => g.type === GroupType.UNIT)
+        .map((g) => g._id);
+      const ministryIds = leadGroups
+        .filter(
+          (g) => g.type === GroupType.MINISTRY || g.type === GroupType.COMMITTEE,
+        )
+        .map((g) => g._id);
+
+      const conditions: FilterQuery<MemberDocument>[] = [
+        { _id: userId }, // Always include self
+      ];
+      if (districtIds.length > 0) {
+        conditions.push({ district: { $in: districtIds } });
+      }
+      if (unitIds.length > 0) {
+        conditions.push({ unit: { $in: unitIds } });
+      }
+      if (ministryIds.length > 0) {
+        const ministryGroups = await this.groupModel
+          .find({ _id: { $in: ministryIds } })
+          .select('members')
+          .lean();
+        const ministryMemberIds = ministryGroups.flatMap((g) =>
+          (g.members || []).map((id) =>
+            id instanceof Types.ObjectId ? id : new Types.ObjectId(String(id)),
+          ),
+        );
+        if (ministryMemberIds.length > 0) {
+          conditions.push({ _id: { $in: ministryMemberIds } });
+        }
+      }
+      return { $or: conditions };
+    }
+
+    // Not a leader of any group - only show self
+    return { _id: userId };
+  }
+
   async findAll(
     searchDto: MemberSearchDto,
     branchFilterContext?: BranchFilterContext,
+    leadershipScopeFilter?: FilterQuery<MemberDocument>,
   ): Promise<PaginatedResult<MemberDocument>> {
     const {
       page = 1,
@@ -504,6 +594,7 @@ export class MembersService {
       sortBy = 'createdAt',
       sortOrder = 'desc',
       membershipStatus,
+      leadershipRole,
       gender,
       maritalStatus,
       districtId,
@@ -516,10 +607,14 @@ export class MembersService {
       branchId,
       hasDistrict,
       birthdayMonth,
+      hasPermission,
     } = searchDto;
 
     const skip = (page - 1) * limit;
-    let filterQuery: FilterQuery<MemberDocument> = { isActive: true };
+    let filterQuery: FilterQuery<MemberDocument> = {
+      isActive: true,
+      accountType: { $ne: AccountType.OPERATIONAL },
+    };
 
     // Apply branch filtering based on user permissions
     if (branchFilterContext) {
@@ -533,6 +628,16 @@ export class MembersService {
         effectiveContext,
         'branch',
       );
+    }
+
+    // Apply leadership scope filtering (leaders see only their group members)
+    if (leadershipScopeFilter) {
+      // Merge with existing $and or create one
+      if (filterQuery.$and) {
+        (filterQuery.$and as any[]).push(leadershipScopeFilter);
+      } else {
+        filterQuery = { $and: [filterQuery, leadershipScopeFilter] };
+      }
     }
 
     // Text search
@@ -551,6 +656,39 @@ export class MembersService {
     if (membershipStatus) filterQuery.membershipStatus = membershipStatus;
     if (gender) filterQuery.gender = gender;
     if (maritalStatus) filterQuery.maritalStatus = maritalStatus;
+
+    // Leadership role filter - find members who hold leadership positions in groups
+    if (leadershipRole) {
+      const roleFieldMap: Record<string, string> = {
+        unit_head: 'unitHead',
+        district_pastor: 'districtPastor',
+        ministry_director: 'ministryDirector',
+      };
+      const roleFields = leadershipRole === 'unit_head'
+        ? ['unitHead', 'assistantUnitHead']
+        : [roleFieldMap[leadershipRole]];
+
+      if (roleFields.length > 0 && roleFields[0]) {
+        const orConditions = roleFields.map((field) => ({
+          [field]: { $exists: true, $ne: null },
+        }));
+        const leaderGroups = await this.groupModel
+          .find({ isActive: true, $or: orConditions })
+          .select(roleFields.join(' '))
+          .limit(500)
+          .exec();
+
+        const memberIds = new Set<string>();
+        for (const group of leaderGroups) {
+          for (const field of roleFields) {
+            const val = (group as any)[field];
+            if (val) memberIds.add(val.toString());
+          }
+        }
+
+        filterQuery._id = { $in: Array.from(memberIds).map((id) => new Types.ObjectId(id)) };
+      }
+    }
 
     // Church structure filters
     if (districtId) filterQuery.district = districtId;
@@ -609,6 +747,15 @@ export class MembersService {
       filterQuery.dateOfBirth = ageQuery;
     }
 
+    if (hasPermission) {
+      const roleIds = await this.rolesService.findRoleIdsByPermission(hasPermission);
+      if (roleIds.length > 0) {
+        filterQuery.role = { $in: roleIds };
+      } else {
+        return createPaginatedResult([], 0, page, limit);
+      }
+    }
+
     // Build sort query
     const sortQuery = QueryBuilder.buildSortQuery(sortBy, sortOrder);
 
@@ -665,6 +812,7 @@ export class MembersService {
     return this.memberModel
       .findById(id)
       .populate('role')
+      .populate('additionalRoles')
       .populate('branch', '_id name')
       .populate('district', '_id name type description meetingSchedule branch')
       .populate('unit', '_id name type description branch')
@@ -672,6 +820,20 @@ export class MembersService {
       .populate('children', 'firstName lastName email phone dateOfBirth')
       .populate('parent', 'firstName lastName email phone')
       .populate('additionalGroups', 'name type description')
+      .exec();
+  }
+
+  async findForAuth(id: string): Promise<any | null> {
+    return this.memberModel
+      .findById(id)
+      .select('_id email firstName lastName isActive role additionalRoles membershipStatus district unit branch additionalGroups preferences systemRoles phone')
+      .populate('role', '_id slug name displayName level permissions isActive')
+      .populate('additionalRoles', '_id slug name permissions isActive')
+      .populate('branch', '_id name')
+      .populate('district', '_id name type')
+      .populate('unit', '_id name type')
+      .populate('additionalGroups', '_id name type')
+      .lean()
       .exec();
   }
 
@@ -732,10 +894,118 @@ export class MembersService {
   async findByEmail(email: string): Promise<MemberDocument | null> {
     return this.memberModel
       .findOne({ email: email.toLowerCase(), isActive: true })
+      .select('+password')
       .populate('role')
+      .populate('additionalRoles')
       .populate('district', 'name type')
       .populate('unit', 'name type')
       .exec();
+  }
+
+  async addRole(memberId: string, roleId: string): Promise<MemberDocument> {
+    const member = await this.memberModel.findById(memberId);
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+
+    const roleObjectId = new Types.ObjectId(roleId);
+
+    // Don't add if it's the primary role
+    if (member.role && member.role.toString() === roleId) {
+      throw new BadRequestException('This is already the primary role');
+    }
+
+    // Don't add duplicates
+    if (member.additionalRoles?.some((r) => r.toString() === roleId)) {
+      throw new BadRequestException('Role already assigned');
+    }
+
+    member.additionalRoles = [...(member.additionalRoles || []), roleObjectId];
+    await member.save();
+
+    const updated = await this.findById(memberId);
+    if (!updated) {
+      throw new NotFoundException('Member not found after update');
+    }
+    return updated;
+  }
+
+  async removeRole(memberId: string, roleId: string): Promise<MemberDocument> {
+    const member = await this.memberModel.findById(memberId);
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+
+    member.additionalRoles = (member.additionalRoles || []).filter(
+      (r) => r.toString() !== roleId,
+    );
+    await member.save();
+
+    const updated = await this.findById(memberId);
+    if (!updated) {
+      throw new NotFoundException('Member not found after update');
+    }
+    return updated;
+  }
+
+  async getScopedEvents(memberId: string): Promise<Types.ObjectId[]> {
+    const member = await this.memberModel
+      .findById(memberId)
+      .select('scopedEventIds')
+      .exec();
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+    return member.scopedEventIds || [];
+  }
+
+  async setScopedEvents(
+    memberId: string,
+    eventIds: string[],
+  ): Promise<MemberDocument> {
+    const member = await this.memberModel.findById(memberId);
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+
+    member.scopedEventIds = eventIds.map((id) => new Types.ObjectId(id));
+    await member.save();
+
+    const updated = await this.findById(memberId);
+    if (!updated) {
+      throw new NotFoundException('Member not found after update');
+    }
+    return updated;
+  }
+
+  async getScopedProducts(memberId: string): Promise<Types.ObjectId[]> {
+    const member = await this.memberModel
+      .findById(memberId)
+      .select('scopedProductIds')
+      .exec();
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+    return member.scopedProductIds || [];
+  }
+
+  async setScopedProducts(
+    memberId: string,
+    productIds: string[],
+  ): Promise<MemberDocument> {
+    const member = await this.memberModel.findById(memberId);
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+
+    member.scopedProductIds = productIds.map((id) => new Types.ObjectId(id));
+    await member.save();
+
+    const updated = await this.findById(memberId);
+    if (!updated) {
+      throw new NotFoundException('Member not found after update');
+    }
+    return updated;
   }
 
   async update(
@@ -766,6 +1036,24 @@ export class MembersService {
     // Normalize email if provided
     if (updateMemberDto.email) {
       updateMemberDto.email = updateMemberDto.email.toLowerCase();
+    }
+
+    // Track exit/return transitions
+    const exitStatuses = [MembershipStatus.LEFT, MembershipStatus.RELOCATED];
+    if (
+      updateMemberDto.membershipStatus &&
+      updateMemberDto.membershipStatus !== existingMember.membershipStatus
+    ) {
+      if (exitStatuses.includes(updateMemberDto.membershipStatus)) {
+        (updateMemberDto as any).previousStatus = existingMember.membershipStatus;
+        if (!updateMemberDto.exitDate) {
+          (updateMemberDto as any).exitDate = new Date();
+        }
+      } else if (exitStatuses.includes(existingMember.membershipStatus as MembershipStatus)) {
+        (updateMemberDto as any).previousStatus = existingMember.membershipStatus;
+        (updateMemberDto as any).exitDate = null;
+        (updateMemberDto as any).exitReason = null;
+      }
     }
 
     // Track if this is a first-time unit assignment
@@ -806,7 +1094,7 @@ export class MembersService {
     // Use the provided user ID or fall back to the member's own ID
     const effectiveInitiatorId = initiatedByUserId || member._id.toString();
     this.logMemberUpdateEvents(existingMember, member, updateMemberDto, isFirstUnitAssignment, effectiveInitiatorId).catch((err) => {
-      console.error('Error logging member update events:', err);
+      this.logger.error('Error logging member update events:', err);
     });
 
     return member;
@@ -833,16 +1121,16 @@ export class MembersService {
             'Member deactivated',
             initiatedBy,
           );
-          console.log(`Activity logged: Member deactivation for ${memberId}`);
+          this.logger.log(`Activity logged: Member deactivation for ${memberId}`);
         } else {
           await this.memberLifecycleService.logMemberReactivation(
             memberId,
             initiatedBy,
           );
-          console.log(`Activity logged: Member reactivation for ${memberId}`);
+          this.logger.log(`Activity logged: Member reactivation for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log isActive change for ${memberId}:`, error);
+        this.logger.error(`Failed to log isActive change for ${memberId}:`, error);
       }
     }
 
@@ -864,10 +1152,10 @@ export class MembersService {
             newBranch.name,
             initiatedBy,
           );
-          console.log(`Activity logged: Branch transfer for ${memberId}`);
+          this.logger.log(`Activity logged: Branch transfer for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log branch transfer for ${memberId}:`, error);
+        this.logger.error(`Failed to log branch transfer for ${memberId}:`, error);
       }
     }
 
@@ -889,10 +1177,10 @@ export class MembersService {
             oldDistrictId,
             oldDistrict?.name,
           );
-          console.log(`Activity logged: District change for ${memberId}`);
+          this.logger.log(`Activity logged: District change for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log district change for ${memberId}:`, error);
+        this.logger.error(`Failed to log district change for ${memberId}:`, error);
       }
     }
 
@@ -915,10 +1203,10 @@ export class MembersService {
             oldUnit?.name,
             isFirstUnitAssignment, // Mark as DC enrollment if first unit
           );
-          console.log(`Activity logged: Unit change for ${memberId}`);
+          this.logger.log(`Activity logged: Unit change for ${memberId}`);
         }
       } catch (error) {
-        console.error(`Failed to log unit change for ${memberId}:`, error);
+        this.logger.error(`Failed to log unit change for ${memberId}:`, error);
       }
     }
 
@@ -935,9 +1223,9 @@ export class MembersService {
           initiatedBy,
           'Membership status updated',
         );
-        console.log(`Activity logged: Membership status change for ${memberId}`);
+        this.logger.log(`Activity logged: Membership status change for ${memberId}`);
       } catch (error) {
-        console.error(`Failed to log membership status change for ${memberId}:`, error);
+        this.logger.error(`Failed to log membership status change for ${memberId}:`, error);
       }
     }
   }
@@ -965,6 +1253,7 @@ export class MembersService {
     const existingMembers = await this.memberModel
       .find(query)
       .select('firstName lastName email phone membershipStatus dateJoined')
+      .limit(50)
       .exec();
 
     if (existingMembers.length > 0) {
@@ -1068,6 +1357,25 @@ export class MembersService {
       .exec() as Promise<MemberDocument>;
   }
 
+  async markFoundationClassCompleted(memberId: string): Promise<MemberDocument> {
+    const member = await this.memberModel.findByIdAndUpdate(
+      memberId,
+      {
+        $set: {
+          'spiritualJourney.foundationClass.completed': true,
+          'spiritualJourney.foundationClass.completionDate': new Date(),
+        },
+      },
+      { new: true },
+    );
+
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+
+    return member;
+  }
+
   async removeFromUnit(memberId: string): Promise<MemberDocument> {
     const member = await this.memberModel.findByIdAndUpdate(
       memberId,
@@ -1089,7 +1397,7 @@ export class MembersService {
     dateTo?: string,
   ): Promise<any> {
     // Build base filter with branch filtering
-    let baseFilter: any = { isActive: true };
+    let baseFilter: any = { isActive: true, accountType: { $ne: AccountType.OPERATIONAL } };
 
     if (branchFilterContext) {
       const branchFilter = this.branchAccessService.getBranchFilter(branchFilterContext);
@@ -1258,14 +1566,16 @@ export class MembersService {
 
   async getDistrictMembers(districtId: string): Promise<MemberDocument[]> {
     return this.memberModel
-      .find({ district: districtId, isActive: true })
-      .sort({ firstName: 1, lastName: 1 });
+      .find({ district: districtId, isActive: true, accountType: { $ne: AccountType.OPERATIONAL } })
+      .sort({ firstName: 1, lastName: 1 })
+      .limit(5000);
   }
 
   async getUnitMembers(unitId: string): Promise<MemberDocument[]> {
     return this.memberModel
-      .find({ unit: unitId, isActive: true })
-      .sort({ firstName: 1, lastName: 1 });
+      .find({ unit: unitId, isActive: true, accountType: { $ne: AccountType.OPERATIONAL } })
+      .sort({ firstName: 1, lastName: 1 })
+      .limit(5000);
   }
 
   async getNewMembersThisMonth(): Promise<MemberDocument[]> {
@@ -1279,6 +1589,7 @@ export class MembersService {
       .find({
         dateJoined: { $gte: startOfMonth },
         isActive: true,
+        accountType: { $ne: AccountType.OPERATIONAL },
       })
       .populate('district', 'name')
       .populate('unit', 'name')
@@ -1309,6 +1620,7 @@ export class MembersService {
             $lte: nextWeek,
           },
           isActive: true,
+          accountType: { $ne: AccountType.OPERATIONAL },
         },
       },
       {
@@ -1339,6 +1651,7 @@ export class MembersService {
         $lte: endOfDay,
       },
       isActive: true,
+      accountType: { $ne: AccountType.OPERATIONAL },
     };
 
     if (branchId) {
@@ -1481,8 +1794,22 @@ export class MembersService {
     }
   }
 
+  /**
+   * Delete many members in a single operation. Returns how many were requested
+   * vs. actually removed (ids that no longer exist are simply skipped).
+   */
+  async bulkRemove(
+    ids: string[],
+  ): Promise<{ requested: number; deleted: number }> {
+    const uniqueIds = Array.from(new Set(ids));
+    const result = await this.memberModel.deleteMany({
+      _id: { $in: uniqueIds },
+    });
+    return { requested: uniqueIds.length, deleted: result.deletedCount ?? 0 };
+  }
+
   async searchMembers(query: string): Promise<MemberDocument[]> {
-    const searchRegex = new RegExp(query, 'i');
+    const searchRegex = new RegExp(escapeRegex(query), 'i');
 
     return this.memberModel
       .find({
@@ -1493,6 +1820,7 @@ export class MembersService {
           { phone: { $regex: searchRegex } },
         ],
         isActive: true,
+        accountType: { $ne: AccountType.OPERATIONAL },
       })
       .populate('district', 'name')
       .populate('unit', 'name')
@@ -1662,6 +1990,13 @@ export class MembersService {
     return member;
   }
 
+  async saveLastVisitedRoute(memberId: string, route: string): Promise<void> {
+    await this.memberModel.updateOne(
+      { _id: memberId },
+      { $set: { lastVisitedRoute: route } },
+    );
+  }
+
   async updateAccessFields(
     memberId: string,
     updateData: {
@@ -1782,7 +2117,7 @@ export class MembersService {
         throw new NotFoundException('Member not found for update');
       }
     } catch (error) {
-      console.error('Error in setPasswordResetOtp:', error);
+      this.logger.error('Error in setPasswordResetOtp:', error);
       if (error instanceof NotFoundException) {
         throw error;
       }
@@ -1836,13 +2171,16 @@ export class MembersService {
       throw new BadRequestException('Invalid or expired OTP');
     }
 
-    // Update password and clear OTP fields
     const bcrypt = await import('bcryptjs');
-    member.password = await bcrypt.hash(newPassword, 10);
-    member.resetPasswordOtp = undefined;
-    member.resetPasswordOtpExpires = undefined;
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    await member.save();
+    await this.memberModel.updateOne(
+      { _id: member._id },
+      {
+        $set: { password: hashedPassword },
+        $unset: { resetPasswordOtp: 1, resetPasswordOtpExpires: 1 },
+      },
+    );
   }
 
   /**
@@ -1861,20 +2199,25 @@ export class MembersService {
 
     // Check if token has expired
     if (!member.resetPasswordOtpExpires || new Date() > member.resetPasswordOtpExpires) {
-      // Clear expired token
-      member.resetPasswordOtp = undefined;
-      member.resetPasswordOtpExpires = undefined;
-      await member.save();
+      await this.memberModel.updateOne(
+        { _id: member._id },
+        { $unset: { resetPasswordOtp: 1, resetPasswordOtpExpires: 1 } },
+      );
       throw new BadRequestException('Reset link has expired. Please request a new one.');
     }
 
-    // Update password and clear token fields
+    // Use updateOne to bypass full-document validation (password field has
+    // select: false, so .save() would fail required-field validation).
     const bcrypt = await import('bcryptjs');
-    member.password = await bcrypt.hash(newPassword, 10);
-    member.resetPasswordOtp = undefined;
-    member.resetPasswordOtpExpires = undefined;
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    await member.save();
+    await this.memberModel.updateOne(
+      { _id: member._id },
+      {
+        $set: { password: hashedPassword },
+        $unset: { resetPasswordOtp: 1, resetPasswordOtpExpires: 1 },
+      },
+    );
   }
 
   /**
@@ -2203,7 +2546,7 @@ export class MembersService {
 
     // Try to find existing branch
     let branch = await this.branchModel.findOne({
-      name: { $regex: new RegExp(`^${name.trim()}$`, 'i') },
+      name: { $regex: new RegExp(`^${escapeRegex(name.trim())}$`, 'i') },
       isActive: true,
     });
 
@@ -2251,7 +2594,7 @@ export class MembersService {
 
     // Try to find existing group
     let group = await this.groupModel.findOne({
-      name: { $regex: new RegExp(`^${name.trim()}$`, 'i') },
+      name: { $regex: new RegExp(`^${escapeRegex(name.trim())}$`, 'i') },
       type,
       branch: new Types.ObjectId(branchId),
       isActive: true,
@@ -2322,5 +2665,196 @@ export class MembersService {
     ];
 
     return [headers.join(','), ...sampleRows].join('\n');
+  }
+
+  async createProfileSubmission(data: any) {
+    const submission = new this.submissionModel(data);
+    return submission.save();
+  }
+
+  async getProfileSubmissions(
+    status?: string,
+    page = 1,
+    limit = 20,
+  ) {
+    const filter: any = {};
+    if (status) filter.status = status;
+
+    const skip = (page - 1) * limit;
+    const [items, total] = await Promise.all([
+      this.submissionModel
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate('matchedMember', 'firstName lastName email')
+        .populate('processedBy', 'firstName lastName')
+        .exec(),
+      this.submissionModel.countDocuments(filter),
+    ]);
+
+    return { items, total, page, limit };
+  }
+
+  async getProfileSubmission(id: string) {
+    const sub = await this.submissionModel
+      .findById(id)
+      .populate('matchedMember', 'firstName lastName email phone')
+      .populate('processedBy', 'firstName lastName')
+      .exec();
+    if (!sub) throw new NotFoundException('Submission not found');
+    return sub;
+  }
+
+  async bulkApproveSubmissions(ids: string[], adminId: string) {
+    let approved = 0;
+    let failed = 0;
+    for (const id of ids) {
+      try {
+        await this.approveSubmission(id, adminId);
+        approved++;
+      } catch {
+        failed++;
+      }
+    }
+    return { approved, failed };
+  }
+
+  async approveSubmission(submissionId: string, adminId: string) {
+    const submission = await this.submissionModel.findById(submissionId);
+    if (!submission) throw new NotFoundException('Submission not found');
+    if (!submission.memberId) {
+      throw new BadRequestException('Submission has no linked member — use match instead');
+    }
+    return this.matchSubmissionToMember(submissionId, submission.memberId.toString(), adminId);
+  }
+
+  async matchSubmissionToMember(submissionId: string, memberId: string, adminId: string) {
+    const submission = await this.submissionModel.findById(submissionId);
+    if (!submission) throw new NotFoundException('Submission not found');
+
+    const member = await this.memberModel.findById(memberId);
+    if (!member) throw new NotFoundException('Member not found');
+
+    const updateFields: Record<string, any> = {};
+    const directFields = [
+      'email', 'phone', 'dateOfBirth', 'gender', 'maritalStatus',
+      'occupation', 'profession', 'businessName', 'businessType',
+      'employer', 'workAddress', 'weddingAnniversary',
+      'school', 'graduated', 'isBusinessPerson', 'isCreative',
+    ];
+    if (submission.tags?.length) updateFields.tags = submission.tags;
+    if (submission.businessSocials) {
+      for (const key of ['instagram', 'facebook', 'twitter', 'website', 'email']) {
+        if (submission.businessSocials[key])
+          updateFields[`businessSocials.${key}`] = submission.businessSocials[key];
+      }
+    }
+    for (const field of directFields) {
+      if (submission[field]) updateFields[field] = submission[field];
+    }
+    if (submission.interests?.length) updateFields.interests = submission.interests;
+    if (submission.skills?.length) updateFields.skills = submission.skills;
+
+    if (submission.address) {
+      for (const key of ['street', 'city', 'state', 'country', 'lga', 'landmark']) {
+        if (submission.address[key]) updateFields[`address.${key}`] = submission.address[key];
+      }
+    }
+
+    if (submission.socialMedia) {
+      for (const key of ['facebook', 'instagram', 'twitter', 'linkedin', 'tiktok']) {
+        if (submission.socialMedia[key])
+          updateFields[`socialMedia.${key}`] = submission.socialMedia[key];
+      }
+    }
+
+    if (submission.emergencyContact) {
+      for (const key of ['name', 'relationship', 'phone']) {
+        if (submission.emergencyContact[key])
+          updateFields[`emergencyContact.${key}`] = submission.emergencyContact[key];
+      }
+    }
+
+    if (Object.keys(updateFields).length > 0) {
+      await this.memberModel.findByIdAndUpdate(memberId, { $set: updateFields });
+    }
+
+    submission.status = SubmissionStatus.MATCHED;
+    submission.matchedMember = new Types.ObjectId(memberId);
+    submission.processedBy = new Types.ObjectId(adminId);
+    submission.processedAt = new Date();
+    await submission.save();
+
+    return { member: { firstName: member.firstName, lastName: member.lastName } };
+  }
+
+  async dismissSubmission(submissionId: string, adminId: string) {
+    const submission = await this.submissionModel.findById(submissionId);
+    if (!submission) throw new NotFoundException('Submission not found');
+
+    submission.status = SubmissionStatus.DISMISSED;
+    submission.processedBy = new Types.ObjectId(adminId);
+    submission.processedAt = new Date();
+    await submission.save();
+
+    return { dismissed: true };
+  }
+
+  async getSubmissionStats() {
+    const [pending, matched, created, dismissed, total] = await Promise.all([
+      this.submissionModel.countDocuments({ status: SubmissionStatus.PENDING }),
+      this.submissionModel.countDocuments({ status: SubmissionStatus.MATCHED }),
+      this.submissionModel.countDocuments({ status: SubmissionStatus.CREATED }),
+      this.submissionModel.countDocuments({ status: SubmissionStatus.DISMISSED }),
+      this.submissionModel.countDocuments(),
+    ]);
+    return { pending, matched, created, dismissed, total };
+  }
+
+  async publicSearchMembers(query: string) {
+    if (!query || query.length < 4) return [];
+    const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    return this.memberModel
+      .find({
+        isActive: true,
+        $or: [
+          { firstName: regex },
+          { lastName: regex },
+        ],
+      })
+      .select('firstName lastName email phone district')
+      .populate('district', 'name')
+      .limit(10)
+      .exec();
+  }
+
+  async getPublicMemberProfile(id: string) {
+    return this.memberModel
+      .findById(id)
+      .select(
+        'firstName lastName email phone dateOfBirth district occupation profession employer businessName businessType school graduated isBusinessPerson isCreative tags businessSocials address',
+      )
+      .populate('district', 'name')
+      .exec();
+  }
+
+  async searchMembersForMatch(query: string) {
+    if (!query || query.length < 2) return [];
+    const regex = new RegExp(escapeRegex(query), 'i');
+    return this.memberModel
+      .find({
+        isActive: true,
+        $or: [
+          { firstName: regex },
+          { lastName: regex },
+          { email: regex },
+          { phone: regex },
+        ],
+      })
+      .select('firstName lastName email phone branch')
+      .populate('branch', 'name')
+      .limit(10)
+      .exec();
   }
 }

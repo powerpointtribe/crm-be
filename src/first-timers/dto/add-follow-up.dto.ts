@@ -13,6 +13,22 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class AddFollowUpDto {
+  @ApiPropertyOptional({
+    description: 'Date the follow-up was made (date reached out)',
+    example: '2026-03-24',
+  })
+  @IsOptional()
+  @IsDateString()
+  date?: string;
+
+  @ApiPropertyOptional({
+    description: 'Date the record was entered into the system (defaults to now)',
+    example: '2026-03-24',
+  })
+  @IsOptional()
+  @IsDateString()
+  dateEntered?: string;
+
   @ApiProperty({
     description: 'Follow-up method',
     enum: ['phone', 'email', 'sms', 'whatsapp', 'visit', 'in_visit'],
@@ -29,6 +45,7 @@ export class AddFollowUpDto {
       'busy',
       'not_interested',
       'interested',
+      'undecided',
       'follow_up_needed',
     ],
   })
@@ -38,6 +55,7 @@ export class AddFollowUpDto {
     'busy',
     'not_interested',
     'interested',
+    'undecided',
     'follow_up_needed',
   ])
   @IsNotEmpty()

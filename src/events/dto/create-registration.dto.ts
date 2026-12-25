@@ -2,6 +2,7 @@ import {
   IsNotEmpty,
   IsString,
   IsEnum,
+  IsIn,
   IsOptional,
   ValidateNested,
   IsMongoId,
@@ -107,6 +108,54 @@ export class UpdateRegistrationStatusDto {
   notes?: string;
 }
 
+export class UpdateRegistrationDetailsDto {
+  @ApiPropertyOptional({ description: 'First name', example: 'John' })
+  @IsOptional()
+  @IsString()
+  firstName?: string;
+
+  @ApiPropertyOptional({ description: 'Last name', example: 'Doe' })
+  @IsOptional()
+  @IsString()
+  lastName?: string;
+
+  @ApiPropertyOptional({
+    description: 'Email address',
+    example: 'john.doe@example.com',
+  })
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+
+  @ApiPropertyOptional({
+    description: 'Phone number',
+    example: '+2348012345678',
+  })
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @ApiPropertyOptional({
+    description: 'Gender',
+    enum: ['male', 'female'],
+  })
+  @IsOptional()
+  @IsEnum(['male', 'female'])
+  gender?: string;
+
+  @ApiPropertyOptional({ description: 'Notes' })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiPropertyOptional({
+    description: 'Custom field responses (key-value pairs)',
+  })
+  @IsOptional()
+  @IsObject()
+  customFieldResponses?: Record<string, string>;
+}
+
 export class RegistrationSearchDto {
   @ApiPropertyOptional({ description: 'Page number', default: 1 })
   @IsOptional()
@@ -138,4 +187,20 @@ export class RegistrationSearchDto {
   @IsOptional()
   @IsEnum(AttendeeType)
   attendeeType?: AttendeeType;
+
+  @ApiPropertyOptional({
+    description: 'Filter by admission decision',
+    enum: ['applied', 'accepted', 'rejected', 'waitlisted'],
+  })
+  @IsOptional()
+  @IsIn(['applied', 'accepted', 'rejected', 'waitlisted'])
+  admissionStatus?: string;
+
+  @ApiPropertyOptional({
+    description: 'Filter by whether the application form was submitted',
+    enum: ['yes', 'no'],
+  })
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  applicationSubmitted?: string;
 }

@@ -32,11 +32,13 @@ export class NotificationsController {
     const userId = user._id?.toString() || user.id?.toString();
     const roleId = user.role?._id?.toString() || user.role?.toString();
     const branchId = user.branch?._id?.toString() || user.branch?.toString();
+    const isSystemRole = user.role?.isSystemRole === true;
 
     const notifications = await this.userNotificationsService.getUserNotifications(
       userId,
       roleId,
       branchId,
+      isSystemRole,
     );
 
     return {
@@ -54,11 +56,13 @@ export class NotificationsController {
     const userId = user._id?.toString() || user.id?.toString();
     const roleId = user.role?._id?.toString() || user.role?.toString();
     const branchId = user.branch?._id?.toString() || user.branch?.toString();
+    const isSystemRole = user.role?.isSystemRole === true;
 
     const count = await this.userNotificationsService.getNotificationCount(
       userId,
       roleId,
       branchId,
+      isSystemRole,
     );
 
     return {
@@ -116,11 +120,7 @@ export class NotificationsController {
     this.logger.log(`Testing email delivery to: ${testEmailDto.email}`);
 
     try {
-      const result = await this.emailProvider.sendEmail({
-        to: testEmailDto.email,
-        subject:
-          testEmailDto.subject || 'Test Email from Church Management System',
-        html: `
+      const defaultHtml = `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
             <h1 style="color: #2c3e50;">Test Email</h1>
             <p>This is a test email from your Church Management System.</p>
@@ -130,7 +130,12 @@ export class NotificationsController {
             </div>
             <p>Best regards,<br/>Church Management System</p>
           </div>
-        `,
+        `;
+      const result = await this.emailProvider.sendEmail({
+        to: testEmailDto.email,
+        subject:
+          testEmailDto.subject || 'Test Email from Church Management System',
+        html: defaultHtml,
       });
 
       this.logger.log('Test email sent successfully:', result);

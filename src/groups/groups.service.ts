@@ -48,7 +48,7 @@ export class GroupsService {
 
     // Check if group name already exists within the same branch (case-insensitive)
     const existingGroup = await this.groupModel.findOne({
-      name: { $regex: new RegExp(`^${createGroupDto.name}$`, 'i') },
+      name: { $regex: new RegExp(`^${createGroupDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
       branch: createGroupDto.branch,
       isActive: true,
     });
@@ -128,13 +128,19 @@ export class GroupsService {
     }
   }
 
-  async findAll(
+  /**
+   * Shared filter/sort builder used by both the flat and grouped listings so
+   * the two stay in lock-step (same branch scoping, search, type and leadership
+   * filters).
+   */
+  private buildGroupFilter(
     searchDto: GroupSearchDto,
     branchFilterContext?: BranchFilterContext,
-  ): Promise<PaginatedResult<GroupDocument>> {
+  ): {
+    filterQuery: FilterQuery<GroupDocument>;
+    sortQuery: Record<string, 1 | -1>;
+  } {
     const {
-      page = 1,
-      limit = 10,
       search,
       sortBy = 'createdAt',
       sortOrder = 'desc',
@@ -147,7 +153,6 @@ export class GroupsService {
       branchId,
     } = searchDto;
 
-    const skip = (page - 1) * limit;
     let filterQuery: FilterQuery<GroupDocument> = { isActive };
 
     // Apply branch filtering based on user permissions
@@ -204,8 +209,20 @@ export class GroupsService {
       filterQuery.maxCapacity = { $gt: 0 }; // Only groups with defined capacity
     }
 
-    // Build sort query
     const sortQuery = QueryBuilder.buildSortQuery(sortBy, sortOrder);
+    return { filterQuery, sortQuery };
+  }
+
+  async findAll(
+    searchDto: GroupSearchDto,
+    branchFilterContext?: BranchFilterContext,
+  ): Promise<PaginatedResult<GroupDocument>> {
+    const { page = 1, limit = 10 } = searchDto;
+    const skip = (page - 1) * limit;
+    const { filterQuery, sortQuery } = this.buildGroupFilter(
+      searchDto,
+      branchFilterContext,
+    );
 
     // Execute queries with lean() optimization
     // NOTE: Removed heavy 'members' population from list query for performance
@@ -227,35 +244,163 @@ export class GroupsService {
       this.groupModel.countDocuments(filterQuery),
     ]);
 
-    return createPaginatedResult(groups, total, page, limit);
+    return createPaginatedResult(groups as any[], total, page, limit);
+  }
+
+  /**
+   * Listing variant that merges groups sharing the same name across campuses
+   * into a single row. Each merged row carries a `campuses[]` array so the UI
+   * can show every campus leader together, tagged with the campus name
+   * (e.g. "Majemu (Anthony), Oghenekaro (Ikorodu)").
+   *
+   * Group counts are small (districts/units/ministries per branch), so we load
+   * the full filtered set and merge in memory — this keeps name-merging correct
+   * regardless of pagination, then paginate the merged rows.
+   */
+  async findAllGrouped(
+    searchDto: GroupSearchDto,
+    branchFilterContext?: BranchFilterContext,
+  ): Promise<PaginatedResult<any>> {
+    const { page = 1, limit = 10 } = searchDto;
+    const { filterQuery } = this.buildGroupFilter(
+      searchDto,
+      branchFilterContext,
+    );
+
+    const all = await this.groupModel
+      .find(filterQuery)
+      .select(
+        '_id name type description branch districtPastor unitHead assistantUnitHead ministryDirector currentMemberCount maxCapacity isActive',
+      )
+      .populate('districtPastor', 'firstName lastName')
+      .populate('unitHead', 'firstName lastName')
+      .populate('ministryDirector', 'firstName lastName')
+      .populate('branch', 'name')
+      .limit(2000)
+      .lean()
+      .exec();
+
+    const leaderFor = (
+      g: any,
+    ): { name: string | null; title: string | null } => {
+      let m: any = null;
+      let title: string | null = null;
+      if (g.type === GroupType.DISTRICT) {
+        m = g.districtPastor;
+        title = 'District Pastor';
+      } else if (g.type === GroupType.UNIT) {
+        m = g.unitHead;
+        title = 'Unit Head';
+      } else if (g.type === GroupType.MINISTRY) {
+        m = g.ministryDirector;
+        title = 'Ministry Director';
+      }
+      const name =
+        m && (m.firstName || m.lastName)
+          ? `${m.firstName ?? ''} ${m.lastName ?? ''}`.trim()
+          : null;
+      return { name, title: name ? title : null };
+    };
+
+    const map = new Map<string, any>();
+    for (const g of all as any[]) {
+      const key = `${g.type}::${(g.name || '').trim().toLowerCase()}`;
+      let entry = map.get(key);
+      if (!entry) {
+        entry = {
+          _id: key,
+          name: g.name,
+          type: g.type,
+          description: g.description,
+          totalMembers: 0,
+          isActive: false,
+          campusCount: 0,
+          campuses: [],
+        };
+        map.set(key, entry);
+      }
+      const leader = leaderFor(g);
+      entry.totalMembers += g.currentMemberCount || 0;
+      entry.isActive = entry.isActive || !!g.isActive;
+      if (!entry.description && g.description) entry.description = g.description;
+      entry.campuses.push({
+        groupId: g._id,
+        branchId: g.branch?._id ?? g.branch ?? null,
+        branchName: g.branch?.name ?? null,
+        leaderName: leader.name,
+        leaderTitle: leader.title,
+        memberCount: g.currentMemberCount || 0,
+        maxCapacity: g.maxCapacity || 0,
+        isActive: !!g.isActive,
+      });
+    }
+
+    const merged = Array.from(map.values()).map((e) => {
+      e.campuses.sort((a: any, b: any) =>
+        (a.branchName || '').localeCompare(b.branchName || ''),
+      );
+      e.campusCount = e.campuses.length;
+      return e;
+    });
+    merged.sort((a, b) => a.name.localeCompare(b.name));
+
+    const total = merged.length;
+    const skip = (page - 1) * limit;
+    const pageItems = merged.slice(skip, skip + limit);
+    return createPaginatedResult(pageItems, total, page, limit);
   }
 
   async findById(id: string): Promise<GroupDocument | null> {
     // Use aggregation with $lookup for reliable cross-collection joins
     const results = await this.groupModel.aggregate([
       { $match: { _id: new Types.ObjectId(id) } },
-      // Lookup members - handle both ObjectId and string IDs
+      // Convert stored IDs to ObjectIds (handles string/ObjectId mismatch)
+      {
+        $addFields: {
+          members: {
+            $map: {
+              input: { $ifNull: ['$members', []] },
+              as: 'mid',
+              in: { $toObjectId: '$$mid' },
+            },
+          },
+          districtPastor: {
+            $cond: {
+              if: { $ifNull: ['$districtPastor', false] },
+              then: { $toObjectId: '$districtPastor' },
+              else: null,
+            },
+          },
+          unitHead: {
+            $cond: {
+              if: { $ifNull: ['$unitHead', false] },
+              then: { $toObjectId: '$unitHead' },
+              else: null,
+            },
+          },
+          assistantUnitHead: {
+            $cond: {
+              if: { $ifNull: ['$assistantUnitHead', false] },
+              then: { $toObjectId: '$assistantUnitHead' },
+              else: null,
+            },
+          },
+          ministryDirector: {
+            $cond: {
+              if: { $ifNull: ['$ministryDirector', false] },
+              then: { $toObjectId: '$ministryDirector' },
+              else: null,
+            },
+          },
+        },
+      },
+      // Lookup members (localField/foreignField handles type coercion)
       {
         $lookup: {
           from: 'members',
-          let: { memberIds: '$members' },
+          localField: 'members',
+          foreignField: '_id',
           pipeline: [
-            {
-              $match: {
-                $expr: {
-                  $in: [
-                    '$_id',
-                    {
-                      $map: {
-                        input: '$$memberIds',
-                        as: 'mid',
-                        in: { $toObjectId: '$$mid' },
-                      },
-                    },
-                  ],
-                },
-              },
-            },
             // Lookup the unit for each member
             {
               $lookup: {
@@ -286,17 +431,21 @@ export class GroupsService {
           as: 'members',
         },
       },
-      // Lookup districtPastor - handle both ObjectId and string
+      // Reconcile currentMemberCount with actual members
+      {
+        $addFields: {
+          currentMemberCount: { $size: '$members' },
+        },
+      },
+      // Lookup districtPastor
       {
         $lookup: {
           from: 'members',
-          let: { pastorId: '$districtPastor' },
+          let: { refId: '$districtPastor' },
           pipeline: [
             {
               $match: {
-                $expr: {
-                  $eq: ['$_id', { $toObjectId: '$$pastorId' }],
-                },
+                $expr: { $eq: ['$_id', '$$refId'] },
               },
             },
             {
@@ -318,17 +467,15 @@ export class GroupsService {
           districtPastor: { $arrayElemAt: ['$districtPastorData', 0] },
         },
       },
-      // Lookup unitHead - handle both ObjectId and string
+      // Lookup unitHead
       {
         $lookup: {
           from: 'members',
-          let: { headId: '$unitHead' },
+          let: { refId: '$unitHead' },
           pipeline: [
             {
               $match: {
-                $expr: {
-                  $eq: ['$_id', { $toObjectId: '$$headId' }],
-                },
+                $expr: { $eq: ['$_id', '$$refId'] },
               },
             },
             {
@@ -350,17 +497,15 @@ export class GroupsService {
           unitHead: { $arrayElemAt: ['$unitHeadData', 0] },
         },
       },
-      // Lookup assistantUnitHead - handle both ObjectId and string
+      // Lookup assistantUnitHead
       {
         $lookup: {
           from: 'members',
-          let: { assistantId: '$assistantUnitHead' },
+          let: { refId: '$assistantUnitHead' },
           pipeline: [
             {
               $match: {
-                $expr: {
-                  $eq: ['$_id', { $toObjectId: '$$assistantId' }],
-                },
+                $expr: { $eq: ['$_id', '$$refId'] },
               },
             },
             {
@@ -382,17 +527,15 @@ export class GroupsService {
           assistantUnitHead: { $arrayElemAt: ['$assistantUnitHeadData', 0] },
         },
       },
-      // Lookup ministryDirector - handle both ObjectId and string
+      // Lookup ministryDirector
       {
         $lookup: {
           from: 'members',
-          let: { directorId: '$ministryDirector' },
+          let: { refId: '$ministryDirector' },
           pipeline: [
             {
               $match: {
-                $expr: {
-                  $eq: ['$_id', { $toObjectId: '$$directorId' }],
-                },
+                $expr: { $eq: ['$_id', '$$refId'] },
               },
             },
             {
@@ -478,6 +621,7 @@ export class GroupsService {
       .populate('districtPastor', 'firstName lastName')
       .populate('unitHead', 'firstName lastName')
       .sort({ name: 1 })
+      .limit(100)
       .exec();
   }
 
@@ -508,7 +652,7 @@ export class GroupsService {
       const nameToCheck = updateGroupDto.name || currentGroup.name;
 
       const existingGroup = await this.groupModel.findOne({
-        name: { $regex: new RegExp(`^${nameToCheck}$`, 'i') },
+        name: { $regex: new RegExp(`^${nameToCheck.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         branch: branchToCheck,
         isActive: true,
         _id: { $ne: id }, // Exclude current group from search
@@ -678,22 +822,54 @@ export class GroupsService {
       throw new NotFoundException('Group not found');
     }
 
+    // Check if member is actually in the group before removing
+    const memberObjectId = new Types.ObjectId(memberId);
+    const isMember = group.members.some(
+      (m) => m.toString() === memberId,
+    );
+
+    if (!isMember) {
+      throw new BadRequestException('Member is not in this group');
+    }
+
     const updatedGroup = await this.groupModel
       .findByIdAndUpdate(
         groupId,
         {
-          $pull: { members: memberId },
+          $pull: { members: memberObjectId },
           $inc: { currentMemberCount: -1 },
         },
         { new: true },
       )
       .populate('members', 'firstName lastName email phone');
 
-    // If this is a unit, clear the member's unit reference
+    // Clear the member's group reference based on group type
     if (group.type === GroupType.UNIT) {
       await this.memberModel.findByIdAndUpdate(memberId, {
         $unset: { unit: 1 },
       });
+    } else if (group.type === GroupType.DISTRICT) {
+      await this.memberModel.findByIdAndUpdate(memberId, {
+        $unset: { district: 1 },
+      });
+    }
+
+    // Clear leadership references if the removed member was a leader
+    const leaderUnset: Record<string, 1> = {};
+    if (group.districtPastor?.toString() === memberId) {
+      leaderUnset.districtPastor = 1;
+    }
+    if (group.unitHead?.toString() === memberId) {
+      leaderUnset.unitHead = 1;
+    }
+    if (group.assistantUnitHead?.toString() === memberId) {
+      leaderUnset.assistantUnitHead = 1;
+    }
+    if (group.ministryDirector?.toString() === memberId) {
+      leaderUnset.ministryDirector = 1;
+    }
+    if (Object.keys(leaderUnset).length > 0) {
+      await this.groupModel.findByIdAndUpdate(groupId, { $unset: leaderUnset });
     }
 
     // Log activity as side effect (async, non-blocking)
@@ -1123,10 +1299,10 @@ export class GroupsService {
   }> {
     const [districtsAsPastor, unitsAsHead, unitsAsAssistant, ministriesAsDirector] =
       await Promise.all([
-        this.groupModel.find({ districtPastor: leaderId, isActive: true }),
-        this.groupModel.find({ unitHead: leaderId, isActive: true }),
-        this.groupModel.find({ assistantUnitHead: leaderId, isActive: true }),
-        this.groupModel.find({ ministryDirector: leaderId, isActive: true }),
+        this.groupModel.find({ districtPastor: leaderId, isActive: true }).limit(50),
+        this.groupModel.find({ unitHead: leaderId, isActive: true }).limit(50),
+        this.groupModel.find({ assistantUnitHead: leaderId, isActive: true }).limit(50),
+        this.groupModel.find({ ministryDirector: leaderId, isActive: true }).limit(50),
       ]);
 
     return {
@@ -1450,7 +1626,7 @@ export class GroupsService {
       _id: { $in: unitIds },
       type: GroupType.UNIT,
       isActive: true,
-    });
+    }).limit(500);
 
     if (units.length !== unitIds.length) {
       throw new BadRequestException(
@@ -1506,7 +1682,7 @@ export class GroupsService {
     // Get all members from units being unlinked
     const unitsToUnlink = await this.groupModel.find({
       _id: { $in: unitIds.map((id) => new Types.ObjectId(id)) },
-    });
+    }).limit(500);
 
     // Collect all member IDs from units being unlinked
     const membersToRemove: Types.ObjectId[] = [];
@@ -1550,7 +1726,7 @@ export class GroupsService {
       type: GroupType.MINISTRY,
       linkedUnits: unitObjectId,
       isActive: true,
-    });
+    }).limit(100);
 
     for (const ministry of linkedMinistries) {
       if (action === 'add') {

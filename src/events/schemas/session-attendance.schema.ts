@@ -7,6 +7,10 @@ export type SessionAttendanceDocument = SessionAttendance & Document & { _id: Ty
 export enum SessionAttendanceStatus {
   PRESENT = 'present',
   LATE = 'late',
+  // Joined a live session but hasn't yet reached the watch-time threshold —
+  // a transient live-only state. At finalize it resolves to present/late (if
+  // the threshold was met) or absent.
+  ATTENDING = 'attending',
   ABSENT = 'absent',
   EXCUSED = 'excused',
 }
@@ -45,8 +49,9 @@ export class SessionAttendance {
   @Prop({ type: Types.ObjectId, ref: 'EventRegistration', required: true })
   registration: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true })
-  branch: Types.ObjectId;
+  // Optional: global events (isGlobal) are not scoped to a branch.
+  @Prop({ type: Types.ObjectId, ref: 'Branch', required: false })
+  branch?: Types.ObjectId;
 
   // Optional member reference (for member attendees)
   @Prop({ type: Types.ObjectId, ref: 'Member' })
@@ -67,13 +72,66 @@ export class SessionAttendance {
   @Prop({ type: Date })
   checkOutTime?: Date;
 
-  // Duration tracking (in minutes)
+  // Duration tracking (in minutes). `attendedMinutes` is total watch-time
+  // (live + replay); `liveMinutes` is only the portion watched during the
+  // session's live window. Live attendance (status present/late) is derived
+  // from liveMinutes; "watched" attendance from the total.
   @Prop({ type: Number })
   attendedMinutes?: number;
+
+  @Prop({ type: Number, default: 0 })
+  liveMinutes: number;
+
+  // Minutes from the Zoom participant report — a cross-check against the
+  // platform heartbeat (`liveMinutes`), set when attendance is synced from Zoom.
+  @Prop({ type: Number, default: 0 })
+  zoomMinutes: number;
+
+  // Set when the platform heartbeat and the Zoom report disagree (one marks the
+  // learner present, the other doesn't) — flagged for the facilitator to review.
+  @Prop({ type: String })
+  attendanceDiscrepancy?: string;
+
+  // The facilitator reviewed a flagged discrepancy and reconciled/closed it —
+  // it's then dropped from the flagged list (the discrepancy text is kept).
+  @Prop({ type: Boolean, default: false })
+  discrepancyResolved?: boolean;
+
+  @Prop({ type: Date })
+  discrepancyResolvedAt?: Date;
+
+  // Which player the learner was routed to for this session. Once Zoom nears
+  // its live capacity, new viewers are pinned to 'youtube' (the simulcast) —
+  // their attendance still comes from the heartbeat, and they're NOT expected
+  // in the Zoom report, so the sync must not flag them as a discrepancy.
+  @Prop({ type: String, enum: ['zoom', 'youtube'] })
+  watchSource?: 'zoom' | 'youtube';
+
+  // A facilitator set this status by hand — the automated writers (heartbeat,
+  // Zoom sync, finalize) then leave the status alone so the override sticks.
+  @Prop({ type: Boolean, default: false })
+  statusManual?: boolean;
+
+  @Prop({ type: Date })
+  statusManualAt?: Date;
+
+  // True once total watch-time passes the threshold — the learner engaged with
+  // the session content, whether live or via the replay.
+  @Prop({ type: Boolean, default: false })
+  watched: boolean;
+
+  // Number of separate viewing sessions (views) — a session engagement metric.
+  @Prop({ type: Number, default: 0 })
+  watchCount: number;
 
   // Late arrival tracking
   @Prop({ type: Number, default: 0 })
   lateByMinutes: number;
+
+  // Server timestamp of the last watch-heartbeat — used to cap each beat's
+  // credit to the real wall-clock elapsed (so a client can't inflate minutes).
+  @Prop({ type: Date })
+  lastBeatAt?: Date;
 
   // Learning Objectives Completion
   @Prop({

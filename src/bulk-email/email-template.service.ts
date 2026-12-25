@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -30,11 +31,11 @@ export class EmailTemplateService {
     // Check for duplicate name in same branch
     const existing = await this.emailTemplateModel.findOne({
       branch: createTemplateDto.branch,
-      name: { $regex: new RegExp(`^${createTemplateDto.name}$`, 'i') },
+      name: { $regex: new RegExp(`^${createTemplateDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
     });
 
     if (existing) {
-      throw new ConflictException('A template with this name already exists in this branch');
+      throw new ConflictException('A template with this name already exists in this campus');
     }
 
     const template = new this.emailTemplateModel({
@@ -53,6 +54,7 @@ export class EmailTemplateService {
       limit = 20,
       search,
       category,
+      module,
       isActive,
       sortBy = 'createdAt',
       sortOrder = 'desc',
@@ -60,10 +62,17 @@ export class EmailTemplateService {
 
     const filter: any = {};
 
-    // Branch filter
+    const conditions: any[] = [];
+
+    // Branch filter — show both branch-specific and global (system) templates
     const effectiveBranchId = query.branchId || branchId;
     if (effectiveBranchId) {
-      filter.branch = new Types.ObjectId(effectiveBranchId);
+      conditions.push({
+        $or: [
+          { branch: new Types.ObjectId(effectiveBranchId) },
+          { branch: null },
+        ],
+      });
     }
 
     // Category filter
@@ -71,17 +80,32 @@ export class EmailTemplateService {
       filter.category = category;
     }
 
-    // Active status filter
-    if (typeof isActive === 'boolean') {
-      filter.isActive = isActive;
+    // Module filter
+    if (module) {
+      if (module === 'uncategorized') {
+        conditions.push({ $or: [{ module: null }, { module: { $exists: false } }] });
+      } else {
+        filter.module = module;
+      }
+    }
+
+    // Active status filter (handle both boolean and string from query params)
+    if (isActive !== undefined && isActive !== null) {
+      filter.isActive = String(isActive) === 'true';
     }
 
     // Search filter
     if (search) {
-      filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { subject: { $regex: search, $options: 'i' } },
-      ];
+      conditions.push({
+        $or: [
+          { name: { $regex: search, $options: 'i' } },
+          { subject: { $regex: search, $options: 'i' } },
+        ],
+      });
+    }
+
+    if (conditions.length > 0) {
+      filter.$and = conditions;
     }
 
     const total = await this.emailTemplateModel.countDocuments(filter);
@@ -130,12 +154,12 @@ export class EmailTemplateService {
     if (updateTemplateDto.name && updateTemplateDto.name !== template.name) {
       const existing = await this.emailTemplateModel.findOne({
         branch: template.branch,
-        name: { $regex: new RegExp(`^${updateTemplateDto.name}$`, 'i') },
+        name: { $regex: new RegExp(`^${updateTemplateDto.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         _id: { $ne: id },
       });
 
       if (existing) {
-        throw new ConflictException('A template with this name already exists in this branch');
+        throw new ConflictException('A template with this name already exists in this campus');
       }
     }
 
@@ -158,10 +182,32 @@ export class EmailTemplateService {
     return updatedTemplate;
   }
 
+  async findBySlug(slug: string): Promise<EmailTemplate | null> {
+    return this.emailTemplateModel
+      .findOne({ slug })
+      .populate('branch', 'name')
+      .populate('createdBy', 'firstName lastName')
+      .populate('updatedBy', 'firstName lastName')
+      .exec();
+  }
+
+  async getModuleCounts(): Promise<{ module: string; count: number }[]> {
+    return this.emailTemplateModel.aggregate([
+      { $match: { isActive: true } },
+      { $group: { _id: '$module', count: { $sum: 1 } } },
+      { $project: { module: { $ifNull: ['$_id', 'uncategorized'] }, count: 1, _id: 0 } },
+      { $sort: { module: 1 } },
+    ]);
+  }
+
   async remove(id: string): Promise<void> {
     const template = await this.emailTemplateModel.findById(id);
     if (!template) {
       throw new NotFoundException(`Template with ID ${id} not found`);
+    }
+
+    if (template.isSystem) {
+      throw new BadRequestException('System templates cannot be deleted');
     }
 
     await this.emailTemplateModel.findByIdAndDelete(id);
@@ -172,6 +218,7 @@ export class EmailTemplateService {
     return this.emailTemplateModel
       .find({ branch: new Types.ObjectId(branchId), isActive: true })
       .sort({ name: 1 })
+      .limit(100)
       .exec();
   }
 
@@ -199,7 +246,7 @@ export class EmailTemplateService {
       fullName: 'John Doe',
       email: 'john.doe@example.com',
       phone: '+2348012345678',
-      branchName: 'Main Branch',
+      branchName: 'Main Campus',
       districtName: 'District 1',
       unitName: 'Ushering Unit',
       membershipStatus: 'Member',

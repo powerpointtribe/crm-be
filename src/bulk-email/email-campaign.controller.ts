@@ -48,6 +48,10 @@ export class EmailCampaignController {
   })
   async create(@Body() createCampaignDto: CreateEmailCampaignDto, @Request() req) {
     const createdBy = req.user?._id?.toString();
+    // Auto-assign branch from user if not provided
+    if (!createCampaignDto.branch) {
+      createCampaignDto.branch = (req.user?.branch?._id || req.user?.branch)?.toString();
+    }
     return this.emailCampaignService.create(createCampaignDto, createdBy);
   }
 
@@ -77,7 +81,7 @@ export class EmailCampaignController {
 
   @Get(':id/details')
   @RequirePermission(BulkEmailPermission.VIEW_CAMPAIGNS)
-  async findOneWithStats(@Param('id') id: string) {
+  async findOneWithStats(@Param('id') id: string): Promise<any> {
     const campaign = await this.emailCampaignService.findByIdWithStats(id);
     if (!campaign) {
       throw new NotFoundException(`Campaign with ID ${id} not found`);

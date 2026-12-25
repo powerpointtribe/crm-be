@@ -26,7 +26,6 @@ export class RolesSeederService {
     try {
       let createdCount = 0;
       let updatedCount = 0;
-      let skippedCount = 0;
 
       for (const permissionDto of ALL_PERMISSIONS) {
         // Mark public endpoints
@@ -34,27 +33,20 @@ export class RolesSeederService {
           permissionDto.isPublic = true;
         }
 
-        // Check if permission already exists
-        const existing = await this.permissionModel.findOne({
-          name: permissionDto.name,
-        });
-
-        if (existing) {
-          // Update existing permission
-          await this.permissionModel.updateOne(
-            { _id: existing._id },
-            { $set: permissionDto },
-          );
-          updatedCount++;
-        } else {
-          // Create new permission
-          await this.permissionModel.create(permissionDto);
-          createdCount++;
-        }
+        // Atomic upsert keyed on the unique `name` index. A find-then-create
+        // races with AutoInitService, which seeds in the background whenever
+        // AppModule boots (including inside the seed scripts) → E11000.
+        const result = await this.permissionModel.updateOne(
+          { name: permissionDto.name },
+          { $set: permissionDto },
+          { upsert: true, setDefaultsOnInsert: true },
+        );
+        if (result.upsertedCount) createdCount++;
+        else updatedCount++;
       }
 
       this.logger.log(
-        `Permissions seeding completed: ${createdCount} created, ${updatedCount} updated, ${skippedCount} skipped`,
+        `Permissions seeding completed: ${createdCount} created, ${updatedCount} updated`,
       );
     } catch (error) {
       this.logger.error('Error seeding permissions:', error);
@@ -74,6 +66,7 @@ export class RolesSeederService {
       '-export',
       ':view-',
       ':preview', // preview is read-only
+      ':download', // download is read-only
     ];
     return viewPatterns.some((pattern) => permissionName.includes(pattern));
   }
@@ -96,16 +89,25 @@ export class RolesSeederService {
         let permissionIds: Types.ObjectId[] = [];
 
         if (roleConfig.permissions.includes('*')) {
-          // Super admin gets all permissions
+          // Super admin gets all permissions (minus excluded non-view ones)
           const allPermissions = await this.permissionModel.find({
             isActive: true,
-          });
-          permissionIds = allPermissions.map((p) => p._id);
+          }).limit(1000);
+          const excludePrefixes = roleConfig.excludePermissions || [];
+          const excludeExact = new Set(roleConfig.excludeExactPermissions || []);
+          const filtered = (excludePrefixes.length > 0 || excludeExact.size > 0)
+            ? allPermissions.filter((p) => {
+                if (excludeExact.has(p.name)) return false;
+                const matchesExclude = excludePrefixes.some((prefix) => p.name.startsWith(prefix));
+                return !matchesExclude || this.isViewPermission(p.name);
+              })
+            : allPermissions;
+          permissionIds = filtered.map((p) => p._id);
         } else if (roleConfig.permissions.includes('view:*')) {
           // Roles with view:* get all view/export permissions plus any additional specific permissions
           const allPermissions = await this.permissionModel.find({
             isActive: true,
-          });
+          }).limit(1000);
 
           // Get all view permissions
           const viewPermissions = allPermissions.filter((p) =>
@@ -141,7 +143,7 @@ export class RolesSeederService {
           const permissions = await this.permissionModel.find({
             name: { $in: roleConfig.permissions },
             isActive: true,
-          });
+          }).limit(1000);
           permissionIds = permissions.map((p) => p._id);
         }
 

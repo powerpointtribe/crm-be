@@ -3,6 +3,7 @@ import { Document, Types } from 'mongoose';
 import { MembershipStatus } from '../../common/enums/member-status.enum';
 import { UserRole } from '../../common/enums/user-roles.enums';
 import { UnitType } from '../../common/enums/dashboard-modules.enums';
+import { AccountType } from '../../common/enums/account-type.enum';
 
 export type MemberDocument = Member & Document & { _id: Types.ObjectId };
 
@@ -21,19 +22,18 @@ export class Member {
   @Prop({ required: true, unique: true, lowercase: true, trim: true })
   email: string;
 
-  @Prop({ required: true })
+  @Prop({ required: true, select: false })
   password: string;
 
-  @Prop({ required: true, trim: true })
+  @Prop({ trim: true })
   phone: string;
 
-  @Prop({ type: Date, required: true })
+  @Prop({ type: Date })
   dateOfBirth: Date;
 
   @Prop({
     type: String,
     enum: ['male', 'female'],
-    required: true,
   })
   gender: string;
 
@@ -49,8 +49,18 @@ export class Member {
   @Prop({ default: true })
   isActive: boolean;
 
+  @Prop({
+    type: String,
+    enum: Object.values(AccountType),
+    default: AccountType.MEMBER,
+  })
+  accountType: AccountType;
+
   @Prop({ type: Date })
   lastLogin?: Date;
+
+  @Prop({ type: String })
+  lastVisitedRoute?: string;
 
   // PASSWORD RESET FIELDS
   @Prop({ type: String })
@@ -58,6 +68,9 @@ export class Member {
 
   @Prop({ type: Date })
   resetPasswordOtpExpires?: Date;
+
+  @Prop({ type: Boolean, default: false })
+  mustChangePassword: boolean;
 
   // CHURCH MEMBERSHIP STATUS (hierarchical status: MEMBER, DC, LXL, DIRECTOR, PASTOR, SENIOR_PASTOR)
   // This is different from EngagementStatus used in First Timers module
@@ -76,10 +89,22 @@ export class Member {
   })
   systemRoles: UserRole[];
 
-  // NEW ROLE-BASED ACCESS CONTROL
-  // Single role assignment - each user has ONE role (optional for members without platform access)
+  // ROLE-BASED ACCESS CONTROL
+  // Primary role assignment
   @Prop({ type: Types.ObjectId, ref: 'Role', required: false, default: null })
   role: Types.ObjectId | null;
+
+  // Additional roles — permissions are merged with primary role
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'Role' }], default: [] })
+  additionalRoles: Types.ObjectId[];
+
+  // Scoped event access — when non-empty, limits events:view to only these events
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'Event' }], default: [] })
+  scopedEventIds!: Types.ObjectId[];
+
+  // Scoped store product access — when non-empty, limits store:view-products to only these products
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'Product' }], default: [] })
+  scopedProductIds!: Types.ObjectId[];
 
   // ADDRESS INFORMATION
   @Prop({
@@ -89,6 +114,8 @@ export class Member {
       state: { type: String, required: true, default: 'Lagos' },
       zipCode: String,
       country: { type: String, default: 'Nigeria' },
+      lga: String,
+      landmark: String,
     },
     default: {
       street: '',
@@ -103,6 +130,8 @@ export class Member {
     state: string;
     zipCode?: string;
     country: string;
+    lga?: string;
+    landmark?: string;
   };
 
   // CHURCH DATES
@@ -165,7 +194,83 @@ export class Member {
   occupation?: string;
 
   @Prop({ trim: true })
+  profession?: string;
+
+  @Prop({ trim: true })
+  employer?: string;
+
+  @Prop({ trim: true })
+  businessName?: string;
+
+  @Prop({ trim: true })
+  businessType?: string;
+
+  @Prop({ trim: true })
   workAddress?: string;
+
+  @Prop({ trim: true })
+  school?: string;
+
+  @Prop({ type: Boolean })
+  graduated?: boolean;
+
+  @Prop({ type: Boolean })
+  isBusinessPerson?: boolean;
+
+  @Prop({ type: Boolean })
+  isCreative?: boolean;
+
+  @Prop({ type: [String], default: [] })
+  tags?: string[];
+
+  @Prop({
+    type: {
+      instagram: String,
+      facebook: String,
+      twitter: String,
+      website: String,
+      email: String,
+    },
+  })
+  businessSocials?: {
+    instagram?: string;
+    facebook?: string;
+    twitter?: string;
+    website?: string;
+    email?: string;
+  };
+
+  @Prop({ type: Date })
+  weddingAnniversary?: Date;
+
+  @Prop([String])
+  interests!: string[];
+
+  @Prop({ trim: true })
+  memberCategory?: string;
+
+  @Prop({ trim: true })
+  howLongAttending?: string;
+
+  @Prop({ trim: true })
+  previousChurch?: string;
+
+  @Prop({
+    type: {
+      facebook: String,
+      instagram: String,
+      twitter: String,
+      linkedin: String,
+      tiktok: String,
+    },
+  })
+  socialMedia?: {
+    facebook?: string;
+    instagram?: string;
+    twitter?: string;
+    linkedin?: string;
+    tiktok?: string;
+  };
 
   // FAMILY RELATIONSHIPS
   @Prop({ type: Types.ObjectId, ref: 'Member' })
@@ -232,6 +337,31 @@ export class Member {
 
   @Prop({ trim: true })
   notes?: string;
+
+  // EXIT TRACKING
+  @Prop({
+    type: String,
+    enum: [
+      'personal',
+      'relocation',
+      'dissatisfaction',
+      'church_discipline',
+      'health',
+      'family',
+      'unknown',
+      'other',
+    ],
+  })
+  exitReason?: string;
+
+  @Prop({ type: Date })
+  exitDate?: Date;
+
+  @Prop({
+    type: String,
+    enum: Object.values(MembershipStatus),
+  })
+  previousStatus?: MembershipStatus;
 
   // ENGAGEMENT TRACKING
   @Prop({
@@ -326,7 +456,6 @@ MemberSchema.methods.getAccessibleModules = function (): string[] {
 };
 
 // Add indexes for better performance
-MemberSchema.index({ email: 1 });
 MemberSchema.index({ phone: 1 });
 MemberSchema.index({ systemRoles: 1 });
 MemberSchema.index({ role: 1 });
@@ -334,10 +463,25 @@ MemberSchema.index({ membershipStatus: 1 });
 MemberSchema.index({ dateJoined: -1 });
 MemberSchema.index({ firstName: 1, lastName: 1 });
 MemberSchema.index({ branch: 1 }); // Branch index for RBAC filtering
-MemberSchema.index({ branch: 1, district: 1 }); // Compound index for branch+district queries
+MemberSchema.index({ branch: 1, district: 1 });
+MemberSchema.index({ branch: 1, unit: 1 });
+MemberSchema.index({ branch: 1, membershipStatus: 1 });
 MemberSchema.index({ district: 1 });
 MemberSchema.index({ unit: 1 });
 MemberSchema.index({ unitType: 1 });
 MemberSchema.index({ assignedDistricts: 1 }); // For assistant pastor district assignments
 MemberSchema.index({ lastLogin: -1 });
 MemberSchema.index({ isActive: 1 });
+MemberSchema.index({ accountType: 1 });
+MemberSchema.index({ exitDate: -1 });
+MemberSchema.index({ exitReason: 1 });
+
+// GIS funnel indexes
+MemberSchema.index({ isActive: 1, membershipStatus: 1, branch: 1 }); // activeFilter base
+MemberSchema.index({ isActive: 1, membershipStatus: 1, district: 1 }); // Belong stage
+MemberSchema.index({ isActive: 1, membershipStatus: 1, unit: 1 }); // Serve stage
+MemberSchema.index({ isActive: 1, membershipStatus: 1, 'spiritualJourney.foundationClass.completed': 1 }); // Grow stage
+MemberSchema.index({ isActive: 1, membershipStatus: 1, dateJoined: -1 }); // New members in period
+MemberSchema.index({ membershipStatus: 1, exitDate: -1 }); // Attrition query
+MemberSchema.index({ createdAt: -1 }); // Dashboard recent-activity date range queries
+MemberSchema.index({ branch: 1, createdAt: -1 }); // Branch-scoped dashboard queries
