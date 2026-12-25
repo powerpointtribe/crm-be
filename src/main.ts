@@ -101,20 +101,28 @@ async function bootstrap() {
   const bullBoardService = app.get(BullBoardService);
 
   // Get Bull Board credentials from environment or use defaults
-  const bullBoardUsername = configService.get('BULL_BOARD_USERNAME', 'admin');
-  const bullBoardPassword = configService.get('BULL_BOARD_PASSWORD', 'change-this-password');
+  const bullBoardUsername =
+    configService.get('BULL_BOARD_USERNAME') ||
+    (isProduction ? undefined : 'admin');
+  const bullBoardPassword =
+    configService.get('BULL_BOARD_PASSWORD') ||
+    (isProduction ? undefined : 'change-this-password');
+  if (isProduction && (!bullBoardUsername || !bullBoardPassword)) {
+    logger.warn(
+      '⚠️  Bull Board disabled in production — set BULL_BOARD_USERNAME and BULL_BOARD_PASSWORD to enable',
+    );
+  }
 
-  // Add authentication middleware
-  const bullBoardAuth = createBullBoardBasicAuthMiddleware(
-    bullBoardUsername,
-    bullBoardPassword,
-  );
-
-  app.use('/admin/queues', bullBoardAuth, bullBoardService.getRouter());
-
-  logger.log('🎛️  Bull Board secured with Basic Auth at /admin/queues');
-  if (!isProduction) {
-    logger.warn(`🔐 Bull Board user: ${bullBoardUsername}`);
+  if (bullBoardUsername && bullBoardPassword) {
+    const bullBoardAuth = createBullBoardBasicAuthMiddleware(
+      bullBoardUsername,
+      bullBoardPassword,
+    );
+    app.use('/admin/queues', bullBoardAuth, bullBoardService.getRouter());
+    logger.log('🎛️  Bull Board secured with Basic Auth at /admin/queues');
+    if (!isProduction) {
+      logger.warn(`🔐 Bull Board user: ${bullBoardUsername}`);
+    }
   }
 
   const port = configService.get<number>('PORT', 3000);
