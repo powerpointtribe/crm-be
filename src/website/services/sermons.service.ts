@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, SortOrder, Types } from 'mongoose';
 import { Branch, BranchDocument } from '../../branches/schemas/branch.schema';
@@ -140,6 +144,9 @@ export class WebSermonsService {
   }
 
   async publicSeries(slug: string, q: PublicSeriesPartsQueryDto) {
+    if (slug.length > 80) {
+      throw new BadRequestException('slug must be at most 80 characters');
+    }
     const series = await this.seriesModel
       .findOne({ ...publishedFilter<WebSeries>(), slug: slug.toLowerCase() })
       .lean()
