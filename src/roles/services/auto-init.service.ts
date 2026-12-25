@@ -146,6 +146,7 @@ export class AutoInitService implements OnModuleInit {
           address: { state: 'Lagos' },
           branch: defaultBranch._id,
           isActive: true,
+          accountType: 'operational',
         } as any);
         this.logger.log(`Created super admin member: ${adminEmail}`);
       }
