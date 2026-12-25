@@ -8,7 +8,7 @@ import { autoMock } from '../../test-utils/auto-mock-spec';
 import { AutoInitService } from './auto-init.service';
 
 describe('AutoInitService super admin bootstrap', () => {
-  it('passes the plain password to MembersService.create, which hashes it once', async () => {
+  it('hashes the password before passing to MembersService.create', async () => {
     const env: Record<string, string> = {
       SUPER_ADMIN_EMAIL: 'admin@example.test',
       SUPER_ADMIN_PASSWORD: 'Sup3r-Secret!',
@@ -38,13 +38,14 @@ describe('AutoInitService super admin bootstrap', () => {
 
     const service = moduleRef.get(AutoInitService);
     await (
-      service as unknown as { assignSuperAdminRole(): Promise<void> }
-    ).assignSuperAdminRole();
+      service as unknown as { ensureSuperAdmin(): Promise<void> }
+    ).ensureSuperAdmin();
 
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create.mock.calls[0][0]).toMatchObject({
-      email: 'admin@example.test',
-      password: 'Sup3r-Secret!',
-    });
+    const arg = create.mock.calls[0][0];
+    expect(arg.email).toBe('admin@example.test');
+    // Password should be bcrypt-hashed, not plain text
+    expect(arg.password).toMatch(/^\$2[aby]\$\d+\$/);
+    expect(arg.password).not.toBe('Sup3r-Secret!');
   });
 });

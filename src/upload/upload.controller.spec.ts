@@ -94,6 +94,12 @@ describe('UploadController (HTTP)', () => {
                   ? { _id: id, isActive: true, role: 'role-1' }
                   : null,
               ),
+            findForAuth: (id: string) =>
+              Promise.resolve(
+                id === MEMBER_ID
+                  ? { _id: id, isActive: true, role: 'role-1' }
+                  : null,
+              ),
           },
         },
         {
