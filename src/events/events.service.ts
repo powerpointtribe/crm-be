@@ -390,6 +390,7 @@ export class EventsService {
         'title type status startDate endDate registrationSlug registrationCount committee organizer bannerImage',
       )
       .sort({ startDate: -1 })
+      .limit(100)
       .lean()
       .exec();
 
@@ -884,7 +885,7 @@ export class EventsService {
     const regs = await this.registrationModel.find({
       event: new Types.ObjectId(eventId),
       admissionStatus: 'accepted',
-    });
+    }).limit(10000);
     let sent = 0;
     let failed = 0;
     for (const reg of regs) {
@@ -1557,6 +1558,7 @@ export class EventsService {
     const regs = await this.registrationModel
       .find({ event: eventId, 'attendeeInfo.email': { $in: patterns } })
       .select('_id')
+      .limit(10000)
       .lean();
     return regs.map((r) => r._id as Types.ObjectId);
   }
@@ -1917,6 +1919,7 @@ export class EventsService {
       .populate('registration', 'attendeeInfo attendeeType checkInCode')
       .populate('member', 'firstName lastName email')
       .sort({ createdAt: -1 })
+      .limit(10000)
       .exec();
   }
 
@@ -2111,6 +2114,7 @@ export class EventsService {
     const cfrRegistrations = await this.registrationModel
       .find({ event: event._id })
       .select('customFieldResponses')
+      .limit(10000)
       .lean();
     const schoolDistribution = buildDistribution(
       cfrRegistrations,
@@ -2152,7 +2156,7 @@ export class EventsService {
       throw new NotFoundException(`Event with ID ${eventId} not found`);
     }
 
-    const sessions = await this.sessionModel.find({ event: event._id });
+    const sessions = await this.sessionModel.find({ event: event._id }).limit(500);
     const totalSessions = sessions.length;
     const completedSessions = sessions.filter(
       (s) => s.status === SessionStatus.COMPLETED,
@@ -2230,7 +2234,7 @@ export class EventsService {
         const results = await this.sessionAttendanceModel.find({
           session: session._id,
           'assessmentResult.score': { $exists: true },
-        });
+        }).limit(10000);
 
         const totalAttempts = results.length;
         const passed = results.filter((r) => r.assessmentResult?.passed).length;
@@ -2272,10 +2276,10 @@ export class EventsService {
     const registrations = await this.registrationModel.find({
       event: event._id,
       status: { $nin: [RegistrationStatus.CANCELLED] },
-    });
+    }).limit(10000);
 
     const totalEnrolled = registrations.length;
-    const sessions = await this.sessionModel.find({ event: event._id });
+    const sessions = await this.sessionModel.find({ event: event._id }).limit(500);
     const totalRequiredSessions = event.trainingConfig?.requireAllSessions
       ? sessions.length
       : Math.ceil(
@@ -2295,7 +2299,7 @@ export class EventsService {
         status: {
           $in: [SessionAttendanceStatus.PRESENT, SessionAttendanceStatus.LATE],
         },
-      });
+      }).limit(500);
 
       const sessionsAttended = attendanceRecords.length;
       const attendancePercentage =
@@ -2347,9 +2351,10 @@ export class EventsService {
         event: event._id,
         status: { $nin: [RegistrationStatus.CANCELLED] },
       })
-      .populate('member', 'firstName lastName email');
+      .populate('member', 'firstName lastName email')
+      .limit(10000);
 
-    const sessions = await this.sessionModel.find({ event: event._id });
+    const sessions = await this.sessionModel.find({ event: event._id }).limit(500);
     const totalSessionsRequired = sessions.length;
 
     // Count total learning objectives across all sessions
@@ -2363,7 +2368,8 @@ export class EventsService {
     for (const registration of registrations) {
       const attendanceRecords = await this.sessionAttendanceModel
         .find({ registration: registration._id })
-        .populate('session', 'title date');
+        .populate('session', 'title date')
+        .limit(500);
 
       const sessionsAttended = attendanceRecords.filter(
         (a) =>
@@ -2512,13 +2518,13 @@ export class EventsService {
     }
 
     // Get events in range
-    const events = await this.eventModel.find(filter).sort({ startDate: 1 });
+    const events = await this.eventModel.find(filter).sort({ startDate: 1 }).limit(1000);
     const eventIds = events.map((e) => e._id);
 
     // Get all registrations for these events
     const registrations = await this.registrationModel.find({
       event: { $in: eventIds },
-    });
+    }).limit(50000);
 
     // Group by period
     const groupedTrends: Map<
@@ -2620,7 +2626,7 @@ export class EventsService {
 
     const registrations = await this.registrationModel.find({
       event: event._id,
-    });
+    }).limit(10000);
 
     // Calculate funnel stages
     const total = registrations.length;
@@ -2745,7 +2751,7 @@ export class EventsService {
     const registrations = await this.registrationModel.find({
       event: event._id,
       checkedInAt: { $exists: true },
-    });
+    }).limit(10000);
 
     const totalCheckIns = registrations.length;
 
@@ -2904,7 +2910,7 @@ export class EventsService {
       if (queryDto.endDate) filter.startDate.$lte = new Date(queryDto.endDate);
     }
 
-    const events = await this.eventModel.find(filter);
+    const events = await this.eventModel.find(filter).limit(1000);
     const eventIds = events.map((e) => e._id);
 
     // Get all attended registrations
@@ -2914,7 +2920,8 @@ export class EventsService {
         status: RegistrationStatus.ATTENDED,
         member: { $exists: true },
       })
-      .populate('member', 'firstName lastName email');
+      .populate('member', 'firstName lastName email')
+      .limit(50000);
 
     // Calculate unique and repeat attendees
     const memberAttendance = new Map<
@@ -3097,7 +3104,7 @@ export class EventsService {
     const eventsForMonths = await this.eventModel.find({
       branch: new Types.ObjectId(branchId),
       startDate: { $gte: sixMonthsAgo },
-    });
+    }).limit(1000);
 
     const monthlyEvents = new Map<
       string,
@@ -3148,9 +3155,10 @@ export class EventsService {
         event: event._id,
         status: { $nin: [RegistrationStatus.CANCELLED] },
       })
-      .populate('member', 'firstName lastName email phone');
+      .populate('member', 'firstName lastName email phone')
+      .limit(10000);
 
-    const sessions = await this.sessionModel.find({ event: event._id });
+    const sessions = await this.sessionModel.find({ event: event._id }).limit(500);
     const totalSessionsRequired = sessions.length;
 
     const participants: ParticipantAccountabilityDto[] = [];
@@ -3199,7 +3207,8 @@ export class EventsService {
         .find({
           registration: registration._id,
         })
-        .populate('session', 'title date');
+        .populate('session', 'title date')
+        .limit(500);
 
       const sessionsAttended = attendanceRecords.filter(
         (a) =>
@@ -3560,14 +3569,15 @@ export class EventsService {
 
     const sessions = await this.sessionModel
       .find({ event: event._id })
-      .sort({ order: 1 });
+      .sort({ order: 1 })
+      .limit(500);
 
     // Build session breakdown
     const sessionBreakdown = await Promise.all(
       sessions.map(async (session) => {
         const attendances = await this.sessionAttendanceModel.find({
           session: session._id,
-        });
+        }).limit(10000);
         const expectedAttendees = accountability.totalParticipants;
         const actualAttendees = attendances.filter(
           (a) =>
@@ -3871,7 +3881,7 @@ export class EventsService {
     }
 
     if (queryDto.search) {
-      const searchRegex = new RegExp(queryDto.search, 'i');
+      const searchRegex = new RegExp(queryDto.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$or = [
         { name: searchRegex },
         { email: searchRegex },
@@ -4082,7 +4092,8 @@ export class EventsService {
     // Get all matching partners
     const partners = await this.partnerModel
       .find(filter)
-      .select('_id email name company');
+      .select('_id email name company')
+      .limit(10000);
 
     if (partners.length === 0) {
       throw new BadRequestException('No partners match the specified criteria');
@@ -4164,7 +4175,8 @@ export class EventsService {
     // Get all matching registrations
     const registrations = await this.registrationModel
       .find(filter)
-      .select('_id attendeeInfo customFieldResponses checkInCode');
+      .select('_id attendeeInfo customFieldResponses checkInCode')
+      .limit(10000);
 
     if (registrations.length === 0) {
       throw new BadRequestException(
@@ -4238,6 +4250,7 @@ export class EventsService {
     const items = await this.announcementModel
       .find({ event: event._id })
       .sort({ createdAt: -1 })
+      .limit(100)
       .lean();
     return {
       items: items.map((a) => ({
@@ -4316,6 +4329,7 @@ export class EventsService {
       .find(query)
       .populate('member', 'firstName lastName email phone')
       .sort({ registeredAt: -1 })
+      .limit(10000)
       .exec();
 
     // Get custom field definitions from event
@@ -4404,7 +4418,7 @@ export class EventsService {
     // Get all partners for the event
     const partners = await this.partnerModel.find({
       event: new Types.ObjectId(eventId),
-    });
+    }).limit(10000);
 
     // Calculate statistics
     const total = partners.length;
@@ -4499,6 +4513,7 @@ export class EventsService {
       .find(query)
       .populate('assignedTo', 'firstName lastName email')
       .sort({ submittedAt: -1 })
+      .limit(10000)
       .exec();
 
     // Define columns
@@ -4579,7 +4594,7 @@ export class EventsService {
           $lt: nextDay,
         },
         status: EventStatus.PUBLISHED,
-      });
+      }).limit(100);
 
       events.push(...upcomingEvents);
     }
@@ -4596,7 +4611,7 @@ export class EventsService {
     return this.registrationModel.find({
       event: eventId,
       status: RegistrationStatus.CONFIRMED,
-    });
+    }).limit(10000);
   }
 
   // ========== ACCOUNTABILITY TRACKING ==========
@@ -4660,6 +4675,7 @@ export class EventsService {
         registration: new Types.ObjectId(registrationId),
       })
       .sort({ week: 1 })
+      .limit(500)
       .exec();
   }
 
@@ -4683,6 +4699,7 @@ export class EventsService {
         select: 'attendeeInfo customFieldResponses checkInCode',
       })
       .sort({ week: 1, 'registration.attendeeInfo.firstName': 1 })
+      .limit(10000)
       .exec();
 
     // Calculate summary

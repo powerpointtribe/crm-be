@@ -102,7 +102,8 @@ export class RolesService {
       .find(query)
       .populate('permissions')
       .populate('parentRole')
-      .sort({ level: -1, name: 1 });
+      .sort({ level: -1, name: 1 })
+      .limit(100);
   }
 
   /**
@@ -438,6 +439,16 @@ export class RolesService {
     );
 
     return uniquePermissions;
+  }
+
+  async findRoleIdsByPermission(permissionName: string): Promise<Types.ObjectId[]> {
+    const permission = await this.permissionsService.findByName(permissionName).catch(() => null);
+    if (!permission) return [];
+    const roles = await this.roleModel
+      .find({ permissions: (permission as any)._id, isActive: true })
+      .select('_id')
+      .lean();
+    return roles.map((r) => r._id);
   }
 
   /**

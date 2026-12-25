@@ -4,7 +4,6 @@ export enum GisPermission {
   VIEW_DIRECTORATE = 'gis:view-directorate',
   VIEW_UNIT = 'gis:view-unit',
   VIEW_MEMBER_JOURNEY = 'gis:view-member-journey',
-  VIEW_TRENDS = 'gis:view-trends',
 }
 
 export const GisPermissionMetadata = {
@@ -32,10 +31,5 @@ export const GisPermissionMetadata = {
     path: '/gis/member/:id/journey',
     method: 'GET',
     description: 'View individual member funnel journey',
-  },
-  [GisPermission.VIEW_TRENDS]: {
-    path: '/gis/trends',
-    method: 'GET',
-    description: 'View GIS trend data over time',
   },
 };

@@ -1,5 +1,9 @@
 import { FilterQuery } from 'mongoose';
 
+export function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export class QueryBuilder {
   static buildSearchQuery(
     searchTerm: string,
@@ -9,7 +13,8 @@ export class QueryBuilder {
       return {};
     }
 
-    const searchRegex = new RegExp(searchTerm, 'i');
+    const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const searchRegex = new RegExp(escaped, 'i');
 
     return {
       $or: searchFields.map((field) => ({

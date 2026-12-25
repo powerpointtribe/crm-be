@@ -4,6 +4,8 @@ import {
   NotFoundException,
   ConflictException,
   UnauthorizedException,
+  BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { InjectModel } from '@nestjs/mongoose';
@@ -19,6 +21,13 @@ import {
 import { Member, MemberDocument } from '../members/schemas/member.schema';
 import { Group, GroupDocument } from '../groups/schemas/group.schema';
 import { Role, RoleDocument } from '../roles/schemas/role.schema';
+import {
+  ServiceSchedule,
+  ServiceScheduleDocument,
+  ScheduleScope,
+  ScheduleStatus,
+  getLastOccurrence,
+} from './schemas/service-schedule.schema';
 import { GroupType } from '../common/enums/group-types.enum';
 import { MembershipStatus } from '../common/enums/member-status.enum';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
@@ -37,7 +46,28 @@ export class ServiceAttendanceService {
     private readonly groupModel: Model<GroupDocument>,
     @InjectModel(Role.name)
     private readonly roleModel: Model<RoleDocument>,
+    @InjectModel(ServiceSchedule.name)
+    private readonly scheduleModel: Model<ServiceScheduleDocument>,
   ) {}
+
+  async verifyGroupLeadership(groupId: string, userId: string) {
+    const group = await this.groupModel
+      .findById(groupId)
+      .select('districtPastor unitHead members branch type')
+      .exec();
+    if (!group) throw new NotFoundException('Group not found');
+
+    const leaders = [
+      group.districtPastor?.toString(),
+      group.unitHead?.toString(),
+    ].filter(Boolean);
+
+    if (!leaders.includes(userId)) {
+      throw new ForbiddenException('You are not a leader of this group');
+    }
+
+    return group;
+  }
 
   private async updateMemberEngagement(
     memberId: string,
@@ -89,7 +119,7 @@ export class ServiceAttendanceService {
       member: { $in: dto.memberIds },
       serviceDate: dto.serviceDate,
       serviceType: dto.serviceType,
-    }).select('member');
+    }).select('member').limit(5000);
 
     const existingMemberIds = new Set(
       existing.map((r) => r.member.toString()),
@@ -127,19 +157,57 @@ export class ServiceAttendanceService {
   async recordGroupMeeting(
     dto: GroupMeetingAttendanceDto,
     checkedInBy: string,
+    prefetchedGroup?: any,
   ): Promise<{ present: number; absent: number; skipped: number }> {
-    const group = await this.groupModel
+    const group = prefetchedGroup ?? await this.groupModel
       .findById(dto.groupId)
       .select('members branch type')
       .exec();
     if (!group) throw new NotFoundException('Group not found');
 
-    const serviceType =
+    // --- Enforce attendance window via applicable schedules ---
+    const schedules = await this.getApplicableSchedulesForGroup(dto.groupId, group.branch);
+    if (schedules.length > 0) {
+      const meetingDate =
+        dto.meetingDate instanceof Date
+          ? dto.meetingDate
+          : new Date(dto.meetingDate);
+
+      const maxWindowHrs = Math.max(
+        ...schedules.map((s) => s.attendanceWindowHours ?? 48),
+      );
+      const now = new Date();
+      if (meetingDate > now) {
+        throw new BadRequestException(
+          'Cannot record attendance for a future date',
+        );
+      }
+      const diffMs = now.getTime() - meetingDate.getTime();
+      const windowMs = maxWindowHrs * 60 * 60 * 1000;
+      if (diffMs > windowMs) {
+        throw new BadRequestException(
+          `Recording window closed. Attendance must be submitted within ${maxWindowHrs} hours of the meeting.`,
+        );
+      }
+    }
+
+    const serviceType = (dto.serviceType as ServiceType) || (
       group.type === GroupType.DISTRICT
         ? ServiceType.DISTRICT_MEETING
-        : ServiceType.UNIT_MEETING;
+        : ServiceType.UNIT_MEETING
+    );
 
-    const allMemberIds = group.members.map((m) => m.toString());
+    // --- Filter out inactive members ---
+    const activeMemberIds = await this.memberModel
+      .find({
+        _id: { $in: group.members },
+        isActive: true,
+      })
+      .select('_id')
+      .limit(5000)
+      .lean()
+      .then((docs) => docs.map((d) => d._id.toString()));
+
     const presentSet = new Set(dto.presentMemberIds);
 
     const existing = await this.attendanceModel
@@ -148,10 +216,11 @@ export class ServiceAttendanceService {
         serviceDate: dto.meetingDate,
         serviceType,
       })
-      .select('member');
+      .select('member')
+      .limit(5000);
     const existingSet = new Set(existing.map((r) => r.member.toString()));
 
-    const records = allMemberIds
+    const records = activeMemberIds
       .filter((id) => !existingSet.has(id))
       .map((memberId) => ({
         member: new Types.ObjectId(memberId),
@@ -196,14 +265,11 @@ export class ServiceAttendanceService {
       {
         $match: {
           group: new Types.ObjectId(groupId),
-          serviceType: {
-            $in: [ServiceType.DISTRICT_MEETING, ServiceType.UNIT_MEETING],
-          },
         },
       },
       {
         $group: {
-          _id: '$serviceDate',
+          _id: { serviceDate: '$serviceDate', serviceType: '$serviceType' },
           present: {
             $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.PRESENT] }, 1, 0] },
           },
@@ -213,12 +279,13 @@ export class ServiceAttendanceService {
           total: { $sum: 1 },
         },
       },
-      { $sort: { _id: -1 } },
+      { $sort: { '_id.serviceDate': -1 } },
       { $limit: limit },
     ]);
 
     return meetings.map((m) => ({
-      date: m._id,
+      date: m._id.serviceDate,
+      serviceType: m._id.serviceType,
       present: m.present,
       absent: m.absent,
       total: m.total,
@@ -237,6 +304,7 @@ export class ServiceAttendanceService {
         ...branchFilter,
       })
       .select('_id name type members districtPastor unitHead')
+      .limit(500)
       .exec();
 
     if (groups.length === 0) return [];
@@ -290,6 +358,7 @@ export class ServiceAttendanceService {
       ? await this.memberModel
           .find({ _id: { $in: uniqueLeaderIds } })
           .select('_id firstName lastName')
+          .limit(500)
           .exec()
       : [];
     const leaderMap = new Map(
@@ -350,6 +419,7 @@ export class ServiceAttendanceService {
         ],
       })
       .select('_id name type members')
+      .limit(100)
       .exec();
 
     // Also check if member has attendance:record permission and a district/unit assigned
@@ -370,6 +440,7 @@ export class ServiceAttendanceService {
         const roles = await this.roleModel
           .find({ _id: { $in: roleIds } })
           .populate('permissions', 'name')
+          .limit(50)
           .exec();
         hasPermission = roles.some((r: any) =>
           r.permissions?.some((p: any) => p.name === 'attendance:record'),
@@ -383,6 +454,7 @@ export class ServiceAttendanceService {
             isActive: true,
           })
           .select('_id name type members')
+          .limit(50)
           .exec();
       }
     }
@@ -394,16 +466,17 @@ export class ServiceAttendanceService {
       );
     }
 
-    // Collect all member IDs across groups and fetch their names
+    // Collect all member IDs across groups and fetch their names + status
     const allMemberIds = [
       ...new Set(allGroups.flatMap((g: any) => g.members.map((m: any) => m.toString()))),
     ];
     const memberDocs = await this.memberModel
       .find({ _id: { $in: allMemberIds } })
-      .select('_id firstName lastName')
+      .select('_id firstName lastName membershipStatus')
+      .limit(5000)
       .exec();
     const memberMap = new Map(
-      memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName }]),
+      memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName, membershipStatus: (m as any).membershipStatus }]),
     );
 
     return {
@@ -418,7 +491,14 @@ export class ServiceAttendanceService {
         type: g.type,
         members: g.members
           .map((id: any) => memberMap.get(id.toString()))
-          .filter(Boolean),
+          .filter(Boolean)
+          .filter((m: any) => {
+            if (g.type === GroupType.DISTRICT && m.membershipStatus === MembershipStatus.DC) {
+              return false;
+            }
+            return true;
+          })
+          .map(({ _id, firstName, lastName }: any) => ({ _id, firstName, lastName })),
       })),
     };
   }
@@ -617,6 +697,103 @@ export class ServiceAttendanceService {
     };
   }
 
+  async getRecentActivity(branch: string, limit = 20, page = 1, filter: 'all' | 'services' | 'meetings' = 'all') {
+    const branchOid = new Types.ObjectId(branch);
+    const ninetyDaysAgo = new Date();
+    ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+
+    // 1. Service sessions (non-meeting types)
+    const serviceSessions = filter === 'meetings' ? [] : await this.attendanceModel.aggregate([
+      {
+        $match: {
+          branch: branchOid,
+          serviceDate: { $gte: ninetyDaysAgo },
+          serviceType: { $nin: [ServiceType.DISTRICT_MEETING, ServiceType.UNIT_MEETING] },
+        },
+      },
+      {
+        $group: {
+          _id: { serviceDate: '$serviceDate', serviceType: '$serviceType' },
+          totalPresent: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.PRESENT] }, 1, 0] } },
+          totalLate: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.LATE] }, 1, 0] } },
+          totalAbsent: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.ABSENT] }, 1, 0] } },
+          total: { $sum: 1 },
+          serviceTitle: { $first: '$serviceTitle' },
+        },
+      },
+    ]);
+
+    // 2. Group meeting sessions
+    const meetingSessions = filter === 'services' ? [] : await this.attendanceModel.aggregate([
+      {
+        $match: {
+          branch: branchOid,
+          serviceDate: { $gte: ninetyDaysAgo },
+          serviceType: { $in: [ServiceType.DISTRICT_MEETING, ServiceType.UNIT_MEETING] },
+          group: { $exists: true, $ne: null },
+        },
+      },
+      {
+        $group: {
+          _id: { group: '$group', serviceDate: '$serviceDate', serviceType: '$serviceType' },
+          totalPresent: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.PRESENT] }, 1, 0] } },
+          totalAbsent: { $sum: { $cond: [{ $eq: ['$status', AttendanceStatus.ABSENT] }, 1, 0] } },
+          total: { $sum: 1 },
+        },
+      },
+    ]);
+
+    // Look up group names for meeting sessions
+    const groupIds = [...new Set(meetingSessions.map((m) => m._id.group.toString()))];
+    const groups = groupIds.length > 0
+      ? await this.groupModel.find({ _id: { $in: groupIds } }).select('_id name type').limit(500).exec()
+      : [];
+    const groupMap = new Map(groups.map((g: any) => [g._id.toString(), { name: g.name, type: g.type }]));
+
+    // 3. Build unified list
+    const serviceRows = serviceSessions.map((s) => {
+      const present = s.totalPresent + s.totalLate;
+      return {
+        kind: 'service' as const,
+        serviceDate: s._id.serviceDate,
+        serviceType: s._id.serviceType,
+        serviceTitle: s.serviceTitle || null,
+        groupId: null,
+        groupName: null,
+        groupType: null,
+        totalPresent: present,
+        totalAbsent: s.totalAbsent,
+        total: s.total,
+        rate: s.total > 0 ? Math.round((present / s.total) * 100) : 0,
+      };
+    });
+
+    const meetingRows = meetingSessions.map((m) => {
+      const g = groupMap.get(m._id.group.toString());
+      return {
+        kind: 'meeting' as const,
+        serviceDate: m._id.serviceDate,
+        serviceType: m._id.serviceType,
+        serviceTitle: g?.name || null,
+        groupId: m._id.group.toString(),
+        groupName: g?.name || null,
+        groupType: g?.type || null,
+        totalPresent: m.totalPresent,
+        totalAbsent: m.totalAbsent,
+        total: m.total,
+        rate: m.total > 0 ? Math.round((m.totalPresent / m.total) * 100) : 0,
+      };
+    });
+
+    const all = [...serviceRows, ...meetingRows].sort(
+      (a, b) => new Date(b.serviceDate).getTime() - new Date(a.serviceDate).getTime(),
+    );
+
+    const total = all.length;
+    const skip = (page - 1) * limit;
+    return { data: all.slice(skip, skip + limit), total, page, limit };
+  }
+
   async getServiceAttendees(
     serviceDate: Date,
     serviceType: string,
@@ -630,29 +807,36 @@ export class ServiceAttendanceService {
       .find(filter)
       .populate('member', 'firstName lastName email phone profilePicture')
       .sort({ checkInTime: 1 })
+      .limit(5000)
       .exec();
   }
 
   async update(
     id: string,
     updates: Partial<CreateAttendanceDto>,
+    callerBranch?: string,
   ): Promise<ServiceAttendanceDocument> {
-    const record = await this.attendanceModel
-      .findByIdAndUpdate(id, { $set: updates }, { new: true, runValidators: true })
-      .exec();
-
+    const record = await this.attendanceModel.findById(id).exec();
     if (!record) {
       throw new NotFoundException('Attendance record not found');
     }
+    if (callerBranch && record.branch?.toString() !== callerBranch) {
+      throw new ForbiddenException('Cannot update attendance from another branch');
+    }
 
-    return record;
+    Object.assign(record, updates);
+    return record.save();
   }
 
-  async delete(id: string): Promise<void> {
-    const result = await this.attendanceModel.findByIdAndDelete(id).exec();
-    if (!result) {
+  async delete(id: string, callerBranch?: string): Promise<void> {
+    const record = await this.attendanceModel.findById(id).exec();
+    if (!record) {
       throw new NotFoundException('Attendance record not found');
     }
+    if (callerBranch && record.branch?.toString() !== callerBranch) {
+      throw new ForbiddenException('Cannot delete attendance from another branch');
+    }
+    await record.deleteOne();
   }
 
   async getStats(branch: string, startDate?: string, endDate?: string) {
@@ -841,7 +1025,7 @@ export class ServiceAttendanceService {
         membershipStatus: { $nin: [MembershipStatus.LEFT, MembershipStatus.RELOCATED] },
       },
       '_id',
-    );
+    ).limit(10000);
 
     const absentRecords = activeMembers
       .filter((m) => !presentSet.has(m._id.toString()))
@@ -903,5 +1087,477 @@ export class ServiceAttendanceService {
         );
       }
     }
+  }
+
+  // ─── Service Schedule CRUD ───────────────────────────────────────
+
+  async createSchedule(data: Partial<ServiceSchedule> & { createdBy?: string }) {
+    if (data.scope === ScheduleScope.BRANCH && !data.branch) {
+      throw new BadRequestException('Branch is required for branch-scoped schedules');
+    }
+    if (data.scope === ScheduleScope.GROUP && !data.group) {
+      throw new BadRequestException('Group is required for group-scoped schedules');
+    }
+    return this.scheduleModel.create({ ...data, status: ScheduleStatus.APPROVED });
+  }
+
+  async updateSchedule(id: string, data: Partial<ServiceSchedule>) {
+    const schedule = await this.scheduleModel.findByIdAndUpdate(id, data, { new: true });
+    if (!schedule) throw new NotFoundException('Schedule not found');
+    return schedule;
+  }
+
+  async deleteSchedule(id: string) {
+    const result = await this.scheduleModel.findByIdAndDelete(id);
+    if (!result) throw new NotFoundException('Schedule not found');
+  }
+
+  async getSchedules(filter: {
+    scope?: string;
+    branch?: string;
+    group?: string;
+    isActive?: boolean;
+  }) {
+    const query: any = {};
+    if (filter.scope) query.scope = filter.scope;
+    if (filter.branch) query.branch = new Types.ObjectId(filter.branch);
+    if (filter.group) query.group = new Types.ObjectId(filter.group);
+    if (filter.isActive !== undefined) query.isActive = filter.isActive;
+    return this.scheduleModel
+      .find(query)
+      .populate('branch', 'name')
+      .populate('group', 'name type')
+      .populate('proposedBy', 'firstName lastName')
+      .populate('approvedBy', 'firstName lastName')
+      .sort({ status: 1, scope: 1, name: 1 })
+      .limit(500)
+      .exec();
+  }
+
+  // ─── Public: email-only leader verification with active meetings ──
+
+  async publicVerifyLeaderByEmail(email: string) {
+    const member = await this.memberModel
+      .findOne({ email: email.toLowerCase(), isActive: true })
+      .select('_id firstName lastName branch district unit role additionalRoles')
+      .exec();
+    if (!member) {
+      throw new UnauthorizedException('No active account found with this email');
+    }
+
+    // Groups where this member is a formal leader
+    const leaderGroups = await this.groupModel
+      .find({
+        type: { $in: [GroupType.DISTRICT, GroupType.UNIT] },
+        isActive: true,
+        $or: [
+          { districtPastor: member._id },
+          { unitHead: member._id },
+          { assistantUnitHead: member._id },
+        ],
+      })
+      .select('_id name type members branch')
+      .limit(100)
+      .exec();
+
+    // Also check permission-based access (same as publicVerifyLeader)
+    const leaderGroupIds = new Set(leaderGroups.map((g: any) => g._id.toString()));
+    const assignedGroupIds: string[] = [];
+    if (member.district && !leaderGroupIds.has(member.district.toString())) {
+      assignedGroupIds.push(member.district.toString());
+    }
+    if (member.unit && !leaderGroupIds.has(member.unit.toString())) {
+      assignedGroupIds.push(member.unit.toString());
+    }
+
+    let assignedGroups: GroupDocument[] = [];
+    if (assignedGroupIds.length > 0) {
+      const roleIds = [member.role, ...(member.additionalRoles || [])].filter(Boolean);
+      let hasPermission = false;
+      if (roleIds.length > 0) {
+        const roles = await this.roleModel
+          .find({ _id: { $in: roleIds } })
+          .populate('permissions', 'name')
+          .limit(50)
+          .exec();
+        hasPermission = roles.some((r: any) =>
+          r.permissions?.some((p: any) => p.name === 'attendance:record'),
+        );
+      }
+      if (hasPermission) {
+        assignedGroups = await this.groupModel
+          .find({
+            _id: { $in: assignedGroupIds },
+            type: { $in: [GroupType.DISTRICT, GroupType.UNIT] },
+            isActive: true,
+          })
+          .select('_id name type members branch')
+          .limit(50)
+          .exec();
+      }
+    }
+
+    const allGroups = [...leaderGroups, ...assignedGroups];
+    if (allGroups.length === 0) {
+      throw new UnauthorizedException(
+        'You are not a leader of any district or unit',
+      );
+    }
+
+    // Fetch member names + membershipStatus (to filter DC from district groups)
+    const allMemberIds = [
+      ...new Set(allGroups.flatMap((g: any) => g.members.map((m: any) => m.toString()))),
+    ];
+    const memberDocs = await this.memberModel
+      .find({ _id: { $in: allMemberIds } })
+      .select('_id firstName lastName membershipStatus')
+      .limit(5000)
+      .exec();
+    const memberMap = new Map(
+      memberDocs.map((m) => [m._id.toString(), { _id: m._id, firstName: m.firstName, lastName: m.lastName, membershipStatus: (m as any).membershipStatus }]),
+    );
+
+    // Fetch applicable service schedules and compute active meeting windows
+    const now = new Date();
+    const branchIds = [...new Set(allGroups.map((g: any) => g.branch?.toString()).filter(Boolean))];
+    const groupIds = allGroups.map((g: any) => g._id.toString());
+
+    const schedules = await this.scheduleModel
+      .find({
+        isActive: true,
+        status: ScheduleStatus.APPROVED,
+        $or: [
+          { scope: ScheduleScope.GLOBAL },
+          { scope: ScheduleScope.BRANCH, branch: { $in: branchIds.map((id) => new Types.ObjectId(id)) } },
+          { scope: ScheduleScope.GROUP, group: { $in: groupIds.map((id) => new Types.ObjectId(id)) } },
+        ],
+      })
+      .limit(500)
+      .exec();
+
+    // Build active meeting windows
+    const activeMeetings: Array<{
+      scheduleId: string;
+      scheduleName: string;
+      scope: string;
+      meetingDate: string;
+      meetingTime: string;
+      deadlineAt: string;
+      remainingMs: number;
+      applicableGroupIds: string[];
+    }> = [];
+
+    for (const schedule of schedules) {
+      const lastOccurrence = getLastOccurrence(schedule, now);
+      if (!lastOccurrence) continue;
+
+      const deadline = new Date(lastOccurrence.getTime() + schedule.attendanceWindowHours * 60 * 60 * 1000);
+      if (deadline <= now) continue; // window expired
+
+      // Determine which of the leader's groups this schedule applies to
+      let applicable: string[];
+      if (schedule.scope === ScheduleScope.GLOBAL) {
+        applicable = groupIds;
+      } else if (schedule.scope === ScheduleScope.BRANCH) {
+        applicable = allGroups
+          .filter((g: any) => g.branch?.toString() === schedule.branch?.toString())
+          .map((g: any) => g._id.toString());
+      } else {
+        applicable = groupIds.includes(schedule.group?.toString() || '')
+          ? [schedule.group!.toString()]
+          : [];
+      }
+      if (applicable.length === 0) continue;
+
+      activeMeetings.push({
+        scheduleId: (schedule as any)._id.toString(),
+        scheduleName: schedule.name,
+        scope: schedule.scope,
+        meetingDate: lastOccurrence.toISOString(),
+        meetingTime: schedule.time,
+        deadlineAt: deadline.toISOString(),
+        remainingMs: deadline.getTime() - now.getTime(),
+        applicableGroupIds: applicable,
+      });
+    }
+
+    return {
+      leader: {
+        _id: member._id,
+        firstName: member.firstName,
+        lastName: member.lastName,
+      },
+      groups: allGroups.map((g: any) => ({
+        _id: g._id,
+        name: g.name,
+        type: g.type,
+        members: g.members
+          .map((id: any) => memberMap.get(id.toString()))
+          .filter(Boolean)
+          .filter((m: any) => {
+            if (g.type === GroupType.DISTRICT && m.membershipStatus === MembershipStatus.DC) {
+              return false;
+            }
+            return true;
+          })
+          .map(({ _id, firstName, lastName }: any) => ({ _id, firstName, lastName })),
+      })),
+      activeMeetings,
+    };
+  }
+
+  async publicRecordScheduledAttendance(body: {
+    email: string;
+    scheduleId: string;
+    groupId: string;
+    presentMemberIds: string[];
+    notes?: string;
+  }) {
+    // Verify leader by email
+    const member = await this.memberModel
+      .findOne({ email: body.email.toLowerCase(), isActive: true })
+      .select('_id')
+      .exec();
+    if (!member) throw new UnauthorizedException('Invalid email');
+
+    // Verify the schedule is active and the window is still open
+    const schedule = await this.scheduleModel.findById(body.scheduleId).exec();
+    if (!schedule || !schedule.isActive) {
+      throw new NotFoundException('Schedule not found');
+    }
+
+    const now = new Date();
+    const lastOccurrence = getLastOccurrence(schedule, now);
+    if (!lastOccurrence) {
+      throw new BadRequestException('Could not determine meeting date');
+    }
+
+    const deadline = new Date(lastOccurrence.getTime() + schedule.attendanceWindowHours * 60 * 60 * 1000);
+    if (deadline <= now) {
+      throw new BadRequestException('The attendance window for this meeting has closed');
+    }
+
+    // Verify the leader actually leads this group
+    const group = await this.groupModel
+      .findById(body.groupId)
+      .select('_id members branch type districtPastor unitHead assistantUnitHead')
+      .exec();
+    if (!group) throw new NotFoundException('Group not found');
+
+    const leaderId = member._id.toString();
+    const isLeader =
+      group.districtPastor?.toString() === leaderId ||
+      (group as any).unitHead?.toString() === leaderId ||
+      (group as any).assistantUnitHead?.toString() === leaderId;
+    if (!isLeader) {
+      // Check permission-based access
+      const fullMember = await this.memberModel.findById(member._id).select('role additionalRoles district unit').exec();
+      const memberGroupIds = [fullMember?.district?.toString(), fullMember?.unit?.toString()].filter(Boolean);
+      if (!memberGroupIds.includes(body.groupId)) {
+        throw new UnauthorizedException('You do not lead this group');
+      }
+    }
+
+    // Record attendance using existing method
+    const serviceType = group.type === GroupType.DISTRICT
+      ? ServiceType.DISTRICT_MEETING
+      : ServiceType.UNIT_MEETING;
+
+    // Map to the correct service type based on schedule scope
+    let resolvedServiceType = serviceType;
+    if (schedule.scope === ScheduleScope.GLOBAL || schedule.scope === ScheduleScope.BRANCH) {
+      const name = schedule.name.toLowerCase();
+      if (name.includes('sunday')) resolvedServiceType = ServiceType.SUNDAY_SERVICE;
+      else if (name.includes('bible study')) resolvedServiceType = ServiceType.BIBLE_STUDY;
+      else if (name.includes('worker')) resolvedServiceType = ServiceType.WORKERS_MEETING;
+      else resolvedServiceType = ServiceType.OTHER;
+    }
+
+    return this.recordGroupMeeting(
+      {
+        groupId: body.groupId,
+        meetingDate: lastOccurrence,
+        presentMemberIds: body.presentMemberIds,
+        notes: body.notes,
+        serviceType: resolvedServiceType,
+      },
+      leaderId,
+    );
+  }
+
+  // ─── Leader self-service schedule proposal ───────────────────────
+
+  async getMyGroups(memberId: string) {
+    return this.groupModel
+      .find({
+        type: { $in: [GroupType.DISTRICT, GroupType.UNIT] },
+        isActive: true,
+        $or: [
+          { districtPastor: new Types.ObjectId(memberId) },
+          { unitHead: new Types.ObjectId(memberId) },
+          { assistantUnitHead: new Types.ObjectId(memberId) },
+        ],
+      })
+      .select('_id name type branch')
+      .populate('branch', 'name')
+      .limit(100)
+      .exec();
+  }
+
+  async proposeSchedule(memberId: string, data: {
+    groupId: string;
+    name: string;
+    dayOfWeek: string;
+    time: string;
+    frequency: string;
+    attendanceWindowHours?: number;
+  }) {
+    const group = await this.groupModel
+      .findById(data.groupId)
+      .select('_id name type branch districtPastor unitHead assistantUnitHead')
+      .exec();
+    if (!group) throw new NotFoundException('Group not found');
+
+    const isLeader =
+      group.districtPastor?.toString() === memberId ||
+      (group as any).unitHead?.toString() === memberId ||
+      (group as any).assistantUnitHead?.toString() === memberId;
+    if (!isLeader) {
+      throw new ForbiddenException('You are not a leader of this group');
+    }
+
+    return this.scheduleModel.create({
+      name: data.name,
+      scope: ScheduleScope.GROUP,
+      group: new Types.ObjectId(data.groupId),
+      branch: group.branch,
+      dayOfWeek: data.dayOfWeek,
+      time: data.time,
+      frequency: data.frequency,
+      attendanceWindowHours: data.attendanceWindowHours ?? 48,
+      status: ScheduleStatus.PENDING,
+      proposedBy: new Types.ObjectId(memberId),
+      createdBy: new Types.ObjectId(memberId),
+    });
+  }
+
+  async updateProposedSchedule(
+    scheduleId: string,
+    memberId: string,
+    data: {
+      name?: string;
+      dayOfWeek?: string;
+      time?: string;
+      frequency?: string;
+      attendanceWindowHours?: number;
+    },
+  ) {
+    const schedule = await this.scheduleModel.findById(scheduleId).exec();
+    if (!schedule) throw new NotFoundException('Schedule not found');
+
+    if (schedule.proposedBy?.toString() !== memberId) {
+      throw new ForbiddenException('You can only edit schedules you proposed');
+    }
+
+    const timeChanged =
+      (data.dayOfWeek && data.dayOfWeek !== schedule.dayOfWeek) ||
+      (data.time && data.time !== schedule.time);
+
+    const updates: any = {};
+    if (data.name) updates.name = data.name;
+    if (data.dayOfWeek) updates.dayOfWeek = data.dayOfWeek;
+    if (data.time) updates.time = data.time;
+    if (data.frequency) updates.frequency = data.frequency;
+    if (data.attendanceWindowHours !== undefined)
+      updates.attendanceWindowHours = data.attendanceWindowHours;
+
+    if (timeChanged && schedule.status === ScheduleStatus.APPROVED) {
+      updates.status = ScheduleStatus.PENDING;
+      updates.rejectionReason = undefined;
+    }
+
+    return this.scheduleModel.findByIdAndUpdate(scheduleId, updates, { new: true }).exec();
+  }
+
+  async getLeaderSchedules(memberId: string) {
+    const groups = await this.groupModel
+      .find({
+        type: { $in: [GroupType.DISTRICT, GroupType.UNIT] },
+        isActive: true,
+        $or: [
+          { districtPastor: new Types.ObjectId(memberId) },
+          { unitHead: new Types.ObjectId(memberId) },
+          { assistantUnitHead: new Types.ObjectId(memberId) },
+        ],
+      })
+      .select('_id')
+      .limit(100)
+      .exec();
+
+    if (groups.length === 0) return [];
+
+    const groupIds = groups.map((g: any) => g._id);
+    return this.scheduleModel
+      .find({ group: { $in: groupIds } })
+      .populate('group', 'name type')
+      .populate('proposedBy', 'firstName lastName')
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .exec();
+  }
+
+  async approveSchedule(scheduleId: string, userId: string) {
+    const schedule = await this.scheduleModel.findByIdAndUpdate(
+      scheduleId,
+      {
+        status: ScheduleStatus.APPROVED,
+        approvedBy: new Types.ObjectId(userId),
+        rejectionReason: undefined,
+      },
+      { new: true },
+    ).exec();
+    if (!schedule) throw new NotFoundException('Schedule not found');
+    return schedule;
+  }
+
+  async rejectSchedule(scheduleId: string, userId: string, reason?: string) {
+    const schedule = await this.scheduleModel.findByIdAndUpdate(
+      scheduleId,
+      {
+        status: ScheduleStatus.REJECTED,
+        approvedBy: new Types.ObjectId(userId),
+        rejectionReason: reason || undefined,
+      },
+      { new: true },
+    ).exec();
+    if (!schedule) throw new NotFoundException('Schedule not found');
+    return schedule;
+  }
+
+  async getApplicableSchedulesForGroup(groupId: string, branchId?: Types.ObjectId | string) {
+    let branch = branchId;
+    if (!branch) {
+      const group = await this.groupModel
+        .findById(groupId)
+        .select('branch')
+        .exec();
+      if (!group) throw new NotFoundException('Group not found');
+      branch = group.branch;
+    }
+
+    return this.scheduleModel
+      .find({
+        isActive: true,
+        status: ScheduleStatus.APPROVED,
+        $or: [
+          { scope: ScheduleScope.GLOBAL },
+          { scope: ScheduleScope.BRANCH, branch },
+          { scope: ScheduleScope.GROUP, group: new Types.ObjectId(groupId) },
+        ],
+      })
+      .select('name scope dayOfWeek time frequency attendanceWindowHours')
+      .sort({ scope: 1, name: 1 })
+      .limit(500)
+      .exec();
   }
 }

@@ -56,6 +56,17 @@ export class AppController {
             external: { type: 'number' },
           },
         },
+        backup: {
+          type: 'object',
+          properties: {
+            lastBackupAt: { type: 'string', nullable: true },
+            lastBackupResult: { type: 'string', nullable: true },
+            lastBackupDetails: { type: 'string', nullable: true },
+            isRunning: { type: 'boolean' },
+            schedule: { type: 'string' },
+            enabled: { type: 'boolean' },
+          },
+        },
       },
     },
   })

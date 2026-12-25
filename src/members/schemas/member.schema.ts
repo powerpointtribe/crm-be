@@ -22,7 +22,7 @@ export class Member {
   @Prop({ required: true, unique: true, lowercase: true, trim: true })
   email: string;
 
-  @Prop({ required: true })
+  @Prop({ required: true, select: false })
   password: string;
 
   @Prop({ trim: true })
@@ -58,6 +58,9 @@ export class Member {
 
   @Prop({ type: Date })
   lastLogin?: Date;
+
+  @Prop({ type: String })
+  lastVisitedRoute?: string;
 
   // PASSWORD RESET FIELDS
   @Prop({ type: String })
@@ -204,6 +207,38 @@ export class Member {
 
   @Prop({ trim: true })
   workAddress?: string;
+
+  @Prop({ trim: true })
+  school?: string;
+
+  @Prop({ type: Boolean })
+  graduated?: boolean;
+
+  @Prop({ type: Boolean })
+  isBusinessPerson?: boolean;
+
+  @Prop({ type: Boolean })
+  isCreative?: boolean;
+
+  @Prop({ type: [String], default: [] })
+  tags?: string[];
+
+  @Prop({
+    type: {
+      instagram: String,
+      facebook: String,
+      twitter: String,
+      website: String,
+      email: String,
+    },
+  })
+  businessSocials?: {
+    instagram?: string;
+    facebook?: string;
+    twitter?: string;
+    website?: string;
+    email?: string;
+  };
 
   @Prop({ type: Date })
   weddingAnniversary?: Date;
@@ -428,7 +463,9 @@ MemberSchema.index({ membershipStatus: 1 });
 MemberSchema.index({ dateJoined: -1 });
 MemberSchema.index({ firstName: 1, lastName: 1 });
 MemberSchema.index({ branch: 1 }); // Branch index for RBAC filtering
-MemberSchema.index({ branch: 1, district: 1 }); // Compound index for branch+district queries
+MemberSchema.index({ branch: 1, district: 1 });
+MemberSchema.index({ branch: 1, unit: 1 });
+MemberSchema.index({ branch: 1, membershipStatus: 1 });
 MemberSchema.index({ district: 1 });
 MemberSchema.index({ unit: 1 });
 MemberSchema.index({ unitType: 1 });
@@ -438,3 +475,13 @@ MemberSchema.index({ isActive: 1 });
 MemberSchema.index({ accountType: 1 });
 MemberSchema.index({ exitDate: -1 });
 MemberSchema.index({ exitReason: 1 });
+
+// GIS funnel indexes
+MemberSchema.index({ isActive: 1, membershipStatus: 1, branch: 1 }); // activeFilter base
+MemberSchema.index({ isActive: 1, membershipStatus: 1, district: 1 }); // Belong stage
+MemberSchema.index({ isActive: 1, membershipStatus: 1, unit: 1 }); // Serve stage
+MemberSchema.index({ isActive: 1, membershipStatus: 1, 'spiritualJourney.foundationClass.completed': 1 }); // Grow stage
+MemberSchema.index({ isActive: 1, membershipStatus: 1, dateJoined: -1 }); // New members in period
+MemberSchema.index({ membershipStatus: 1, exitDate: -1 }); // Attrition query
+MemberSchema.index({ createdAt: -1 }); // Dashboard recent-activity date range queries
+MemberSchema.index({ branch: 1, createdAt: -1 }); // Branch-scoped dashboard queries

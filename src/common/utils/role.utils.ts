@@ -124,7 +124,7 @@ export class RoleUtils {
     let highestRole = UserRole.MEMBER;
     let highestLevel = ROLE_HIERARCHY[UserRole.MEMBER];
 
-    for (const role of user.systemRoles) {
+    for (const role of user.systemRoles ?? []) {
       if (ROLE_HIERARCHY[role] > highestLevel) {
         highestLevel = ROLE_HIERARCHY[role];
         highestRole = role;

@@ -37,6 +37,7 @@ import { StoreModule } from './store/store.module';
 import { ServiceAttendanceModule } from './service-attendance/service-attendance.module';
 import { GisModule } from './gis/gis.module';
 import { DbBackupModule } from './db-backup/db-backup.module';
+import { WorkforceRatingModule } from './workforce-rating/workforce-rating.module';
 import { WebsiteModule } from './website/website.module';
 import { LostFoundModule } from './lost-found/lost-found.module';
 import { GivingModule } from './giving/giving.module';
@@ -124,6 +125,7 @@ import { GivingModule } from './giving/giving.module';
     ServiceAttendanceModule,
     GisModule,
     DbBackupModule,
+    WorkforceRatingModule,
     WebsiteModule,
     LostFoundModule,
     GivingModule,

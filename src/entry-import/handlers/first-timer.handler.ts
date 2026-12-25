@@ -320,8 +320,8 @@ export class FirstTimerHandler implements EntityHandler {
           const lastName = nameParts.slice(1).join(' ');
 
           const member = await this.memberModel.findOne({
-            firstName: new RegExp(`^${firstName}$`, 'i'),
-            lastName: new RegExp(`^${lastName}$`, 'i'),
+            firstName: new RegExp(`^${firstName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+            lastName: new RegExp(`^${lastName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
             isActive: true,
           });
           if (member) {

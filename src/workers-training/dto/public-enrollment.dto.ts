@@ -82,7 +82,7 @@ export class PublicEnrollmentTraineeDto {
   accommodationDetails?: string;
 }
 
-/** Body of POST /workers-training/trainees/public-enrollment (was untyped `any`). */
+/** Body of POST /workers-training/trainees/public-enrollment (batch form). */
 export class PublicEnrollmentDto {
   @ApiProperty({ description: 'Cohort to enrol into' })
   @IsMongoId()
@@ -99,4 +99,61 @@ export class PublicEnrollmentDto {
   @ValidateNested({ each: true })
   @Type(() => PublicEnrollmentTraineeDto)
   trainees: PublicEnrollmentTraineeDto[];
+}
+
+/** Body of POST /workers-training/trainees/public-enroll (single person). */
+export class SinglePublicEnrollmentDto {
+  @ApiProperty({ description: 'Cohort ID to enroll into' })
+  @IsMongoId()
+  cohort: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  firstName: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  lastName: string;
+
+  @ApiProperty()
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
+
+  @ApiProperty()
+  @IsString()
+  @Length(7, 20)
+  phone: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  emergencyContact?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  emergencyPhone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  hasTransportation?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  needsAccommodation?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  accommodationDetails?: string;
 }

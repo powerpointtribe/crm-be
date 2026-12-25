@@ -151,6 +151,11 @@ export class MessageDraftQueryDto {
   @IsOptional()
   @IsString()
   status?: string;
+
+  @ApiPropertyOptional({ description: 'Search by title or message content' })
+  @IsOptional()
+  @IsString()
+  search?: string;
 }
 
 export class PreviewMessageDto {

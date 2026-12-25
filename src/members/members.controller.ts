@@ -14,6 +14,7 @@ import {
   NotFoundException,
   BadRequestException,
   UseInterceptors,
+  Logger,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MembersService } from './members.service';
@@ -40,6 +41,8 @@ import { Public } from '../auth/decorators/public.decorator';
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @UseInterceptors(AuditLogInterceptor)
 export class MembersController {
+  private readonly logger = new Logger(MembersController.name);
+
   constructor(
     private readonly membersService: MembersService,
     private readonly accessControlService: AccessControlService,
@@ -199,7 +202,7 @@ export class MembersController {
 
       return data;
     } catch (error) {
-      console.log(error);
+      this.logger.error('Failed to fetch members', error);
       throw new BadRequestException('Failed to fetch members');
     }
   }
@@ -273,8 +276,9 @@ export class MembersController {
       permissions = [...new Set(permissions)];
     }
 
+    const { password, ...safeObj } = memberObj;
     return {
-      ...memberObj,
+      ...safeObj,
       permissions,
     };
   }
@@ -323,6 +327,22 @@ export class MembersController {
     return { modules };
   }
 
+  @Get('profile-submissions/public-search')
+  @Public()
+  async publicSearchMembers(@Query('q') query: string) {
+    return { data: await this.membersService.publicSearchMembers(query) };
+  }
+
+  @Get('profile-submissions/public-profile/:id')
+  @Public()
+  async getPublicMemberProfile(@Param('id') id: string) {
+    const profile = await this.membersService.getPublicMemberProfile(id);
+    if (!profile) {
+      throw new NotFoundException('Member not found');
+    }
+    return { data: profile };
+  }
+
   @Post('profile-submissions')
   @Public()
   async createProfileSubmission(@Body() body: any) {
@@ -334,7 +354,7 @@ export class MembersController {
   }
 
   @Get('profile-submissions')
-  @RequirePermission(MembersPermission.VIEW_MEMBERS)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async getProfileSubmissions(
     @Query('status') status?: string,
     @Query('page') page?: string,
@@ -350,25 +370,41 @@ export class MembersController {
   }
 
   @Get('profile-submissions/stats')
-  @RequirePermission(MembersPermission.VIEW_MEMBERS)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async getSubmissionStats() {
     return { data: await this.membersService.getSubmissionStats() };
   }
 
   @Get('profile-submissions/search-members')
-  @RequirePermission(MembersPermission.VIEW_MEMBERS)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async searchMembersForMatch(@Query('q') query: string) {
     return { data: await this.membersService.searchMembersForMatch(query) };
   }
 
   @Get('profile-submissions/:id')
-  @RequirePermission(MembersPermission.VIEW_MEMBERS)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async getProfileSubmission(@Param('id') id: string) {
     return { data: await this.membersService.getProfileSubmission(id) };
   }
 
+  @Post('profile-submissions/bulk-approve')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async bulkApproveSubmissions(@Body() body: { ids: string[] }, @Request() req) {
+    const adminId = req.user?.sub || req.user?._id;
+    const results = await this.membersService.bulkApproveSubmissions(body.ids, adminId);
+    return { data: results, message: `${results.approved} submission(s) approved` };
+  }
+
+  @Post('profile-submissions/:id/approve')
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
+  async approveSubmission(@Param('id') id: string, @Request() req) {
+    const adminId = req.user?.sub || req.user?._id;
+    const result = await this.membersService.approveSubmission(id, adminId);
+    return { data: result, message: 'Submission approved and member updated' };
+  }
+
   @Post('profile-submissions/:id/match/:memberId')
-  @RequirePermission(MembersPermission.UPDATE_MEMBER)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async matchSubmission(
     @Param('id') id: string,
     @Param('memberId') memberId: string,
@@ -380,7 +416,7 @@ export class MembersController {
   }
 
   @Patch('profile-submissions/:id/dismiss')
-  @RequirePermission(MembersPermission.UPDATE_MEMBER)
+  @RequirePermission(MembersPermission.MANAGE_PROFILE_SUBMISSIONS)
   async dismissSubmission(@Param('id') id: string, @Request() req) {
     const adminId = req.user?.sub || req.user?._id;
     const result = await this.membersService.dismissSubmission(id, adminId);

@@ -149,7 +149,7 @@ export class GroupHandler implements EntityHandler {
 
       // Check for duplicate by name and branch (case-insensitive)
       const existing = await this.groupModel.findOne({
-        name: { $regex: new RegExp(`^${mappedData.name}$`, 'i') },
+        name: { $regex: new RegExp(`^${mappedData.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         branch: mappedData.branch,
         isActive: true,
       });

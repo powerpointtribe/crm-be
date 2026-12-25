@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -25,6 +26,8 @@ import { AccountType } from '../common/enums/account-type.enum';
 
 @Injectable()
 export class UserInvitationsService {
+  private readonly logger = new Logger(UserInvitationsService.name);
+
   constructor(
     @InjectModel(UserInvitation.name)
     private invitationModel: Model<UserInvitationDocument>,
@@ -42,9 +45,10 @@ export class UserInvitationsService {
    */
   private generateTemporaryPassword(): string {
     const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+    const bytes = require('crypto').randomBytes(12);
     let password = '';
     for (let i = 0; i < 12; i++) {
-      password += charset.charAt(Math.floor(Math.random() * charset.length));
+      password += charset.charAt(bytes[i] % charset.length);
     }
     return password;
   }
@@ -167,7 +171,7 @@ export class UserInvitationsService {
         },
       });
     } catch (error) {
-      console.error('Failed to queue invitation email:', error);
+      this.logger.error('Failed to queue invitation email', error);
       // Don't fail the invitation creation if queueing fails
     }
 
@@ -271,7 +275,7 @@ export class UserInvitationsService {
         },
       });
     } catch (error) {
-      console.error('Failed to queue operational invitation email:', error);
+      this.logger.error('Failed to queue operational invitation email', error);
     }
 
     return invitation.populate(['member', 'role', 'branch', 'invitedBy']);
@@ -431,7 +435,7 @@ export class UserInvitationsService {
         temporaryPassword,
       });
     } catch (error) {
-      console.error('Failed to queue invitation resend email:', error);
+      this.logger.error('Failed to queue invitation resend email', error);
       // Don't fail the resend if queueing fails
     }
 

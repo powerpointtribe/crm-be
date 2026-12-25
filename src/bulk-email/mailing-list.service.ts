@@ -88,6 +88,7 @@ export class MailingListService {
     const members = await this.memberModel
       .find({ email: { $in: emails }, isActive: true })
       .select('_id email firstName lastName')
+      .limit(5000)
       .lean();
 
     const memberMap = new Map(members.map((m) => [m.email.toLowerCase(), m]));
@@ -128,6 +129,7 @@ export class MailingListService {
         event: new Types.ObjectId(data.eventId),
         'attendeeInfo.email': { $exists: true, $ne: '' },
       })
+      .limit(10000)
       .lean();
 
     if (!registrations.length) {
@@ -232,6 +234,7 @@ export class MailingListService {
     const members = await this.memberModel
       .find({ email: { $in: newEmails }, isActive: true })
       .select('_id email')
+      .limit(5000)
       .lean();
     const memberMap = new Map(members.map((m) => [m.email.toLowerCase(), m._id]));
 
@@ -296,7 +299,8 @@ export class MailingListService {
   async getContactEmails(ids: string[]): Promise<string[]> {
     const lists = await this.mailingListModel
       .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
-      .select('contacts.email');
+      .select('contacts.email')
+      .limit(100);
 
     const emails = new Set<string>();
     for (const list of lists) {

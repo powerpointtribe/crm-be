@@ -41,7 +41,7 @@ export class FirstTimerAutomationProcessor {
         );
 
         await this.firstTimersService.update(
-          (firstTimer._id as string).toString(),
+          firstTimer._id.toString(),
           { status: EngagementStatus.CLOSED },
         );
       }

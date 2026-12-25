@@ -6,6 +6,7 @@ export enum ServiceAttendancePermission {
   BULK_RECORD = 'attendance:bulk-record',
   UPDATE = 'attendance:update',
   DELETE = 'attendance:delete',
+  MANAGE_SCHEDULES = 'attendance:manage-schedules',
 }
 
 export const ServiceAttendancePermissionMetadata = {
@@ -43,5 +44,10 @@ export const ServiceAttendancePermissionMetadata = {
     path: '/service-attendance/:id',
     method: 'DELETE',
     description: 'Delete an attendance record',
+  },
+  [ServiceAttendancePermission.MANAGE_SCHEDULES]: {
+    path: '/service-attendance/schedules',
+    method: 'POST',
+    description: 'Create, update, approve/reject service schedules',
   },
 };

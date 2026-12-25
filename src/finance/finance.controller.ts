@@ -9,6 +9,7 @@ import {
   Query,
   Req,
   UseGuards,
+  Logger,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -46,6 +47,8 @@ import { ResponseUtil } from '../common/utils/response.util';
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('finance')
 export class FinanceController {
+  private readonly logger = new Logger(FinanceController.name);
+
   constructor(
     private readonly financeService: FinanceService,
     private readonly expenseCategoryService: ExpenseCategoryService,
@@ -59,13 +62,13 @@ export class FinanceController {
    */
   private getBranchId(user: any): string {
     if (!user?.branch) {
-      console.log('getBranchId: No branch on user', { userId: user?._id });
+      this.logger.warn(`getBranchId: No branch on user ${user?._id}`);
       return '';
     }
     const branchId = typeof user.branch === 'object'
       ? user.branch?._id?.toString()
       : user.branch?.toString();
-    console.log('getBranchId:', { branchType: typeof user.branch, branchId, rawBranch: user.branch });
+    this.logger.debug(`getBranchId: type=${typeof user.branch} id=${branchId}`);
     return branchId || '';
   }
 

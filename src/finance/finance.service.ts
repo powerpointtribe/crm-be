@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   BadRequestException,
   NotFoundException,
   ForbiddenException,
@@ -13,6 +14,7 @@ import {
   RequisitionStatus,
 } from './schemas/requisition.schema';
 import { ActionTokenType } from './schemas/action-token.schema';
+import { Counter, CounterDocument } from './schemas/counter.schema';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { Member, MemberDocument } from '../members/schemas/member.schema';
 import { Group, GroupDocument } from '../groups/schemas/group.schema';
@@ -32,6 +34,7 @@ import { QueueService } from '../queue/queue.service';
 
 @Injectable()
 export class FinanceService {
+  private readonly logger = new Logger(FinanceService.name);
   private frontendUrl: string;
 
   constructor(
@@ -43,6 +46,8 @@ export class FinanceService {
     private memberModel: Model<MemberDocument>,
     @InjectModel(Group.name)
     private groupModel: Model<GroupDocument>,
+    @InjectModel(Counter.name)
+    private counterModel: Model<CounterDocument>,
     private userPermissionsService: UserPermissionsService,
     private emailProvider: EmailProvider,
     private actionTokenService: ActionTokenService,
@@ -55,25 +60,42 @@ export class FinanceService {
   /**
    * Generate a unique reference number for requisitions
    * Format: REQ-YYYY-NNNNNN (e.g., REQ-2024-000123)
+   * Uses atomic findOneAndUpdate to prevent race conditions.
+   * Retries on duplicate key errors by re-syncing the counter.
    */
-  private async generateReferenceNumber(): Promise<string> {
+  private async generateReferenceNumber(retries = 3): Promise<string> {
     const year = new Date().getFullYear();
-    const prefix = `REQ-${year}-`;
+    const counterId = `requisition-${year}`;
 
-    // Find the highest reference number for this year
-    const lastRequisition = await this.requisitionModel
-      .findOne({ referenceNumber: { $regex: `^${prefix}` } })
-      .sort({ referenceNumber: -1 })
-      .select('referenceNumber');
+    for (let attempt = 0; attempt < retries; attempt++) {
+      const counter = await this.counterModel.findOneAndUpdate(
+        { _id: counterId },
+        { $inc: { seq: 1 } },
+        { upsert: true, returnDocument: 'after' },
+      );
+      const ref = `REQ-${year}-${counter.seq.toString().padStart(6, '0')}`;
 
-    let nextNumber = 1;
-    if (lastRequisition?.referenceNumber) {
-      const lastNumberStr = lastRequisition.referenceNumber.replace(prefix, '');
-      nextNumber = parseInt(lastNumberStr, 10) + 1;
+      const exists = await this.requisitionModel.exists({ referenceNumber: ref });
+      if (!exists) return ref;
+
+      this.logger.warn(`Reference ${ref} already exists, re-syncing counter (attempt ${attempt + 1})`);
+      const highest = await this.requisitionModel
+        .findOne({ referenceNumber: { $regex: `^REQ-${year}-` } })
+        .sort({ referenceNumber: -1 })
+        .select('referenceNumber')
+        .lean();
+      if (highest?.referenceNumber) {
+        const maxSeq = parseInt(highest.referenceNumber.replace(`REQ-${year}-`, ''), 10);
+        if (maxSeq >= counter.seq) {
+          await this.counterModel.updateOne(
+            { _id: counterId },
+            { $set: { seq: maxSeq } },
+          );
+        }
+      }
     }
 
-    // Pad with zeros to 6 digits
-    return `${prefix}${nextNumber.toString().padStart(6, '0')}`;
+    throw new BadRequestException('Unable to generate a unique reference number. Please try again.');
   }
 
   /**
@@ -220,6 +242,7 @@ export class FinanceService {
         .sort({ [sortField]: sortOrder })
         .skip(skip)
         .limit(limit)
+        .lean()
         .exec(),
       this.requisitionModel.countDocuments(filter),
     ]);
@@ -953,6 +976,7 @@ export class FinanceService {
       .find({ isActive: true })
       .select('_id name slug description address.city address.state')
       .sort({ name: 1 })
+      .limit(100)
       .exec();
 
     return branches.map((branch) => ({
@@ -1000,6 +1024,7 @@ export class FinanceService {
       .find({ branch: branch._id, isActive: true, type: 'unit' })
       .select('_id name')
       .sort({ name: 1 })
+      .limit(100)
       .exec();
 
     return groups.map((g) => ({
@@ -1182,7 +1207,7 @@ export class FinanceService {
         recipients,
       );
     } catch (error) {
-      console.error('Failed to queue approver notification:', error);
+      this.logger.error('Failed to queue approver notification:', error);
     }
   }
 
@@ -1212,7 +1237,7 @@ export class FinanceService {
         [{ email: requestor.email, name: `${requestor.firstName || ''} ${requestor.lastName || ''}`.trim() }],
       );
     } catch (error) {
-      console.error('Failed to queue approval notification to requestor:', error);
+      this.logger.error('Failed to queue approval notification to requestor:', error);
     }
   }
 
@@ -1249,7 +1274,7 @@ export class FinanceService {
         recipients,
       );
     } catch (error) {
-      console.error('Failed to queue disburser notification:', error);
+      this.logger.error('Failed to queue disburser notification:', error);
     }
   }
 
@@ -1279,7 +1304,7 @@ export class FinanceService {
         [{ email: requestor.email, name: `${requestor.firstName || ''} ${requestor.lastName || ''}`.trim() }],
       );
     } catch (error) {
-      console.error('Failed to queue rejection notification to requestor:', error);
+      this.logger.error('Failed to queue rejection notification to requestor:', error);
     }
   }
 
@@ -1309,7 +1334,7 @@ export class FinanceService {
         [{ email: requestor.email, name: `${requestor.firstName || ''} ${requestor.lastName || ''}`.trim() }],
       );
     } catch (error) {
-      console.error('Failed to queue disbursement notification to requestor:', error);
+      this.logger.error('Failed to queue disbursement notification to requestor:', error);
     }
   }
 
@@ -1370,12 +1395,12 @@ export class FinanceService {
           );
           queued++;
         } catch (err) {
-          console.error(`Failed to queue approval email for ${approver.email}:`, err);
+          this.logger.error(`Failed to queue approval email for ${approver.email}:`, err);
         }
       }
       return queued;
     } catch (error) {
-      console.error('Failed to notify approvers with tokens:', error);
+      this.logger.error('Failed to notify approvers with tokens:', error);
       return 0;
     }
   }
@@ -1412,7 +1437,7 @@ export class FinanceService {
         recipients,
       );
     } catch (error) {
-      console.error('Failed to queue disbursers info notification:', error);
+      this.logger.error('Failed to queue disbursers info notification:', error);
     }
   }
 
@@ -1458,12 +1483,12 @@ export class FinanceService {
           );
           queued++;
         } catch (err) {
-          console.error(`Failed to queue disburse email for ${disburser.email}:`, err);
+          this.logger.error(`Failed to queue disburse email for ${disburser.email}:`, err);
         }
       }
       return queued;
     } catch (error) {
-      console.error('Failed to notify disbursers with tokens:', error);
+      this.logger.error('Failed to notify disbursers with tokens:', error);
       return 0;
     }
   }
@@ -1497,7 +1522,7 @@ export class FinanceService {
         [{ email, name }],
       );
     } catch (error) {
-      console.error('Failed to queue approval notification to submitter:', error);
+      this.logger.error('Failed to queue approval notification to submitter:', error);
     }
   }
 
@@ -1531,7 +1556,7 @@ export class FinanceService {
         [{ email, name }],
       );
     } catch (error) {
-      console.error('Failed to queue rejection notification to submitter:', error);
+      this.logger.error('Failed to queue rejection notification to submitter:', error);
     }
   }
 
@@ -1568,7 +1593,7 @@ export class FinanceService {
       // Also notify users with RECEIVE_DISBURSE_CONFIRMATION permission (non-blocking)
       this.notifyDisburseConfirmationRecipients(requisition);
     } catch (error) {
-      console.error('Failed to queue disbursement notification to submitter:', error);
+      this.logger.error('Failed to queue disbursement notification to submitter:', error);
     }
   }
 
@@ -1608,7 +1633,7 @@ export class FinanceService {
         recipients,
       );
     } catch (error) {
-      console.error('Failed to queue disburse confirmation notification:', error);
+      this.logger.error('Failed to queue disburse confirmation notification:', error);
     }
   }
 
@@ -3288,7 +3313,7 @@ export class FinanceService {
         [{ email: requestor.email, name: `${requestor.firstName || ''} ${requestor.lastName || ''}`.trim() }],
       );
     } catch (error) {
-      console.error('Failed to queue submission confirmation to requestor:', error);
+      this.logger.error('Failed to queue submission confirmation to requestor:', error);
     }
   }
 
@@ -3312,7 +3337,7 @@ export class FinanceService {
         [{ email, name: requisition.submitterName || '' }],
       );
     } catch (error) {
-      console.error('Failed to queue submission confirmation to public submitter:', error);
+      this.logger.error('Failed to queue submission confirmation to public submitter:', error);
     }
   }
 
@@ -3340,7 +3365,7 @@ export class FinanceService {
         [{ email: approver.email, name: `${approver.firstName || ''} ${approver.lastName || ''}`.trim() }],
       );
     } catch (error) {
-      console.error('Failed to queue disbursement notification to approver:', error);
+      this.logger.error('Failed to queue disbursement notification to approver:', error);
     }
   }
 
@@ -3367,7 +3392,7 @@ export class FinanceService {
         [{ email: approveToken.recipientEmail }],
       );
     } catch (error) {
-      console.error('Failed to queue disbursement notification to approver (public):', error);
+      this.logger.error('Failed to queue disbursement notification to approver (public):', error);
     }
   }
 
@@ -3391,7 +3416,7 @@ export class FinanceService {
         [{ email: disburser.email, name: `${disburser.firstName || ''} ${disburser.lastName || ''}`.trim() }],
       );
     } catch (error) {
-      console.error('Failed to queue disbursement completion to disburser:', error);
+      this.logger.error('Failed to queue disbursement completion to disburser:', error);
     }
   }
 
@@ -3415,7 +3440,7 @@ export class FinanceService {
         [{ email: disburserEmail }],
       );
     } catch (error) {
-      console.error('Failed to queue disbursement completion to disburser (public):', error);
+      this.logger.error('Failed to queue disbursement completion to disburser (public):', error);
     }
   }
 

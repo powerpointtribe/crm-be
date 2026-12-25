@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NestInterceptor,
   ExecutionContext,
   CallHandler,
@@ -16,6 +17,8 @@ import { ActivityPriority } from '../../common/enums/activity-tracker.enum';
 
 @Injectable()
 export class LifecycleLoggingInterceptor implements NestInterceptor {
+  private readonly logger = new Logger(LifecycleLoggingInterceptor.name);
+
   constructor(
     private readonly reflector: Reflector,
     private readonly lifecycleService: MemberLifecycleService,
@@ -58,7 +61,7 @@ export class LifecycleLoggingInterceptor implements NestInterceptor {
           }
 
           if (!memberId) {
-            console.warn('Could not extract member ID for lifecycle logging');
+            this.logger.warn('Could not extract member ID for lifecycle logging');
             return;
           }
 
@@ -70,7 +73,7 @@ export class LifecycleLoggingInterceptor implements NestInterceptor {
           // Get user who initiated the action
           const initiatedBy = request.user?._id || request.user?.id;
           if (!initiatedBy) {
-            console.warn('Could not extract user ID for lifecycle logging');
+            this.logger.warn('Could not extract user ID for lifecycle logging');
             return;
           }
 
@@ -87,7 +90,7 @@ export class LifecycleLoggingInterceptor implements NestInterceptor {
             ...eventData,
           });
         } catch (error) {
-          console.error('Error logging lifecycle event:', error);
+          this.logger.error('Error logging lifecycle event', error);
           // Don't throw error to avoid breaking the main operation
         }
       }),

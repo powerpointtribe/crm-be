@@ -187,6 +187,7 @@ export class AuthService {
         permissions,
         accessibleModules,
         accountType: (member as any).accountType || AccountType.MEMBER,
+        lastVisitedRoute: member.lastVisitedRoute || null,
       },
     };
   }
@@ -208,12 +209,11 @@ export class AuthService {
       10,
     );
 
-    // Log default password for admin notification (only if generated)
     if (!registerDto.password) {
       this.logger.log(
-        `Generated default password for ${registerDto.email}: ${defaultPassword}`,
+        `Generated default password for ${registerDto.email} (password not logged for security)`,
       );
-      // TODO: Send password to user via email instead of logging
+      // TODO: Send password to user via email
     }
 
     // Create new member with authentication capabilities
@@ -305,6 +305,10 @@ export class AuthService {
       permissions,
       accessibleModules,
     };
+  }
+
+  async saveLastRoute(memberId: string, route: string) {
+    await this.membersService.saveLastVisitedRoute(memberId, route);
   }
 
   /**

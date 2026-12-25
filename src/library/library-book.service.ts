@@ -113,7 +113,7 @@ export class LibraryBookService {
     return book;
   }
 
-  async findByIdWithBorrowings(id: string) {
+  async findByIdWithBorrowings(id: string): Promise<any> {
     const book = await this.bookModel
       .findById(id)
       .populate('branch', 'name')

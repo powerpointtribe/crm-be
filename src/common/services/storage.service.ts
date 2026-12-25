@@ -74,7 +74,8 @@ export class StorageService {
     folder?: string,
     filename?: string,
     contentType?: string,
+    exactKey?: string,
   ) {
-    return this.r2.createPresignedUpload(folder, filename, contentType);
+    return this.r2.createPresignedUpload(folder, filename, contentType, exactKey);
   }
 }

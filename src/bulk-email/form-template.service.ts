@@ -120,7 +120,7 @@ export class FormTemplateService {
       .exec();
   }
 
-  async getActiveForms(branchId?: string): Promise<FormTemplateDocument[]> {
+  async getActiveForms(branchId?: string): Promise<any[]> {
     const filter: any = { isActive: true };
     if (branchId) {
       filter.$or = [
@@ -132,6 +132,7 @@ export class FormTemplateService {
       .find(filter)
       .select('name slug module description fields style allowAnonymous submitButtonText')
       .sort({ name: 1 })
+      .limit(100)
       .lean()
       .exec();
   }

@@ -421,7 +421,7 @@ export class EndpointDiscoveryService {
    * Update Super Admin role to have all permissions
    */
   async updateSuperAdminPermissions(): Promise<void> {
-    const allPermissions = await this.permissionModel.find({ isActive: true });
+    const allPermissions = await this.permissionModel.find({ isActive: true }).limit(5000);
     const permissionIds = allPermissions.map((p) => p._id);
 
     const result = await this.roleModel.updateOne(
@@ -486,7 +486,7 @@ export class EndpointDiscoveryService {
   }> {
     this.logger.log('Fixing permission module names...');
 
-    const allPermissions = await this.permissionModel.find({});
+    const allPermissions = await this.permissionModel.find({}).limit(5000);
     const fixed: { name: string; oldModule: string; newModule: string }[] = [];
 
     // Reverse mapping: find what module a permission resource should belong to

@@ -122,7 +122,7 @@ export class EmailCampaignService {
       .exec();
   }
 
-  async findByIdWithStats(id: string) {
+  async findByIdWithStats(id: string): Promise<any> {
     const campaign = await this.emailCampaignModel
       .findById(id)
       .populate('branch', 'name')
@@ -404,9 +404,7 @@ export class EmailCampaignService {
       .find(filter)
       .select('firstName lastName email phone branch district unit membershipStatus');
 
-    if (limit) {
-      query = query.limit(limit);
-    }
+    query = query.limit(limit || 10000);
 
     return query.exec();
   }

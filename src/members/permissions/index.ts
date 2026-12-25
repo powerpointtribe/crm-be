@@ -31,6 +31,9 @@ export enum MembersPermission {
   SOFT_DELETE_MEMBER = 'members:soft-delete',
   RESTORE_MEMBER = 'members:restore',
 
+  // PROFILE SUBMISSIONS (super admin only)
+  MANAGE_PROFILE_SUBMISSIONS = 'members:manage-profile-submissions',
+
   // SPECIAL operations
   UPLOAD_MEMBER_PHOTO = 'members:upload-photo',
   MANAGE_MEMBER_FAMILY = 'members:manage-family',

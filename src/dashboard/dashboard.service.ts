@@ -29,6 +29,10 @@ import { Event, EventDocument } from '../events/schemas/event.schema';
 
 @Injectable()
 export class DashboardService {
+  private cache = new Map<string, { data: any; expiry: number }>();
+  private readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+  private readonly nonOperational = { accountType: { $ne: 'operational' } };
+
   constructor(
     @InjectModel(Member.name) private memberModel: Model<MemberDocument>,
     @InjectModel(FirstTimer.name)
@@ -37,6 +41,34 @@ export class DashboardService {
     @InjectModel(Event.name) private eventModel: Model<EventDocument>,
     // private queueService: QueueService,
   ) {}
+
+  async getMemberIdsByGroup(groupId: string, scopeType: 'district' | 'unit' | 'ministry'): Promise<string[]> {
+    const group = await this.groupModel.findById(groupId).select('members').lean();
+    if (group?.members?.length) {
+      return group.members.map((id: any) => id.toString());
+    }
+    const field = scopeType === 'district' ? 'district' : scopeType === 'unit' ? 'unit' : 'district';
+    const members = await this.memberModel.find({ [field]: new Types.ObjectId(groupId) }).select('_id').lean();
+    return members.map((m: any) => m._id.toString());
+  }
+
+  async findMinistryByDirector(userId: string) {
+    return this.groupModel.findOne({
+      type: 'ministry',
+      ministryDirector: new Types.ObjectId(userId),
+    }).lean();
+  }
+
+  private getCached<T>(key: string): T | null {
+    const entry = this.cache.get(key);
+    if (entry && entry.expiry > Date.now()) return entry.data as T;
+    this.cache.delete(key);
+    return null;
+  }
+
+  private setCache(key: string, data: any): void {
+    this.cache.set(key, { data, expiry: Date.now() + this.CACHE_TTL_MS });
+  }
 
   /**
    * Build a branch filter for MongoDB queries.
@@ -94,6 +126,7 @@ export class DashboardService {
     startDateParam?: string,
     endDateParam?: string,
     branchId?: string,
+    scopeMemberIds?: string[],
   ): Promise<DashboardOverviewDto> {
     // Default to the present year (Jan 1 → now) if no date range provided
     const endDate = endDateParam ? new Date(endDateParam) : new Date();
@@ -103,7 +136,7 @@ export class DashboardService {
 
     // Build scope information
     const scope: DashboardScopeDto = {
-      type: isAdmin ? 'full' : 'module-limited',
+      type: isAdmin ? 'full' : scopeMemberIds ? 'leadership-scoped' : 'module-limited',
       accessibleModules,
       isAdmin,
       userRole,
@@ -112,9 +145,9 @@ export class DashboardService {
     // Get all data
     const [stats, recentActivity, membershipTrends, upcomingTasks] =
       await Promise.all([
-        this.getScopedStats(accessibleModules, isAdmin, branchId),
-        this.getScopedRecentActivity(accessibleModules, isAdmin, startDate, endDate, branchId),
-        this.getScopedMembershipTrends(accessibleModules, isAdmin, branchId),
+        this.getScopedStats(accessibleModules, isAdmin, branchId, scopeMemberIds),
+        this.getScopedRecentActivity(accessibleModules, isAdmin, startDate, endDate, branchId, scopeMemberIds),
+        this.getScopedMembershipTrends(accessibleModules, isAdmin, branchId, scopeMemberIds),
         this.getUpcomingTasks(userId),
       ]);
 
@@ -141,6 +174,7 @@ export class DashboardService {
     accessibleModules: string[],
     isAdmin: boolean,
     branchId?: string,
+    scopeMemberIds?: string[],
   ): Promise<DashboardStatsDto> {
     // Admin gets all stats (still branch-scoped if applicable)
     if (isAdmin) {
@@ -148,7 +182,9 @@ export class DashboardService {
     }
 
     const bf = this.branchFilter(branchId);
-    // Filter stats based on accessible modules
+    const memberFilter = scopeMemberIds
+      ? { _id: { $in: scopeMemberIds.map(id => new Types.ObjectId(id)) } }
+      : { ...bf };
     const hasMembers = accessibleModules.includes(ModuleIdentifier.MEMBERS);
     const hasFirstTimers = accessibleModules.includes(ModuleIdentifier.FIRST_TIMERS);
     const hasGroups = accessibleModules.includes(ModuleIdentifier.GROUPS);
@@ -161,8 +197,8 @@ export class DashboardService {
       totalGroups,
       totalEvents,
     ] = await Promise.all([
-      hasMembers ? this.memberModel.countDocuments({ ...bf }) : Promise.resolve(0),
-      hasMembers ? this.memberModel.countDocuments({ isActive: true, ...bf }) : Promise.resolve(0),
+      hasMembers ? this.memberModel.countDocuments({ ...memberFilter, accountType: { $ne: 'operational' } }) : Promise.resolve(0),
+      hasMembers ? this.memberModel.countDocuments({ isActive: true, accountType: { $ne: 'operational' }, ...memberFilter }) : Promise.resolve(0),
       hasFirstTimers ? this.firstTimerModel.countDocuments({ ...bf }) : Promise.resolve(0),
       hasGroups ? this.groupModel.countDocuments({ ...bf }) : Promise.resolve(0),
       hasEvents ? this.eventModel.countDocuments({ ...bf }) : Promise.resolve(0),
@@ -187,12 +223,16 @@ export class DashboardService {
     startDate: Date,
     endDate: Date,
     branchId?: string,
+    scopeMemberIds?: string[],
   ): Promise<RecentActivityDto> {
     if (isAdmin) {
       return this.getRecentActivityWithDateRange(startDate, endDate, branchId);
     }
 
     const bf = this.branchFilter(branchId);
+    const memberFilter = scopeMemberIds
+      ? { _id: { $in: scopeMemberIds.map(id => new Types.ObjectId(id)) } }
+      : { ...bf };
     const hasMembers = accessibleModules.includes(ModuleIdentifier.MEMBERS);
     const hasFirstTimers = accessibleModules.includes(ModuleIdentifier.FIRST_TIMERS);
     const hasGroups = accessibleModules.includes(ModuleIdentifier.GROUPS);
@@ -202,39 +242,19 @@ export class DashboardService {
     const prevEndDate = new Date(startDate.getTime());
     const prevStartDate = new Date(startDate.getTime() - periodDuration);
 
-    // Get current period data (only for accessible modules)
-    const [recentMembersCount, recentFirstTimersCount, recentGroupsCount, recentEventsCount] =
-      await Promise.all([
-        hasMembers
-          ? this.memberModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf })
-          : Promise.resolve(0),
-        hasFirstTimers
-          ? this.firstTimerModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf })
-          : Promise.resolve(0),
-        hasGroups
-          ? this.groupModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf })
-          : Promise.resolve(0),
-        hasEvents
-          ? this.eventModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf })
-          : Promise.resolve(0),
-      ]);
-
-    // Get previous period data for comparison
-    const [prevMembersCount, prevFirstTimersCount, prevGroupsCount, prevEventsCount] =
-      await Promise.all([
-        hasMembers
-          ? this.memberModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf })
-          : Promise.resolve(0),
-        hasFirstTimers
-          ? this.firstTimerModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf })
-          : Promise.resolve(0),
-        hasGroups
-          ? this.groupModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf })
-          : Promise.resolve(0),
-        hasEvents
-          ? this.eventModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf })
-          : Promise.resolve(0),
-      ]);
+    const [
+      recentMembersCount, recentFirstTimersCount, recentGroupsCount, recentEventsCount,
+      prevMembersCount, prevFirstTimersCount, prevGroupsCount, prevEventsCount,
+    ] = await Promise.all([
+      hasMembers ? this.memberModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...this.nonOperational, ...memberFilter }) : Promise.resolve(0),
+      hasFirstTimers ? this.firstTimerModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf }) : Promise.resolve(0),
+      hasGroups ? this.groupModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf }) : Promise.resolve(0),
+      hasEvents ? this.eventModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf }) : Promise.resolve(0),
+      hasMembers ? this.memberModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...this.nonOperational, ...memberFilter }) : Promise.resolve(0),
+      hasFirstTimers ? this.firstTimerModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf }) : Promise.resolve(0),
+      hasGroups ? this.groupModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf }) : Promise.resolve(0),
+      hasEvents ? this.eventModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf }) : Promise.resolve(0),
+    ]);
 
     return {
       recentMembers: {
@@ -267,6 +287,7 @@ export class DashboardService {
     accessibleModules: string[],
     isAdmin: boolean,
     branchId?: string,
+    scopeMemberIds?: string[],
   ): Promise<MembershipTrendsDto> {
     if (isAdmin) {
       return this.getMembershipTrends(branchId);
@@ -278,10 +299,10 @@ export class DashboardService {
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
 
     const monthlyGrowth = hasMembers
-      ? await this.getMonthlyGrowthData(sixMonthsAgo, branchId)
+      ? await this.getMonthlyGrowthData(sixMonthsAgo, branchId, scopeMemberIds)
       : [];
-    const ageDistribution = hasMembers ? await this.getAgeDistribution(branchId) : [];
-    const genderDistribution = hasMembers ? await this.getGenderDistribution(branchId) : [];
+    const ageDistribution = hasMembers ? await this.getAgeDistribution(branchId, scopeMemberIds) : [];
+    const genderDistribution = hasMembers ? await this.getGenderDistribution(branchId, scopeMemberIds) : [];
 
     return {
       monthlyGrowth,
@@ -291,31 +312,35 @@ export class DashboardService {
   }
 
   private async getGeneralStats(branchId?: string): Promise<DashboardStatsDto> {
+    const cacheKey = `stats:${branchId || 'all'}`;
+    const cached = this.getCached<DashboardStatsDto>(cacheKey);
+    if (cached) return cached;
+
     const bf = this.branchFilter(branchId);
     const [
       totalMembers,
       activeMembers,
       totalFirstTimers,
-      totalUsers,
       totalGroups,
       totalEvents,
     ] = await Promise.all([
-      this.memberModel.countDocuments({ ...bf }),
-      this.memberModel.countDocuments({ isActive: true, ...bf }),
+      this.memberModel.countDocuments({ ...bf, accountType: { $ne: 'operational' } }),
+      this.memberModel.countDocuments({ isActive: true, accountType: { $ne: 'operational' }, ...bf }),
       this.firstTimerModel.countDocuments({ ...bf }),
-      this.memberModel.countDocuments({ ...bf }),
       this.groupModel.countDocuments({ ...bf }),
       this.eventModel.countDocuments({ ...bf }),
     ]);
 
-    return {
+    const result = {
       totalMembers,
       activeMembers,
       totalFirstTimers,
-      totalUsers,
+      totalUsers: totalMembers,
       totalGroups,
       totalEvents,
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
   private async getRecentActivity(): Promise<RecentActivityDto> {
@@ -325,33 +350,19 @@ export class DashboardService {
     const sixtyDaysAgo = new Date();
     sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
 
-    // Get current month data
-    const [recentMembersCount, recentFirstTimersCount, recentGroupsCount, recentEventsCount] =
-      await Promise.all([
-        this.memberModel.countDocuments({ createdAt: { $gte: thirtyDaysAgo } }),
-        this.firstTimerModel.countDocuments({
-          createdAt: { $gte: thirtyDaysAgo },
-        }),
-        this.groupModel.countDocuments({ createdAt: { $gte: thirtyDaysAgo } }),
-        this.eventModel.countDocuments({ createdAt: { $gte: thirtyDaysAgo } }),
-      ]);
-
-    // Get previous month data for comparison
-    const [prevMembersCount, prevFirstTimersCount, prevGroupsCount, prevEventsCount] =
-      await Promise.all([
-        this.memberModel.countDocuments({
-          createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo },
-        }),
-        this.firstTimerModel.countDocuments({
-          createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo },
-        }),
-        this.groupModel.countDocuments({
-          createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo },
-        }),
-        this.eventModel.countDocuments({
-          createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo },
-        }),
-      ]);
+    const [
+      recentMembersCount, recentFirstTimersCount, recentGroupsCount, recentEventsCount,
+      prevMembersCount, prevFirstTimersCount, prevGroupsCount, prevEventsCount,
+    ] = await Promise.all([
+      this.memberModel.countDocuments({ createdAt: { $gte: thirtyDaysAgo }, ...this.nonOperational }),
+      this.firstTimerModel.countDocuments({ createdAt: { $gte: thirtyDaysAgo } }),
+      this.groupModel.countDocuments({ createdAt: { $gte: thirtyDaysAgo } }),
+      this.eventModel.countDocuments({ createdAt: { $gte: thirtyDaysAgo } }),
+      this.memberModel.countDocuments({ createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo }, ...this.nonOperational }),
+      this.firstTimerModel.countDocuments({ createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo } }),
+      this.groupModel.countDocuments({ createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo } }),
+      this.eventModel.countDocuments({ createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo } }),
+    ]);
 
     return {
       recentMembers: {
@@ -402,39 +413,19 @@ export class DashboardService {
     const prevEndDate = new Date(startDate.getTime());
     const prevStartDate = new Date(startDate.getTime() - periodDuration);
 
-    // Get current period data
-    const [recentMembersCount, recentFirstTimersCount, recentGroupsCount, recentEventsCount] =
-      await Promise.all([
-        this.memberModel.countDocuments({
-          createdAt: { $gte: startDate, $lte: endDate }, ...bf,
-        }),
-        this.firstTimerModel.countDocuments({
-          createdAt: { $gte: startDate, $lte: endDate }, ...bf,
-        }),
-        this.groupModel.countDocuments({
-          createdAt: { $gte: startDate, $lte: endDate }, ...bf,
-        }),
-        this.eventModel.countDocuments({
-          createdAt: { $gte: startDate, $lte: endDate }, ...bf,
-        }),
-      ]);
-
-    // Get previous period data for comparison (same duration, previous cycle)
-    const [prevMembersCount, prevFirstTimersCount, prevGroupsCount, prevEventsCount] =
-      await Promise.all([
-        this.memberModel.countDocuments({
-          createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf,
-        }),
-        this.firstTimerModel.countDocuments({
-          createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf,
-        }),
-        this.groupModel.countDocuments({
-          createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf,
-        }),
-        this.eventModel.countDocuments({
-          createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf,
-        }),
-      ]);
+    const [
+      recentMembersCount, recentFirstTimersCount, recentGroupsCount, recentEventsCount,
+      prevMembersCount, prevFirstTimersCount, prevGroupsCount, prevEventsCount,
+    ] = await Promise.all([
+      this.memberModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...this.nonOperational, ...bf }),
+      this.firstTimerModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf }),
+      this.groupModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf }),
+      this.eventModel.countDocuments({ createdAt: { $gte: startDate, $lte: endDate }, ...bf }),
+      this.memberModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...this.nonOperational, ...bf }),
+      this.firstTimerModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf }),
+      this.groupModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf }),
+      this.eventModel.countDocuments({ createdAt: { $gte: prevStartDate, $lt: prevEndDate }, ...bf }),
+    ]);
 
     return {
       recentMembers: {
@@ -473,29 +464,33 @@ export class DashboardService {
   }
 
   private async getMembershipTrends(branchId?: string): Promise<MembershipTrendsDto> {
+    const cacheKey = `trends:${branchId || 'all'}`;
+    const cached = this.getCached<MembershipTrendsDto>(cacheKey);
+    if (cached) return cached;
+
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
 
-    // Get monthly growth data
     const monthlyGrowth = await this.getMonthlyGrowthData(sixMonthsAgo, branchId);
-
-    // Get age distribution
     const ageDistribution = await this.getAgeDistribution(branchId);
-
-    // Get gender distribution
     const genderDistribution = await this.getGenderDistribution(branchId);
 
-    return {
+    const result = {
       monthlyGrowth,
       ageDistribution,
       genderDistribution,
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
-  private async getMonthlyGrowthData(startDate: Date, branchId?: string) {
+  private async getMonthlyGrowthData(startDate: Date, branchId?: string, scopeMemberIds?: string[]) {
     const bf = this.branchFilter(branchId);
+    const memberMatch = scopeMemberIds
+      ? { createdAt: { $gte: startDate }, ...this.nonOperational, _id: { $in: scopeMemberIds.map(id => new Types.ObjectId(id)) } }
+      : { createdAt: { $gte: startDate }, ...this.nonOperational, ...bf };
     const memberGrowth = await this.memberModel.aggregate([
-      { $match: { createdAt: { $gte: startDate }, ...bf } },
+      { $match: memberMatch },
       {
         $group: {
           _id: {
@@ -575,15 +570,18 @@ export class DashboardService {
     return monthlyData;
   }
 
-  private async getAgeDistribution(branchId?: string) {
+  private async getAgeDistribution(branchId?: string, scopeMemberIds?: string[]) {
     const currentYear = new Date().getFullYear();
     const bf = this.branchFilter(branchId);
+    const baseMatch = scopeMemberIds
+      ? { ...this.nonOperational, _id: { $in: scopeMemberIds.map(id => new Types.ObjectId(id)) } }
+      : { ...this.nonOperational, ...bf };
 
     const ageGroups = await this.memberModel.aggregate([
       {
         $match: {
           dateOfBirth: { $exists: true, $ne: null },
-          ...bf,
+          ...baseMatch,
         },
       },
       {
@@ -620,6 +618,7 @@ export class DashboardService {
 
     const totalMembers = await this.memberModel.countDocuments({
       dateOfBirth: { $exists: true, $ne: null },
+      ...this.nonOperational,
     });
 
     return ageGroups.map((group) => ({
@@ -630,13 +629,16 @@ export class DashboardService {
     }));
   }
 
-  private async getGenderDistribution(branchId?: string) {
+  private async getGenderDistribution(branchId?: string, scopeMemberIds?: string[]) {
     const bf = this.branchFilter(branchId);
+    const baseMatch = scopeMemberIds
+      ? { ...this.nonOperational, _id: { $in: scopeMemberIds.map(id => new Types.ObjectId(id)) } }
+      : { ...this.nonOperational, ...bf };
     const genderStats = await this.memberModel.aggregate([
       {
         $match: {
           gender: { $exists: true, $ne: null },
-          ...bf,
+          ...baseMatch,
         },
       },
       {
@@ -650,6 +652,7 @@ export class DashboardService {
 
     const totalMembers = await this.memberModel.countDocuments({
       gender: { $exists: true, $ne: null },
+      ...this.nonOperational,
     });
 
     return genderStats.map((stat) => ({
@@ -672,7 +675,8 @@ export class DashboardService {
       })
       .sort({ createdAt: 1 })
       .limit(10)
-      .select('firstName lastName status createdAt assignedTo');
+      .select('firstName lastName status createdAt assignedTo')
+      .lean();
 
     // Get recent bulk operations
     // const recentJobs = await this.queueService.getJobHistory(userId, 5);
@@ -722,6 +726,10 @@ export class DashboardService {
     period: 'week' | 'month' | 'quarter' | 'year' = 'month',
     branchId?: string,
   ): Promise<GrowthAnalyticsDto> {
+    const cacheKey = `growth:${period}:${branchId || 'all'}`;
+    const cached = this.getCached<GrowthAnalyticsDto>(cacheKey);
+    if (cached) return cached;
+
     const { startDate, endDate, previousStartDate } =
       this.getDateRanges(period);
 
@@ -732,7 +740,7 @@ export class DashboardService {
         this.getDetailedMonthlyGrowth(period, branchId),
       ]);
 
-    return {
+    const result = {
       memberGrowth: this.createGrowthMetrics(
         currentPeriodData.members,
         previousPeriodData.members,
@@ -753,6 +761,8 @@ export class DashboardService {
       period,
       dateRange: { start: startDate, end: endDate },
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
   async getRecentActivityAnalytics(
@@ -760,6 +770,10 @@ export class DashboardService {
     days: number = 7,
     branchId?: string,
   ): Promise<RecentActivityAnalyticsDto> {
+    const cacheKey = `activity:${limit}:${days}:${branchId || 'all'}`;
+    const cached = this.getCached<RecentActivityAnalyticsDto>(cacheKey);
+    if (cached) return cached;
+
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
@@ -768,7 +782,7 @@ export class DashboardService {
     const trends = await this.calculateActivityTrends();
     const mostActiveUsers = await this.getMostActiveUsers(startDate, 5);
 
-    return {
+    const result = {
       activities,
       summary,
       trends,
@@ -776,9 +790,15 @@ export class DashboardService {
       period: `Last ${days} days`,
       lastUpdated: new Date(),
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
   async getDemographicsAnalytics(branchId?: string): Promise<DemographicsDto> {
+    const cacheKey = `demographics:${branchId || 'all'}`;
+    const cached = this.getCached<DemographicsDto>(cacheKey);
+    if (cached) return cached;
+
     const bf = this.branchFilter(branchId);
     const [
       ageDistribution,
@@ -791,10 +811,10 @@ export class DashboardService {
       this.getGenderDistribution(branchId),
       this.getMaritalStatusDistribution(branchId),
       this.getGeographicDistribution(branchId),
-      this.memberModel.countDocuments({ ...bf }),
+      this.memberModel.countDocuments({ ...this.nonOperational, ...bf }),
     ]);
 
-    return {
+    const result = {
       ageDistribution,
       genderDistribution,
       maritalStatusDistribution: maritalStatus,
@@ -802,6 +822,8 @@ export class DashboardService {
       totalMembers,
       analysisDate: new Date(),
     };
+    this.setCache(cacheKey, result);
+    return result;
   }
 
   private getDateRanges(period: string) {
@@ -835,7 +857,7 @@ export class DashboardService {
     const bf = this.branchFilter(branchId);
     const [members, firstTimers, groups, users] = await Promise.all([
       this.memberModel.countDocuments({
-        createdAt: { $gte: startDate, $lt: endDate }, ...bf,
+        createdAt: { $gte: startDate, $lt: endDate }, ...this.nonOperational, ...bf,
       }),
       this.firstTimerModel.countDocuments({
         createdAt: { $gte: startDate, $lt: endDate }, ...bf,
@@ -844,7 +866,7 @@ export class DashboardService {
         createdAt: { $gte: startDate, $lt: endDate }, ...bf,
       }),
       this.memberModel.countDocuments({
-        createdAt: { $gte: startDate, $lt: endDate }, ...bf,
+        createdAt: { $gte: startDate, $lt: endDate }, ...this.nonOperational, ...bf,
       }),
     ]);
 
@@ -887,8 +909,14 @@ export class DashboardService {
       { $sort: { '_id.year': 1 as const, '_id.month': 1 as const } },
     ];
 
+    const memberPipeline = [
+      { $match: { createdAt: { $gte: startDate }, ...this.nonOperational, ...bf } },
+      aggregationPipeline[1],
+      aggregationPipeline[2],
+    ];
+
     const [memberData, firstTimerData, groupData] = await Promise.all([
-      this.memberModel.aggregate(aggregationPipeline),
+      this.memberModel.aggregate(memberPipeline),
       this.firstTimerModel.aggregate(aggregationPipeline),
       this.groupModel.aggregate(aggregationPipeline),
     ]);
@@ -964,7 +992,8 @@ export class DashboardService {
       .find({ createdAt: { $gte: startDate }, ...bf })
       .sort({ createdAt: -1 })
       .limit(Math.floor(limit / 4))
-      .select('firstName lastName createdAt');
+      .select('firstName lastName createdAt')
+      .lean();
 
     recentMembers.forEach((member) => {
       activities.push({
@@ -985,7 +1014,8 @@ export class DashboardService {
       .find({ createdAt: { $gte: startDate }, ...bf })
       .sort({ createdAt: -1 })
       .limit(Math.floor(limit / 4))
-      .select('firstName lastName createdAt');
+      .select('firstName lastName createdAt')
+      .lean();
 
     recentFirstTimers.forEach((ft) => {
       activities.push({
@@ -1006,7 +1036,8 @@ export class DashboardService {
       .find({ createdAt: { $gte: startDate }, ...bf })
       .sort({ createdAt: -1 })
       .limit(Math.floor(limit / 4))
-      .select('name type createdAt');
+      .select('name type createdAt')
+      .lean();
 
     recentGroups.forEach((group) => {
       activities.push({
@@ -1027,7 +1058,8 @@ export class DashboardService {
       .find({ createdAt: { $gte: startDate }, ...bf })
       .sort({ createdAt: -1 })
       .limit(Math.floor(limit / 4))
-      .select('firstName lastName role createdAt');
+      .select('firstName lastName role createdAt')
+      .lean();
 
     recentUsers.forEach((user) => {
       activities.push({
@@ -1097,7 +1129,7 @@ export class DashboardService {
   ): Promise<number> {
     const [members, firstTimers, groups, users] = await Promise.all([
       this.memberModel.countDocuments({
-        createdAt: { $gte: startDate, $lt: endDate },
+        createdAt: { $gte: startDate, $lt: endDate }, ...this.nonOperational,
       }),
       this.firstTimerModel.countDocuments({
         createdAt: { $gte: startDate, $lt: endDate },
@@ -1106,7 +1138,7 @@ export class DashboardService {
         createdAt: { $gte: startDate, $lt: endDate },
       }),
       this.memberModel.countDocuments({
-        createdAt: { $gte: startDate, $lt: endDate },
+        createdAt: { $gte: startDate, $lt: endDate }, ...this.nonOperational,
       }),
     ]);
 
@@ -1116,10 +1148,11 @@ export class DashboardService {
   private async getMostActiveUsers(startDate: Date, limit: number) {
     // This is a simplified version - in a real app, you'd track user activities
     const recentUsers = await this.memberModel
-      .find({ createdAt: { $gte: startDate } })
+      .find({ createdAt: { $gte: startDate }, ...this.nonOperational })
       .sort({ createdAt: -1 })
       .limit(limit)
-      .select('firstName lastName createdAt');
+      .select('firstName lastName createdAt')
+      .lean();
 
     return recentUsers.map((user) => ({
       userId: (user as any)._id.toString(),
@@ -1135,6 +1168,7 @@ export class DashboardService {
       {
         $match: {
           maritalStatus: { $exists: true, $ne: null },
+          ...this.nonOperational,
           ...bf,
         },
       },
@@ -1149,6 +1183,7 @@ export class DashboardService {
 
     const totalMembers = await this.memberModel.countDocuments({
       maritalStatus: { $exists: true, $ne: null },
+      ...this.nonOperational,
       ...bf,
     });
 
@@ -1166,6 +1201,7 @@ export class DashboardService {
       {
         $match: {
           'address.state': { $exists: true, $ne: null },
+          ...this.nonOperational,
           ...bf,
         },
       },
@@ -1183,6 +1219,7 @@ export class DashboardService {
       {
         $match: {
           'address.city': { $exists: true, $ne: null },
+          ...this.nonOperational,
           ...bf,
         },
       },
@@ -1197,6 +1234,7 @@ export class DashboardService {
     ]);
 
     const totalMembers = await this.memberModel.countDocuments({
+      ...this.nonOperational,
       $or: [
         { 'address.state': { $exists: true, $ne: null } },
         { 'address.city': { $exists: true, $ne: null } },

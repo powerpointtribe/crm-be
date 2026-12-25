@@ -63,10 +63,10 @@ export class LostFoundController {
     description: 'Posted a found item',
     getEntityId: idOf,
   })
-  async create(@Body() dto: CreateLostItemDto, @Request() req: StaffRequest) {
+  async createItem(@Body() dto: CreateLostItemDto, @Request() req: StaffRequest) {
     const canManage = await this.access.has(req.user, P.MANAGE_ITEMS);
     return ResponseUtil.success(
-      await this.lostFound.create(dto, req.user._id, canManage),
+      await this.lostFound.createItem(dto, req.user._id, canManage),
       'Item posted',
     );
   }
@@ -75,9 +75,9 @@ export class LostFoundController {
   @Get('items/mine')
   @RequirePermission(P.CREATE_ITEM)
   @ApiOperation({ summary: 'The last 50 items you posted' })
-  async mine(@Request() req: StaffRequest) {
+  async getMyItems(@Request() req: StaffRequest) {
     return ResponseUtil.success(
-      await this.lostFound.mine(req.user._id),
+      await this.lostFound.findMyItems(req.user._id),
       'Your items retrieved',
     );
   }
@@ -85,18 +85,18 @@ export class LostFoundController {
   @Get('items')
   @RequirePermission(P.VIEW_ITEMS)
   @ApiOperation({ summary: 'All items, any status' })
-  async list(@Query() q: LostItemsQueryDto) {
+  async listItems(@Query() q: LostItemsQueryDto) {
     return ResponseUtil.success(
-      await this.lostFound.list(q),
+      await this.lostFound.listItems(q),
       'Items retrieved',
     );
   }
 
   @Get('items/:id')
   @RequirePermission(P.VIEW_ITEMS)
-  async get(@Param('id') id: string) {
+  async getItem(@Param('id') id: string) {
     return ResponseUtil.success(
-      await this.lostFound.findOne(id),
+      await this.lostFound.findItem(id),
       'Item retrieved',
     );
   }
@@ -112,13 +112,13 @@ export class LostFoundController {
     description: 'Updated a lost item',
     getEntityId: paramId,
   })
-  async update(
+  async updateItem(
     @Param('id') id: string,
     @Body() dto: UpdateLostItemDto,
     @Request() req: StaffRequest,
   ) {
     return ResponseUtil.success(
-      await this.lostFound.update(id, dto, req.user._id),
+      await this.lostFound.updateItem(id, dto, req.user._id),
       'Item updated',
     );
   }
@@ -131,8 +131,8 @@ export class LostFoundController {
     description: 'Deleted a lost item',
     getEntityId: paramId,
   })
-  async remove(@Param('id') id: string) {
-    await this.lostFound.remove(id);
+  async removeItem(@Param('id') id: string) {
+    await this.lostFound.removeItem(id);
     return ResponseUtil.success(null, 'Item deleted');
   }
 
@@ -143,7 +143,7 @@ export class LostFoundController {
   @ApiOperation({
     summary: 'Claims; phone numbers masked unless you may manage claims',
   })
-  async claims(@Query() q: ClaimsQueryDto, @Request() req: StaffRequest) {
+  async listClaims(@Query() q: ClaimsQueryDto, @Request() req: StaffRequest): Promise<any> {
     const showPhone = await this.access.has(req.user, P.MANAGE_CLAIMS);
     return ResponseUtil.success(
       await this.lostFound.listClaims(q, showPhone),
@@ -163,7 +163,7 @@ export class LostFoundController {
     description: 'Reviewed a lost item claim',
     getEntityId: paramId,
   })
-  async review(
+  async reviewClaim(
     @Param('id') id: string,
     @Body() dto: ReviewClaimDto,
     @Request() req: StaffRequest,

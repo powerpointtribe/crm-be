@@ -19,8 +19,9 @@ import {
 } from '@nestjs/swagger';
 import { CloudinaryService } from '../common/services/cloudinary.service';
 import { StorageService } from '../common/services/storage.service';
-import { Public } from '../auth/decorators/public.decorator';
+import { PresignUploadDto } from './dto/presign-upload.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Public } from '../auth/decorators/public.decorator';
 import {
   OptionalUploadAuthGuard,
   UploadAuthGuard,
@@ -361,12 +362,7 @@ export class UploadController {
       'Falls back with 503 when R2 is not the active provider.',
   })
   async presignUpload(
-    @Body()
-    body: {
-      folder?: string;
-      filename?: string;
-      contentType?: string;
-    },
+    @Body() body: PresignUploadDto,
   ) {
     if (!this.storage.supportsPresignedUpload) {
       throw new BadRequestException(
@@ -377,6 +373,7 @@ export class UploadController {
       body?.folder || 'church-management',
       body?.filename || 'file',
       body?.contentType || 'application/octet-stream',
+      body?.exactKey,
     );
   }
 }

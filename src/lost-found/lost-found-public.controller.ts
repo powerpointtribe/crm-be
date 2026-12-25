@@ -18,9 +18,9 @@ export class LostFoundPublicController {
   @ApiOperation({
     summary: 'Items waiting for their owner (listed or claim pending)',
   })
-  async items(@Query() q: PublicLostItemsQueryDto) {
+  async listPublicItems(@Query() q: PublicLostItemsQueryDto) {
     return ResponseUtil.success(
-      await this.lostFound.publicList(q),
+      await this.lostFound.listPublicItems(q),
       'Lost items retrieved',
     );
   }
@@ -35,9 +35,9 @@ export class LostFoundPublicController {
   @ApiResponse({ status: 404, description: 'Item not found or not claimable' })
   @ApiResponse({ status: 409, description: 'Someone has already claimed it' })
   @ApiResponse({ status: 429, description: 'Too many claims from this IP' })
-  async claim(@Param('id') id: string, @Body() dto: CreateClaimDto) {
+  async submitClaim(@Param('id') id: string, @Body() dto: CreateClaimDto) {
     return ResponseUtil.success(
-      await this.lostFound.claim(id, dto),
+      await this.lostFound.submitClaim(id, dto),
       'Claim received',
     );
   }

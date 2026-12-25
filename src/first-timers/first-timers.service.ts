@@ -20,6 +20,7 @@ import {
 import { QueryBuilder } from '../common/utils/query-builder.util';
 import { CSVParserUtil } from '../common/utils/csv-parser.util';
 import { EngagementStatus } from '../common/enums/engagement-status.enum';
+import { IntegrationStage } from '../common/enums/integration-stage.enum';
 import { MembershipStatus } from '../common/enums/member-status.enum';
 import { validate } from 'class-validator';
 import { plainToClass } from 'class-transformer';
@@ -124,7 +125,7 @@ export class FirstTimersService {
       servingInterests: createFirstTimerDto.servingInterests || [],
       followUpCount: 0,
       lastStatusChange: new Date(),
-      interestedInJoining: createFirstTimerDto.interestedInJoining || false,
+      interestedInJoining: createFirstTimerDto.interestedInJoining,
       // Include duplicate tracking information
       hasDuplicatePhone: duplicateTracking.hasDuplicatePhone,
       hasDuplicateEmail: duplicateTracking.hasDuplicateEmail,
@@ -237,6 +238,7 @@ export class FirstTimersService {
       .populate('giaLeader', 'firstName lastName')
       .populate('branch', 'name')
       .sort(sortQuery)
+      .limit(10000)
       .lean()
       .exec();
 
@@ -431,11 +433,12 @@ export class FirstTimersService {
         .sort(sortQuery)
         .skip(skip)
         .limit(limit)
+        .lean()
         .exec(),
       this.firstTimerModel.countDocuments(filterQuery),
     ]);
 
-    return createPaginatedResult(firstTimers, total, page, limit);
+    return createPaginatedResult(firstTimers as any, total, page, limit);
   }
 
   async findById(id: string): Promise<FirstTimerDocument | null> {
@@ -478,7 +481,7 @@ export class FirstTimersService {
       .findOne({
         phone,
         email: email?.toLowerCase(),
-        firstName: { $regex: new RegExp(`^${firstName}$`, 'i') },
+        firstName: { $regex: new RegExp(`^${firstName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         isActive: true,
       })
       .exec();
@@ -1594,16 +1597,16 @@ export class FirstTimersService {
       isActive: true,
       status: { $in: [EngagementStatus.NEW, EngagementStatus.ENGAGED] },
       lastStatusChange: { $lte: cutoffDate },
-    });
+    }).limit(1000);
   }
 
   async findInterestedFirstTimers(): Promise<FirstTimerDocument[]> {
     return this.firstTimerModel.find({
       isActive: true,
-      interestedInJoining: true,
+      interestedInJoining: 'yes',
       status: { $nin: [EngagementStatus.CLOSED] },
       remindersSent: { $lt: 3 },
-    });
+    }).limit(1000);
   }
 
   private mapFollowUpOutcomeToCallReportStatus(outcome: string): string {
@@ -1912,7 +1915,7 @@ export class FirstTimersService {
       exemptFromAutoArchive: { $ne: true },
       followUpCount: { $gt: 3 },
       dateOfVisit: { $lte: sixMonthsAgo },
-    });
+    }).limit(1000);
   }
 
   /**
@@ -2375,7 +2378,7 @@ export class FirstTimersService {
             memberCreatedAt: new Date(),
             assignedDistrict: districtId,
             districtAssignmentDate: new Date(),
-            integrationStage: 'assigned_to_district',
+            integrationStage: IntegrationStage.ASSIGNED_TO_DISTRICT,
             integrationStageDate: new Date(),
           },
         },
@@ -2431,6 +2434,7 @@ export class FirstTimersService {
       })
       .populate('assignedTo', 'firstName lastName email')
       .populate('followUps.contactedBy', 'firstName lastName email')
+      .limit(1000)
       .exec();
 
     // Extract the specific follow-ups that are due today
@@ -2504,7 +2508,7 @@ export class FirstTimersService {
     }
 
     // Get all first timers in the date range
-    const firstTimers = await this.firstTimerModel.find(dateFilter).exec();
+    const firstTimers = await this.firstTimerModel.find(dateFilter).limit(10000).exec();
     const totalFirstTimers = firstTimers.length;
 
     // Traffic Source by Service (grouped by date of visit)

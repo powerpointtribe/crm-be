@@ -71,7 +71,7 @@ export class LostFoundService {
 
   // ─── Public ──────────────────────────────────────────────────────────
 
-  async publicList(q: PublicLostItemsQueryDto) {
+  async listPublicItems(q: PublicLostItemsQueryDto) {
     const page = q.page ?? 1;
     const limit = q.limit ?? 8;
     const filter: FilterQuery<LostItem> = { status: { $in: PUBLIC_STATUSES } };
@@ -111,7 +111,7 @@ export class LostFoundService {
    * people can't both claim it; then records the claim (rolled back if that
    * insert fails).
    */
-  async claim(id: string, dto: CreateClaimDto) {
+  async submitClaim(id: string, dto: CreateClaimDto) {
     if (!isValidObjectId(id)) throw this.itemNotFound();
 
     // Honeypot filled: same reply as a real claim, nothing stored.
@@ -167,7 +167,7 @@ export class LostFoundService {
 
   // ─── Staff: items ────────────────────────────────────────────────────
 
-  async create(
+  async createItem(
     dto: CreateLostItemDto,
     actorId: Types.ObjectId,
     canManage: boolean,
@@ -189,7 +189,7 @@ export class LostFoundService {
     return doc.toObject();
   }
 
-  async mine(actorId: Types.ObjectId) {
+  async findMyItems(actorId: Types.ObjectId) {
     return this.itemModel
       .find({ postedBy: actorId })
       .sort({ createdAt: -1 })
@@ -199,7 +199,7 @@ export class LostFoundService {
       .exec();
   }
 
-  async list(q: LostItemsQueryDto) {
+  async listItems(q: LostItemsQueryDto) {
     const page = q.page ?? 1;
     const limit = q.limit ?? 20;
     const filter: FilterQuery<LostItem> = {};
@@ -222,7 +222,7 @@ export class LostFoundService {
     return createPaginatedResult(data, total, page, limit);
   }
 
-  async findOne(id: string) {
+  async findItem(id: string) {
     if (!isValidObjectId(id)) throw this.itemNotFound();
     const doc = await this.itemModel
       .findById(id)
@@ -234,7 +234,7 @@ export class LostFoundService {
     return doc;
   }
 
-  async update(id: string, dto: UpdateLostItemDto, actorId: Types.ObjectId) {
+  async updateItem(id: string, dto: UpdateLostItemDto, actorId: Types.ObjectId) {
     if (!isValidObjectId(id)) throw this.itemNotFound();
     const current = await this.itemModel.findById(id).lean().exec();
     if (!current) throw this.itemNotFound();
@@ -273,7 +273,7 @@ export class LostFoundService {
     return doc;
   }
 
-  async remove(id: string) {
+  async removeItem(id: string) {
     if (!isValidObjectId(id)) throw this.itemNotFound();
     const item = await this.itemModel
       .findById(id)
@@ -292,7 +292,7 @@ export class LostFoundService {
 
   // ─── Staff: claims ───────────────────────────────────────────────────
 
-  async listClaims(q: ClaimsQueryDto, showPhone: boolean) {
+  async listClaims(q: ClaimsQueryDto, showPhone: boolean): Promise<any> {
     const page = q.page ?? 1;
     const limit = q.limit ?? 20;
     const filter: FilterQuery<LostItemClaim> = {};

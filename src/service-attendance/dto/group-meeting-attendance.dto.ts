@@ -37,4 +37,9 @@ export class GroupMeetingAttendanceDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @ApiPropertyOptional({ description: 'Override service type (derived from group type if omitted)' })
+  @IsOptional()
+  @IsString()
+  serviceType?: string;
 }
