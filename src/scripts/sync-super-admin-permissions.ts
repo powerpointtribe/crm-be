@@ -63,7 +63,7 @@ async function syncSuperAdminPermissions() {
 
     // Step 4: Fetch all active permissions
     logger.log('\n[Step 4/5] Fetching all permissions...');
-    const allPermissions = await permissionModel.find({ isActive: true }).exec();
+    const allPermissions = await permissionModel.find({ isActive: true }).lean().exec();
 
     if (allPermissions.length === 0) {
       logger.warn('No permissions found in the database!');
@@ -88,7 +88,7 @@ async function syncSuperAdminPermissions() {
 
     // Step 5: Update Super Admin role with all permissions
     logger.log('\n[Step 5/5] Updating Super Admin role...');
-    const superAdminRole = await roleModel.findOne({ slug: 'super-admin' }).exec();
+    const superAdminRole = await roleModel.findOne({ slug: 'super-admin' }).lean().exec();
 
     if (!superAdminRole) {
       logger.error('Super Admin role not found!');
@@ -123,7 +123,7 @@ async function syncSuperAdminPermissions() {
     const updatedRole = await roleModel
       .findOne({ slug: 'super-admin' })
       .populate('permissions')
-      .exec();
+      .lean().exec();
 
     logger.log('\n=========================================');
     logger.log('SYNC COMPLETE');

@@ -97,7 +97,7 @@ export class EmailCampaignService {
       .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
       .skip((page - 1) * limit)
       .limit(limit)
-      .exec();
+      .lean().exec();
 
     return {
       items,
@@ -119,7 +119,7 @@ export class EmailCampaignService {
       .populate('template', 'name category subject')
       .populate('createdBy', 'firstName lastName')
       .populate('updatedBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
   }
 
   async findByIdWithStats(id: string): Promise<any> {
@@ -167,7 +167,7 @@ export class EmailCampaignService {
     updateCampaignDto: UpdateEmailCampaignDto,
     updatedBy?: string,
   ): Promise<EmailCampaign> {
-    const campaign = await this.emailCampaignModel.findById(id);
+    const campaign = await this.emailCampaignModel.findById(id).lean();
     if (!campaign) {
       throw new NotFoundException(`Campaign with ID ${id} not found`);
     }
@@ -198,7 +198,7 @@ export class EmailCampaignService {
   }
 
   async remove(id: string): Promise<void> {
-    const campaign = await this.emailCampaignModel.findById(id);
+    const campaign = await this.emailCampaignModel.findById(id).lean();
     if (!campaign) {
       throw new NotFoundException(`Campaign with ID ${id} not found`);
     }
@@ -220,7 +220,7 @@ export class EmailCampaignService {
     scheduleDto: ScheduleCampaignDto,
     updatedBy?: string,
   ): Promise<EmailCampaign> {
-    const campaign = await this.emailCampaignModel.findById(id);
+    const campaign = await this.emailCampaignModel.findById(id).lean();
     if (!campaign) {
       throw new NotFoundException(`Campaign with ID ${id} not found`);
     }
@@ -250,7 +250,7 @@ export class EmailCampaignService {
         },
         { new: true },
       )
-      .exec();
+      .lean().exec();
 
     if (!updatedCampaign) {
       throw new NotFoundException(`Campaign with ID ${id} not found after scheduling`);
@@ -261,7 +261,7 @@ export class EmailCampaignService {
   }
 
   async cancelCampaign(id: string, updatedBy?: string): Promise<EmailCampaign> {
-    const campaign = await this.emailCampaignModel.findById(id);
+    const campaign = await this.emailCampaignModel.findById(id).lean();
     if (!campaign) {
       throw new NotFoundException(`Campaign with ID ${id} not found`);
     }
@@ -281,7 +281,7 @@ export class EmailCampaignService {
         },
         { new: true },
       )
-      .exec();
+      .lean().exec();
 
     if (!updatedCampaign) {
       throw new NotFoundException(`Campaign with ID ${id} not found after cancellation`);
@@ -292,7 +292,7 @@ export class EmailCampaignService {
   }
 
   async previewRecipients(id: string, limit: number = 10) {
-    const campaign = await this.emailCampaignModel.findById(id);
+    const campaign = await this.emailCampaignModel.findById(id).lean();
     if (!campaign) {
       throw new NotFoundException(`Campaign with ID ${id} not found`);
     }
@@ -327,7 +327,7 @@ export class EmailCampaignService {
       .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
       .skip((page - 1) * limit)
       .limit(limit)
-      .exec();
+      .lean().exec();
 
     return {
       items,
@@ -356,7 +356,7 @@ export class EmailCampaignService {
         .sort({ sentAt: -1 })
         .limit(5)
         .select('name subject sentAt stats')
-        .exec(),
+        .lean().exec(),
       this.emailCampaignModel.aggregate([
         { $match: { branch: branchObjectId, status: CampaignStatus.SENT } },
         {
@@ -395,9 +395,9 @@ export class EmailCampaignService {
    * Get recipients based on campaign filter
    */
   async getRecipients(
-    campaign: EmailCampaignDocument,
+    campaign: EmailCampaignDocument | EmailCampaign,
     limit?: number,
-  ): Promise<MemberDocument[]> {
+  ): Promise<any[]> {
     const filter = await this.buildRecipientFilter(campaign);
 
     let query = this.memberModel
@@ -406,15 +406,15 @@ export class EmailCampaignService {
 
     query = query.limit(limit || 10000);
 
-    return query.exec();
+    return query.lean().exec();
   }
 
-  async getRecipientCount(campaign: EmailCampaignDocument): Promise<number> {
+  async getRecipientCount(campaign: EmailCampaignDocument | EmailCampaign): Promise<number> {
     const filter = await this.buildRecipientFilter(campaign);
     return this.memberModel.countDocuments(filter);
   }
 
-  private async buildRecipientFilter(campaign: EmailCampaignDocument): Promise<any> {
+  private async buildRecipientFilter(campaign: EmailCampaignDocument | EmailCampaign): Promise<any> {
     const filter: any = {
       isActive: true, // Only active members
       email: { $exists: true, $ne: '' }, // Must have email

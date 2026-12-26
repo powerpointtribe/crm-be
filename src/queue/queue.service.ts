@@ -107,7 +107,7 @@ export class QueueService {
         delay: 5000,
       },
       removeOnComplete: true,
-      removeOnFail: false,
+      removeOnFail: { count: 100 },
     });
 
     this.logger.log(
@@ -124,7 +124,7 @@ export class QueueService {
         delay: 5000,
       },
       removeOnComplete: true,
-      removeOnFail: false,
+      removeOnFail: { count: 100 },
     });
 
     this.logger.log(`Job ${jobType} added for first timer ${data.firstTimerId}`);
@@ -181,7 +181,7 @@ export class QueueService {
         delay: 5000, // Start with 5 second delay, then 10s, 20s
       },
       removeOnComplete: true,
-      removeOnFail: false, // Keep failed jobs for debugging
+      removeOnFail: { count: 100 }, // Keep failed jobs for debugging
     });
 
     this.logger.log(
@@ -231,7 +231,7 @@ export class QueueService {
             delay: 5000,
           },
           removeOnComplete: true,
-          removeOnFail: false,
+          removeOnFail: { count: 100 },
         },
       );
 
@@ -479,7 +479,7 @@ export class QueueService {
           delay: 5000,
         },
         removeOnComplete: true,
-        removeOnFail: false,
+        removeOnFail: { count: 100 },
         jobId: `followup-reminder-${data.firstTimerId}-${scheduledDate.getTime()}`,
       },
     );
@@ -503,7 +503,7 @@ export class QueueService {
         delay: 2000,
       },
       removeOnComplete: true,
-      removeOnFail: false,
+      removeOnFail: { count: 100 },
     });
 
     this.logger.debug(

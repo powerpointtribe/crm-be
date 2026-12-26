@@ -80,7 +80,7 @@ export class GcWeeklyOrderService {
         .sort({ date: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.weeklyOrderModel.countDocuments(query).exec(),
     ]);
 
@@ -96,7 +96,7 @@ export class GcWeeklyOrderService {
       .findOne({ branch: branchId })
       .sort({ date: -1 })
       .populate('createdBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
 
     if (!order) {
       throw new NotFoundException('No weekly orders found');
@@ -111,7 +111,7 @@ export class GcWeeklyOrderService {
     const previousOrder = await this.weeklyOrderModel
       .findOne({ branch: branchId })
       .sort({ date: -1 })
-      .exec();
+      .lean().exec();
 
     if (!previousOrder) {
       throw new NotFoundException('No previous weekly order found to copy from');
@@ -119,7 +119,7 @@ export class GcWeeklyOrderService {
 
     const previousItems = await this.orderItemModel
       .find({ weeklyOrder: previousOrder._id })
-      .exec();
+      .lean().exec();
 
     const now = new Date();
     const dayOfWeek = now.getDay();
@@ -160,7 +160,7 @@ export class GcWeeklyOrderService {
     const order = await this.weeklyOrderModel
       .findById(id)
       .populate('createdBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
 
     if (!order) {
       throw new NotFoundException('Weekly order not found');
@@ -277,7 +277,7 @@ export class GcWeeklyOrderService {
   }
 
   async remove(id: string) {
-    const order = await this.weeklyOrderModel.findById(id).exec();
+    const order = await this.weeklyOrderModel.findById(id).lean().exec();
     if (!order) {
       throw new NotFoundException('Weekly order not found');
     }
@@ -299,14 +299,14 @@ export class GcWeeklyOrderService {
   }
 
   async enterSales(orderId: string, dto: EnterSalesDto) {
-    const order = await this.weeklyOrderModel.findById(orderId).exec();
+    const order = await this.weeklyOrderModel.findById(orderId).lean().exec();
     if (!order) {
       throw new NotFoundException('Weekly order not found');
     }
 
     const results: GcSalesEntryDocument[] = [];
     for (const entry of dto.entries) {
-      const orderItem = await this.orderItemModel.findById(entry.orderItemId).exec();
+      const orderItem = await this.orderItemModel.findById(entry.orderItemId).lean().exec();
       if (!orderItem) {
         throw new BadRequestException(`Order item ${entry.orderItemId} not found`);
       }
@@ -318,7 +318,7 @@ export class GcWeeklyOrderService {
 
       const existing = await this.salesEntryModel
         .findOne({ orderItem: entry.orderItemId })
-        .exec();
+        .lean().exec();
 
       if (existing) {
         existing.quantitySold = entry.quantitySold;
@@ -340,7 +340,7 @@ export class GcWeeklyOrderService {
   }
 
   async getSalesSummary(orderId: string) {
-    const order = await this.weeklyOrderModel.findById(orderId).exec();
+    const order = await this.weeklyOrderModel.findById(orderId).lean().exec();
     if (!order) {
       throw new NotFoundException('Weekly order not found');
     }

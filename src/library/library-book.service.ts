@@ -86,7 +86,7 @@ export class LibraryBookService {
       .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
       .skip((page - 1) * limit)
       .limit(limit)
-      .exec();
+      .lean().exec();
 
     return {
       items,
@@ -108,7 +108,7 @@ export class LibraryBookService {
       .populate('category', 'name color code')
       .populate('createdBy', 'firstName lastName')
       .populate('updatedBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
 
     return book;
   }
@@ -135,7 +135,7 @@ export class LibraryBookService {
       .populate('returnedTo', 'firstName lastName')
       .sort({ borrowDate: -1 })
       .limit(10)
-      .exec();
+      .lean().exec();
 
     // Get current active borrowings count
     const activeBorrowingsCount = await this.borrowingModel.countDocuments({
@@ -151,7 +151,7 @@ export class LibraryBookService {
   }
 
   async update(id: string, updateBookDto: UpdateBookDto, updatedBy?: string): Promise<Book> {
-    const book = await this.bookModel.findById(id);
+    const book = await this.bookModel.findById(id).lean();
     if (!book) {
       throw new NotFoundException(`Book with ID ${id} not found`);
     }
@@ -189,7 +189,7 @@ export class LibraryBookService {
   }
 
   async remove(id: string): Promise<void> {
-    const book = await this.bookModel.findById(id);
+    const book = await this.bookModel.findById(id).lean();
     if (!book) {
       throw new NotFoundException(`Book with ID ${id} not found`);
     }
@@ -211,7 +211,7 @@ export class LibraryBookService {
   }
 
   async updateAvailability(bookId: string, change: number): Promise<void> {
-    const book = await this.bookModel.findById(bookId);
+    const book = await this.bookModel.findById(bookId).lean();
     if (!book) {
       throw new NotFoundException(`Book with ID ${bookId} not found`);
     }

@@ -124,7 +124,7 @@ export class RolesService {
         path: 'parentRole',
         model: 'Role',
       })
-      .exec();
+      .lean().exec();
 
     if (!role) {
       throw new NotFoundException(`Role with ID '${id}' not found`);
@@ -173,7 +173,7 @@ export class RolesService {
       throw new BadRequestException('Invalid role ID');
     }
 
-    const role = await this.roleModel.findById(id);
+    const role = await this.roleModel.findById(id).lean();
 
     if (!role) {
       throw new NotFoundException(`Role with ID '${id}' not found`);
@@ -269,7 +269,7 @@ export class RolesService {
       throw new BadRequestException('Invalid role ID');
     }
 
-    const role = await this.roleModel.findById(roleId);
+    const role = await this.roleModel.findById(roleId).lean();
 
     if (!role) {
       throw new NotFoundException(`Role with ID '${roleId}' not found`);
@@ -309,7 +309,7 @@ export class RolesService {
       throw new BadRequestException('Invalid role ID');
     }
 
-    const role = await this.roleModel.findById(roleId);
+    const role = await this.roleModel.findById(roleId).lean();
 
     if (!role) {
       throw new NotFoundException(`Role with ID '${roleId}' not found`);
@@ -355,7 +355,7 @@ export class RolesService {
       throw new BadRequestException('Invalid role ID');
     }
 
-    const role = await this.roleModel.findById(roleId);
+    const role = await this.roleModel.findById(roleId).lean();
 
     if (!role) {
       throw new NotFoundException(`Role with ID '${roleId}' not found`);
@@ -389,7 +389,7 @@ export class RolesService {
       throw new BadRequestException('Invalid role ID');
     }
 
-    const role = await this.roleModel.findById(id);
+    const role = await this.roleModel.findById(id).lean();
 
     if (!role) {
       throw new NotFoundException(`Role with ID '${id}' not found`);

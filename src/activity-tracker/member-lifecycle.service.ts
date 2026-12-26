@@ -660,7 +660,7 @@ export class MemberLifecycleService {
         .findOne({ member: memberObjectId, isVisible: true })
         .sort({ activityDate: -1 })
         .select('activityDate')
-        .exec(),
+        .lean().exec(),
       this.memberActivityModel.countDocuments({
         member: memberObjectId,
         isVisible: true,

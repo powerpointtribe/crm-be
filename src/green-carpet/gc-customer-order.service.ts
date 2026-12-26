@@ -82,7 +82,7 @@ export class GcCustomerOrderService {
         .sort({ orderDate: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.customerOrderModel.countDocuments(query).exec(),
     ]);
 
@@ -96,7 +96,7 @@ export class GcCustomerOrderService {
     const order = await this.customerOrderModel
       .findById(id)
       .populate('createdBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
     if (!order) {
       throw new NotFoundException('Customer order not found');
     }
@@ -104,7 +104,7 @@ export class GcCustomerOrderService {
   }
 
   async updateStatus(id: string, dto: UpdateCustomerOrderStatusDto) {
-    const order = await this.customerOrderModel.findById(id).exec();
+    const order = await this.customerOrderModel.findById(id).lean().exec();
     if (!order) {
       throw new NotFoundException('Customer order not found');
     }
@@ -162,7 +162,7 @@ export class GcCustomerOrderService {
         branch: branchId,
         orderDate: { $gte: startOfDay, $lte: endOfDay },
       })
-      .exec();
+      .lean().exec();
 
     const totalOrders = orders.length;
     const totalAmount = orders.reduce((sum, o) => sum + o.totalAmount, 0);

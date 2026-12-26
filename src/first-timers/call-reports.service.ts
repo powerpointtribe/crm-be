@@ -130,7 +130,7 @@ export class CallReportsService {
 
     try {
       // Get the caller's information
-      const caller = await this.memberModel.findById(callMadeById);
+      const caller = await this.memberModel.findById(callMadeById).lean();
       if (!caller || !caller.email) {
         this.logger.warn(
           `Cannot schedule reminder: Caller ${callMadeById} not found or has no email`,
@@ -179,7 +179,7 @@ export class CallReportsService {
         { path: 'callMadeBy', select: 'firstName lastName email' },
         { path: 'firstTimerId', select: 'firstName lastName phone email' },
       ])
-      .exec();
+      .lean().exec();
 
     this.logger.log(
       `findByFirstTimer(${firstTimerId}): found ${reports.length} reports - numbers: [${reports.map((r) => r.reportNumber).join(', ')}]`,
@@ -199,7 +199,7 @@ export class CallReportsService {
         { path: 'callMadeBy', select: 'firstName lastName email' },
         { path: 'firstTimerId', select: 'firstName lastName phone email' },
       ])
-      .exec();
+      .lean().exec();
 
     if (!callReport) {
       throw new NotFoundException('Call report not found');
@@ -216,7 +216,7 @@ export class CallReportsService {
       throw new BadRequestException('Invalid call report ID');
     }
 
-    const callReport = await this.callReportModel.findById(id);
+    const callReport = await this.callReportModel.findById(id).lean();
     if (!callReport) {
       throw new NotFoundException('Call report not found');
     }
@@ -240,7 +240,7 @@ export class CallReportsService {
         { path: 'callMadeBy', select: 'firstName lastName email' },
         { path: 'firstTimerId', select: 'firstName lastName phone email' },
       ])
-      .exec();
+      .lean().exec();
 
     return updatedReport!;
   }
@@ -250,7 +250,7 @@ export class CallReportsService {
       throw new BadRequestException('Invalid call report ID');
     }
 
-    const callReport = await this.callReportModel.findById(id);
+    const callReport = await this.callReportModel.findById(id).lean();
     if (!callReport) {
       throw new NotFoundException('Call report not found');
     }
@@ -288,7 +288,7 @@ export class CallReportsService {
       .find({ firstTimerId })
       .sort({ reportNumber: 1 })
       .limit(100)
-      .exec();
+      .lean().exec();
 
     const completedReports = reports.length;
     const remainingReports = Math.max(0, 4 - completedReports);
@@ -855,7 +855,7 @@ export class CallReportsService {
       })
       .limit(1000)
       .populate('assignedTo', 'firstName lastName email')
-      .exec();
+      .lean().exec();
 
     const result: Array<{
       firstTimer: {
@@ -881,7 +881,7 @@ export class CallReportsService {
       const lastReport = await this.callReportModel
         .findOne({ firstTimerId: firstTimer._id })
         .sort({ callDate: -1 })
-        .exec();
+        .lean().exec();
 
       const lastContactDate = lastReport?.callDate;
       const daysSinceLastContact = lastContactDate

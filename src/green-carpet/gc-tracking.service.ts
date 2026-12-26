@@ -48,7 +48,7 @@ export class GcTrackingService {
         .sort({ dateGiven: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.giveawayModel.countDocuments(query).exec(),
     ]);
 
@@ -64,7 +64,7 @@ export class GcTrackingService {
       .populate('product', 'name')
       .populate('createdBy', 'firstName lastName')
       .sort({ dateGiven: -1 })
-      .exec();
+      .lean().exec();
   }
 
   async findOneGiveaway(id: string): Promise<GcGiveaway> {
@@ -73,7 +73,7 @@ export class GcTrackingService {
       .populate('product', 'name')
       .populate('weeklyOrder', 'date')
       .populate('createdBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
     if (!giveaway) {
       throw new NotFoundException('Giveaway not found');
     }
@@ -133,7 +133,7 @@ export class GcTrackingService {
         .sort({ date: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.expenseModel.countDocuments(query).exec(),
     ]);
 
@@ -148,7 +148,7 @@ export class GcTrackingService {
       .find({ weeklyOrder: new Types.ObjectId(orderId) })
       .populate('createdBy', 'firstName lastName')
       .sort({ date: -1 })
-      .exec();
+      .lean().exec();
   }
 
   async getExpenseCategories() {
@@ -160,7 +160,7 @@ export class GcTrackingService {
       .findById(id)
       .populate('weeklyOrder', 'date')
       .populate('createdBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
     if (!expense) {
       throw new NotFoundException('Expense not found');
     }

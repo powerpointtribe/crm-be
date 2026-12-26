@@ -445,7 +445,7 @@ export class InventoryMovementValidator {
     requiresApproval: boolean;
     warnings: string[];
   }> {
-    const item = await this.inventoryItemModel.findById(itemId);
+    const item = await this.inventoryItemModel.findById(itemId).lean();
 
     if (!item) {
       throw new BadRequestException('Inventory item not found');

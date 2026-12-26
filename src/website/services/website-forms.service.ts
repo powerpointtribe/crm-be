@@ -229,7 +229,7 @@ export class WebsiteFormsService {
         slug: string;
         address?: Branch['address'];
       }>()
-      .exec();
+      .lean().exec();
     if (!branch) throw new BadRequestException('Choose a campus.');
     return branch;
   }
@@ -251,7 +251,7 @@ export class WebsiteFormsService {
         firstName: new RegExp(`^${escapeRegex(firstName)}$`, 'i'),
         isActive: true,
       })
-      .exec();
+      .lean().exec();
   }
 
   private parseContact(contact: string): {

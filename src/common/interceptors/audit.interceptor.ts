@@ -120,7 +120,7 @@ export class AuditInterceptor implements NestInterceptor {
                   delay: 1000,
                 },
                 removeOnComplete: true,
-                removeOnFail: false,
+                removeOnFail: { count: 100 },
               },
             ).catch((error) => {
               // Log queue error but don't throw to avoid blocking the main request

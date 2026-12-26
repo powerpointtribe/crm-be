@@ -101,7 +101,7 @@ export class ActivityTrackerService {
         .sort(sortOptions)
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.memberActivityModel.countDocuments(query).exec(),
     ]);
 
@@ -130,7 +130,7 @@ export class ActivityTrackerService {
       .populate('fromMinistries', 'name type')
       .populate('toMinistries', 'name type')
       .populate('relatedCohort', 'name code type')
-      .exec();
+      .lean().exec();
   }
 
   async getActivityStatistics(memberId?: string, branchId?: string): Promise<{
@@ -215,7 +215,7 @@ export class ActivityTrackerService {
       .populate('initiatedBy', 'firstName lastName email')
       .sort({ nextFollowUpDate: 1 })
       .limit(limit)
-      .exec();
+      .lean().exec();
   }
 
   async addFollowUpNote(
@@ -241,7 +241,7 @@ export class ActivityTrackerService {
         },
         { new: true }
       )
-      .exec();
+      .lean().exec();
   }
 
   async markActivityComplete(activityId: string): Promise<MemberActivity | null> {
@@ -255,6 +255,6 @@ export class ActivityTrackerService {
         },
         { new: true }
       )
-      .exec();
+      .lean().exec();
   }
 }

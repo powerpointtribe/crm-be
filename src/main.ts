@@ -35,7 +35,8 @@ async function bootstrap() {
   app.use(urlencoded({ extended: true, limit: '1mb' }));
 
   const configService = app.get(ConfigService);
-  const isProduction = configService.get('NODE_ENV') === 'production';
+  const isProduction =
+    configService.get('NODE_ENV', 'production') === 'production';
 
   // Security
   app.use(
@@ -52,7 +53,7 @@ async function bootstrap() {
   app.enableCors({
     origin: allowedOrigins
       ? allowedOrigins.split(',').map(origin => origin.trim())
-      : true,
+      : [],
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [

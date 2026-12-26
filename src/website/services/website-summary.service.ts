@@ -74,7 +74,7 @@ export class WebsiteSummaryService {
               'website.showOnWebsite': true,
               endDate: { $gte: now },
             })
-            .exec(),
+            .lean().exec(),
       },
       lostItemsToReview: {
         permission: LostFoundPermission.VIEW_ITEMS,
@@ -98,7 +98,7 @@ export class WebsiteSummaryService {
                 { pendingChange: { $ne: null } },
               ],
             })
-            .exec(),
+            .lean().exec(),
       },
       ordersToFulfil: {
         permission: StorePermission.VIEW_ORDERS,
@@ -107,7 +107,7 @@ export class WebsiteSummaryService {
             .countDocuments({
               status: { $in: [OrderStatus.PAID, OrderStatus.PROCESSING] },
             })
-            .exec(),
+            .lean().exec(),
       },
     };
   }

@@ -356,7 +356,7 @@ export class BulkEmailSenderService {
     const dueCampaigns = await this.emailCampaignModel.find({
       status: CampaignStatus.SCHEDULED,
       scheduledAt: { $lte: now },
-    }).limit(100);
+    }).limit(100).lean();
 
     for (const campaign of dueCampaigns) {
       this.logger.log(`Processing scheduled campaign: ${campaign.name}`);
