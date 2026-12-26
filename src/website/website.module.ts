@@ -108,6 +108,7 @@ export const WEBSITE_MODELS = [
     WebContentService,
     WebsiteSettingsService,
     WebsiteAccessService,
+    LiveCheckService,
     WebsiteFormsService,
     WebsiteInboxService,
     WebsiteSummaryService,

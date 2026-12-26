@@ -55,6 +55,17 @@ export class GisService {
     @InjectModel(WorkforceRating.name) private readonly workforceRatingModel: Model<WorkforceRatingDocument>,
   ) {}
 
+  /**
+   * Get IDs of operational accounts so their attendance records are excluded from stats.
+   */
+  private async getOperationalMemberIds(branchFilter: any): Promise<Types.ObjectId[]> {
+    const ops = await this.memberModel
+      .find({ ...branchFilter, accountType: 'operational' })
+      .select('_id')
+      .lean();
+    return ops.map((m) => m._id as Types.ObjectId);
+  }
+
   async getDashboard(
     branch?: string,
     startDate?: Date,
@@ -278,7 +289,12 @@ export class GisService {
   ) {
     const isScoped = !!scopeMemberIds;
     const branchOnly = branchId ? { branch: branchId } : {};
-    const attendanceFilter = isScoped ? { member: { $in: scopeMemberIds } } : branchOnly;
+    const operationalIds = await this.getOperationalMemberIds(branchOnly);
+    const attendanceFilter = isScoped
+      ? { member: { $in: scopeMemberIds } }
+      : operationalIds.length
+        ? { ...branchOnly, member: { $nin: operationalIds } }
+        : branchOnly;
     const attendanceWindow = rangeStart || new Date(now.getTime() - 28 * 86400000);
     const dateRange = rangeStart ? { $gte: rangeStart, $lte: now } : { $gte: attendanceWindow };
 
@@ -344,7 +360,12 @@ export class GisService {
 
     const isScoped = !!scopeMemberIds;
     const branchOnly = branchId ? { branch: branchId } : {};
-    const attendanceFilter = isScoped ? { member: { $in: scopeMemberIds } } : branchOnly;
+    const operationalIds = await this.getOperationalMemberIds(branchOnly);
+    const attendanceFilter = isScoped
+      ? { member: { $in: scopeMemberIds } }
+      : operationalIds.length
+        ? { ...branchOnly, member: { $nin: operationalIds } }
+        : branchOnly;
     const memberFilter = isScoped ? { _id: { $in: scopeMemberIds } } : branchOnly;
     const activeFilter = {
       ...memberFilter,
@@ -568,7 +589,12 @@ export class GisService {
 
     const isScoped = !!scopeMemberIds;
     const branchOnly = branchId ? { branch: branchId } : {};
-    const attendanceFilter = isScoped ? { member: { $in: scopeMemberIds } } : branchOnly;
+    const operationalIds = await this.getOperationalMemberIds(branchOnly);
+    const attendanceFilter = isScoped
+      ? { member: { $in: scopeMemberIds } }
+      : operationalIds.length
+        ? { ...branchOnly, member: { $nin: operationalIds } }
+        : branchOnly;
     const memberFilter = isScoped ? { _id: { $in: scopeMemberIds } } : branchOnly;
     const activeFilter = {
       ...memberFilter,

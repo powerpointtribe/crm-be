@@ -62,25 +62,6 @@ export class YoutubeService {
     return null;
   }
 
-  async searchChannelLive(channelId: string): Promise<string | null> {
-    if (!this.isConfigured) return null;
-    try {
-      const url =
-        `https://www.googleapis.com/youtube/v3/search` +
-        `?part=id&channelId=${channelId}&eventType=live&type=video&key=${this.apiKey}`;
-      const res = await fetch(url);
-      if (!res.ok) {
-        this.logger.warn(`YouTube search API ${res.status} for channel ${channelId}`);
-        return null;
-      }
-      const data = (await res.json()) as any;
-      return data.items?.[0]?.id?.videoId ?? null;
-    } catch (err) {
-      this.logger.warn(`YouTube channel-live search failed: ${(err as Error).message}`);
-      return null;
-    }
-  }
-
   /** Fetch the live status of a broadcast. Never throws — returns 'none' on failure. */
   async getLiveStatus(videoIdOrUrl: string): Promise<YouTubeLiveStatus> {
     const videoId = YoutubeService.extractVideoId(videoIdOrUrl);
@@ -125,4 +106,37 @@ export class YoutubeService {
       return { videoId, state: 'none' };
     }
   }
+
+  /**
+   * Search a channel for a currently-live broadcast.
+   * Uses the Search endpoint (100-quota-unit call) — only called by the cron,
+   * not on every page load.
+   */
+  async searchChannelLive(channelId: string): Promise<YouTubeLiveStatus> {
+    if (!this.isConfigured || !channelId) {
+      return { videoId: '', state: 'none' };
+    }
+    try {
+      const url =
+        `https://www.googleapis.com/youtube/v3/search` +
+        `?part=snippet&channelId=${channelId}&eventType=live&type=video&key=${this.apiKey}`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        this.logger.warn(`YouTube search API ${res.status} for channel ${channelId}`);
+        return { videoId: '', state: 'none' };
+      }
+      const data = (await res.json()) as any;
+      const item = data.items?.[0];
+      if (!item) return { videoId: '', state: 'none' };
+      return {
+        videoId: item.id?.videoId ?? '',
+        state: 'live',
+        title: item.snippet?.title,
+      };
+    } catch (err) {
+      this.logger.warn(`YouTube channel-live search failed: ${(err as Error).message}`);
+      return { videoId: '', state: 'none' };
+    }
+  }
+
 }
