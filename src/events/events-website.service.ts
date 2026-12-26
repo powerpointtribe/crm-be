@@ -30,21 +30,28 @@ export class EventsWebsiteService {
     private readonly branchModel: Model<BranchDocument>,
   ) {}
 
-  private baseFilter(kind: WebsiteEventKind, now: Date): FilterQuery<Event> {
+  private baseFilter(
+    kind: WebsiteEventKind,
+    now: Date,
+    scope: 'upcoming' | 'past' = 'upcoming',
+  ): FilterQuery<Event> {
     const filter: FilterQuery<Event> = {
       status: EventStatus.PUBLISHED,
       'website.showOnWebsite': true,
       'website.kind': kind,
     };
-    if (kind === WebsiteEventKind.ONE_OFF) filter.endDate = { $gte: now };
+    if (kind === WebsiteEventKind.ONE_OFF) {
+      filter.endDate = scope === 'past' ? { $lt: now } : { $gte: now };
+    }
     return filter;
   }
 
   async list(q: WebsiteEventsQueryDto, now = new Date()) {
     const kind = q.kind ?? WebsiteEventKind.ONE_OFF;
+    const scope = q.scope ?? 'upcoming';
     const page = q.page ?? 1;
     const limit = q.limit ?? 8;
-    const base = this.baseFilter(kind, now);
+    const base = this.baseFilter(kind, now, scope);
     const filter: FilterQuery<Event> = { ...base };
     if (q.branch) {
       const branch = await this.branchModel
@@ -59,10 +66,11 @@ export class EventsWebsiteService {
         { branch: null },
       ];
     }
+    const sortDir = scope === 'past' ? -1 : 1;
     const [docs, total, anywhere] = await Promise.all([
       this.eventModel
         .find(filter)
-        .sort({ startDate: 1, _id: 1 })
+        .sort({ startDate: sortDir, _id: sortDir })
         .skip((page - 1) * limit)
         .limit(limit)
         .populate('branch', 'slug name timezone')

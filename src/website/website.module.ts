@@ -59,6 +59,8 @@ import { WebContentService } from './services/web-content.service';
 import { WebsiteAccessService } from './services/website-access.service';
 import { WebsiteSettingsService } from './services/website-settings.service';
 import { WebSermonsService } from './services/sermons.service';
+import { WebsiteSyncService } from './services/website-sync.service';
+import { WebsiteSyncController } from './controllers/website-sync.controller';
 
 export const WEBSITE_MODELS = [
   { name: WebsiteSettings.name, schema: WebsiteSettingsSchema },
@@ -98,6 +100,7 @@ export const WEBSITE_MODELS = [
     WebsiteFormsController,
     WebsiteSettingsController,
     WebsiteInboxController,
+    WebsiteSyncController,
     ...WEBSITE_CONTENT_CONTROLLERS,
   ],
   providers: [
@@ -108,6 +111,7 @@ export const WEBSITE_MODELS = [
     WebsiteFormsService,
     WebsiteInboxService,
     WebsiteSummaryService,
+    WebsiteSyncService,
   ],
   exports: [
     WebSermonsService,
