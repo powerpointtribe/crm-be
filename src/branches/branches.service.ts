@@ -86,7 +86,7 @@ export class BranchesService {
         ? byId.get(String(b.website.pastor))
         : undefined;
       return {
-        _id: b._id,
+        id: String(b._id),
         slug: b.slug,
         name: b.name,
         venue: b.website?.venue ?? null,

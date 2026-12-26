@@ -103,6 +103,7 @@ export class WebContentService {
     const docs = await this.testimonyModel
       .find({ ...publishedFilter<WebTestimony>(), approved: true })
       .sort(ORDER)
+      .limit(50)
       .populate('branch', 'slug name')
       .lean()
       .exec();

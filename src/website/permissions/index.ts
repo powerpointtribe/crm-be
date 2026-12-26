@@ -24,6 +24,9 @@ export enum WebsitePermission {
 
   // Image uploads for website content
   UPLOAD = 'website:upload',
+
+  // Manual content sync (fetch from YouTube / Medium)
+  SYNC_CONTENT = 'website:sync-content',
 }
 
 export const WebsitePermissionMetadata = {
@@ -74,5 +77,10 @@ export const WebsitePermissionMetadata = {
     path: '/upload/website-image',
     method: 'POST',
     description: 'Upload images for website content',
+  },
+  [WebsitePermission.SYNC_CONTENT]: {
+    path: '/website/sync/sermons',
+    method: 'POST',
+    description: 'Manually fetch new content from YouTube and Medium',
   },
 };

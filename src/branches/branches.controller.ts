@@ -70,6 +70,7 @@ export class BranchesController {
 
   @Get('public')
   @Public()
+  @SkipThrottle()
   @ApiOperation({ summary: 'Get all active campuses (public)' })
   @ApiResponse({ status: 200, description: 'Campuses retrieved successfully' })
   async findAllPublic() {

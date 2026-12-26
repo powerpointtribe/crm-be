@@ -41,6 +41,7 @@ import { WorkforceRatingModule } from './workforce-rating/workforce-rating.modul
 import { WebsiteModule } from './website/website.module';
 import { LostFoundModule } from './lost-found/lost-found.module';
 import { GivingModule } from './giving/giving.module';
+import { GreenCarpetModule } from './green-carpet/green-carpet.module';
 
 @Module({
   imports: [
@@ -129,6 +130,7 @@ import { GivingModule } from './giving/giving.module';
     WebsiteModule,
     LostFoundModule,
     GivingModule,
+    GreenCarpetModule,
   ],
   controllers: [AppController],
   providers: [

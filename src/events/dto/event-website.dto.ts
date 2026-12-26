@@ -58,6 +58,15 @@ export class WebsiteEventsQueryDto {
   @IsEnum(WebsiteEventKind)
   kind?: WebsiteEventKind = WebsiteEventKind.ONE_OFF;
 
+  @ApiPropertyOptional({
+    enum: ['upcoming', 'past'],
+    default: 'upcoming',
+    description: 'upcoming = not ended yet; past = already ended',
+  })
+  @IsOptional()
+  @IsEnum(['upcoming', 'past'] as const)
+  scope?: 'upcoming' | 'past';
+
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()
   @Type(() => Number)
