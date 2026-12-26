@@ -36,7 +36,7 @@ export class PortalJwtStrategy extends PassportStrategy(Strategy, 'portal-jwt') 
     if (payload?.typ !== 'portal') {
       throw new UnauthorizedException('Invalid token');
     }
-    const account = await this.accountModel.findById(payload.sub).lean();
+    const account = await this.accountModel.findById(payload.sub);
     if (!account || account.status !== PortalAccountStatus.ACTIVE) {
       throw new UnauthorizedException('Invalid or inactive account');
     }
