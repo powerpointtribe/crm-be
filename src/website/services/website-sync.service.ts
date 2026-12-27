@@ -327,6 +327,7 @@ export class WebsiteSyncService {
     let raw = normalized
       .replace(new RegExp('\\s*' + escaped + '\\b.*$'), '')
       .trim();
+    raw = this.extractSeriesFromSegment(raw + ' ' + numberStr, numberStr);
     raw = this.cleanSeriesName(raw);
     if (raw.length > 2 && raw.length < 80) return { name: raw, part };
 
@@ -360,8 +361,8 @@ export class WebsiteSyncService {
   }
 
   private cleanSeriesName(name: string): string {
-    // Strip parenthesized abbreviation suffixes: "Think on These Things (TOTTS)"
-    name = name.replace(/\s*\(\s*TOTTs?\s*\)\s*$/i, '').trim();
+    // Strip parenthesized abbreviation/acronym suffixes: "Web of Wisdom (WOW)"
+    name = name.replace(/\s*\(\s*[A-Z][A-Za-z.\s]*\s*\)\s*$/i, '').trim();
     // Strip unbalanced parens/brackets
     name = name
       .replace(/\s*\((?:[^)]*$)/, '')
@@ -370,11 +371,14 @@ export class WebsiteSyncService {
       .trim();
     // Strip trailing "Series"
     name = name.replace(/\s+series$/i, '').trim();
+    // Strip leading "Q&A" prefix
+    name = name.replace(/^Q\s*&\s*A\s+/i, '').trim();
 
     // Abbreviation expansions
     if (/^TOTTs?$/i.test(name)) return 'Think on These Things';
     if (/^WOW$/i.test(name)) return 'Web of Wisdom';
     if (/^FOF$/i.test(name)) return 'Fragrance of Faith';
+    if (/^LAW$/i.test(name)) return 'Love & Wisdom';
 
     // Alias merges and casing normalization
     if (/^think\s+on\s+these\s+things$/i.test(name))
@@ -382,7 +386,7 @@ export class WebsiteSyncService {
     if (/^web\s+of\s+wisdom$/i.test(name)) return 'Web of Wisdom';
     if (/^fragrance\s+of\s+faith$/i.test(name)) return 'Fragrance of Faith';
     if (/^his\s+fragrance$/i.test(name)) return 'Fragrance of Faith';
-    if (/^the\s+holy\s+spirit$/i.test(name)) return 'The Holy Spirit';
+    if (/the\s+holy\s+spirit/i.test(name)) return 'The Holy Spirit';
     if (/^(the\s+)?privilege\s+of\s+prayer$/i.test(name))
       return 'The Privilege of Prayer';
     if (/^advance\s+to\s+occupy$/i.test(name)) return 'Advance to Occupy';
