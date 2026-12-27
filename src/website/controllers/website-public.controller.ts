@@ -14,6 +14,7 @@ import {
 import { WebContentService } from '../services/web-content.service';
 import { WebsiteSettingsService } from '../services/website-settings.service';
 import { WebSermonsService } from '../services/sermons.service';
+import { LiveCheckService } from '../services/live-check.service';
 
 /**
  * Public reads for the website. No auth. Throttling is skipped because the
@@ -29,6 +30,7 @@ export class WebsitePublicController {
     private readonly sermons: WebSermonsService,
     private readonly content: WebContentService,
     private readonly settings: WebsiteSettingsService,
+    private readonly liveCheck: LiveCheckService,
   ) {}
 
   @Get('settings')
@@ -54,13 +56,21 @@ export class WebsitePublicController {
   }
 
   @Get('sermons/latest')
-  @ApiOperation({
-    summary: 'Latest published sermon (live is always false for now)',
-  })
+  @ApiOperation({ summary: 'Latest published sermon + live status' })
   async latestSermon() {
     return ResponseUtil.success(
       await this.sermons.publicLatest(),
       'Latest sermon retrieved',
+    );
+  }
+
+  @Get('live/check')
+  @ApiOperation({ summary: 'Trigger a live-stream check now' })
+  async triggerLiveCheck() {
+    await this.liveCheck.onSundayMorning();
+    return ResponseUtil.success(
+      this.liveCheck.getLiveStatus(),
+      'Live check triggered',
     );
   }
 

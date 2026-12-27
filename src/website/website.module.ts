@@ -37,6 +37,8 @@ import { Order, OrderSchema } from '../store/schemas/order.schema';
 import { WEBSITE_CONTENT_CONTROLLERS } from './controllers/website-content.controller';
 import { WebsitePublicController } from './controllers/website-public.controller';
 import { WebsiteSettingsController } from './controllers/website-settings.controller';
+import { WebsiteSyncController } from './controllers/website-sync.controller';
+import { WebsiteSyncService } from './services/website-sync.service';
 import {
   WebDevotional,
   WebDevotionalSchema,
@@ -101,9 +103,11 @@ export const WEBSITE_MODELS = [
     WebsiteFormsController,
     WebsiteSettingsController,
     WebsiteInboxController,
+    WebsiteSyncController,
     ...WEBSITE_CONTENT_CONTROLLERS,
   ],
   providers: [
+    WebsiteSyncService,
     WebSermonsService,
     WebContentService,
     WebsiteSettingsService,
