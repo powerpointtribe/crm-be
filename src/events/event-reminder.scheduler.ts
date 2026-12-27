@@ -22,7 +22,7 @@ export class EventReminderScheduler {
    * Send event reminders daily at 9:00 AM
    * Checks for events happening in 7, 3, or 1 days
    */
-  @Cron(CronExpression.EVERY_DAY_AT_9AM)
+  // @Cron(CronExpression.EVERY_DAY_AT_9AM)
   async sendEventReminders() {
     this.logger.log('Starting event reminder check...');
 
