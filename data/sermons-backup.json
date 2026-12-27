@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-12-27T11:40:59.291147",
+  "lastUpdated": "2026-12-27T11:49:14.143885",
   "totalSermons": 327,
   "sermons": [
     {
@@ -7,14 +7,14 @@
       "title": "A Special Christimas Service Emmanuel | Global Service | Pastor Dami Oguntunde",
       "date": "2026-12-20T13:42:37Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "xjLL0iZfayk",
       "title": "An Encounter in His Presence with Lote Bukunmi | JÚBÀ 2026",
       "date": "2026-10-16T18:00:28Z",
       "dayOfWeek": "Friday",
-      "serviceType": "special"
+      "serviceType": "bible_study"
     },
     {
       "id": "5QrzDTSXHoQ",
@@ -49,7 +49,7 @@
       "title": "An Intimate Night of Worship with David Nkennor | JÚBÀ 2026",
       "date": "2026-08-21T18:00:17Z",
       "dayOfWeek": "Friday",
-      "serviceType": "special"
+      "serviceType": "bible_study"
     },
     {
       "id": "UqKbxkhqJX8",
@@ -105,14 +105,14 @@
       "title": "Look at Us Now | A Mother's Day Special",
       "date": "2026-05-14T10:20:47Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "special"
+      "serviceType": "bible_study"
     },
     {
       "id": "4tmbdXPYJYg",
       "title": "Debate Session | Leaders & Builders Summit 2026",
       "date": "2026-05-03T04:47:48Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "FiXOgi2DOwI",
@@ -147,7 +147,7 @@
       "title": "The Word of Faith | SOZO Day 2 Evening Session | Apostle Muyiwa Areo",
       "date": "2026-04-16T18:04:30Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "special"
+      "serviceType": "bible_study"
     },
     {
       "id": "1Q_KsZD9hoE",
@@ -161,21 +161,21 @@
       "title": "The Vehicle of Joy in Conveying Faith | SOZO Day 2 Morning Session | Pastor Temi Areo",
       "date": "2026-04-12T06:34:54Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "yt3CCckVbqc",
       "title": "The Word of Faith | SOZO Day 3 | Pastor Deji Kurunmi",
       "date": "2026-04-05T13:21:08Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "-ZNeUhZHn5I",
       "title": "The Word of Faith | SOZO Day 2 Evening Session | Pastor Emmanuel Olanipekun",
       "date": "2026-04-05T13:20:59Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "fk4i6eZon1s",
@@ -189,14 +189,14 @@
       "title": "The Vehicle of Word in Establishing Faith | SOZO Day 2 Morning Session | Pastor Temi Areo",
       "date": "2026-04-05T13:20:49Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "VqnxhQseiFk",
       "title": "The Word of Faith | SOZO Day 2 Morning Session | Pastor Timi Oyelami",
       "date": "2026-04-05T13:19:28Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "H6_G2tgd6Vk",
@@ -245,14 +245,14 @@
       "title": "His Excellency - The Heralds' Special",
       "date": "2025-10-20T14:00:24Z",
       "dayOfWeek": "Monday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "2IjPeTqaN3U",
       "title": "The Cooked/Capped Show - The Heralds’ Special",
       "date": "2025-10-10T10:04:47Z",
       "dayOfWeek": "Friday",
-      "serviceType": "special"
+      "serviceType": "bible_study"
     },
     {
       "id": "KldPGM5laZI",
@@ -273,7 +273,7 @@
       "title": "Spontaneous Worship with The Beckoners at JUBA 2025",
       "date": "2025-08-28T13:46:29Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "special"
+      "serviceType": "bible_study"
     },
     {
       "id": "LQ3vWpZOEwI",
@@ -301,14 +301,14 @@
       "title": "Reckless Worship with JustRotimi at JUBA 2025 @justrotimi",
       "date": "2025-07-17T10:31:38Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "special"
+      "serviceType": "bible_study"
     },
     {
       "id": "mnn2NX__yho",
       "title": "Prophetic Worship with NOSA at JUBA 2025 @NosaAlways",
       "date": "2025-07-06T10:51:07Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "a5vzMww9jMM",
@@ -476,21 +476,21 @@
       "title": "By Faith-Joseph,The Emergence of Sons,Turning Encounters into RealityIPastor Yinka Adebayo(Teaching)",
       "date": "2024-11-28T15:48:23Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "special"
+      "serviceType": "bible_study"
     },
     {
       "id": "9tGmu5fr2ik",
       "title": "Pastor Dele Osunmakinde | 2nd Session | Grand Finale SOZO | ENLARGE | 10th November 2024",
       "date": "2024-11-11T17:50:19Z",
       "dayOfWeek": "Monday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "dvOvNRCHrfg",
       "title": "Pastor Dele Osunmakinde | 1st Session | Day 2 SOZO | ENLARGE | 9th November 2024",
       "date": "2024-11-10T20:49:19Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "special"
+      "serviceType": "sunday"
     },
     {
       "id": "vtKkqdEIg84",
@@ -672,7 +672,7 @@
       "title": "WOW 35 (Dress Up) - Pastor Dami Oguntunde",
       "date": "2023-10-22T16:58:47Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study"
+      "serviceType": "sunday"
     },
     {
       "id": "3fV08yN-bEw",
@@ -714,7 +714,7 @@
       "title": "Life Questions (WOW Series)",
       "date": "2023-07-02T11:23:57Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study"
+      "serviceType": "sunday"
     },
     {
       "id": "HY9r2t6gr54",
@@ -1130,7 +1130,7 @@
       "title": "How to prepare for an Encounter | Advance to Occupy 9.0 | Pastor Dami Oguntunde",
       "date": "2026-03-26T22:00:35Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "special",
+      "serviceType": "bible_study",
       "series": "Advance to Occupy",
       "partNumber": 9
     },
@@ -1562,7 +1562,7 @@
       "title": "Wrap Up - WOW 39.0",
       "date": "2023-11-20T10:15:42Z",
       "dayOfWeek": "Monday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 39
     },
@@ -1571,7 +1571,7 @@
       "title": "Shape Up - WOW 36.0 - Pastor Dami Oguntunde",
       "date": "2023-10-29T14:25:50Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 36
     },
@@ -1580,7 +1580,7 @@
       "title": "WOW 30.0",
       "date": "2023-09-17T11:03:45Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 30
     },
@@ -1598,7 +1598,7 @@
       "title": "From Adullam to En Gedi - WOW 29.0 - Pastor Dami  Oguntunde",
       "date": "2023-09-10T11:19:49Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 29
     },
@@ -1607,7 +1607,7 @@
       "title": "Web Of Wisdom 27.0 - Pastor Dele Osunmakinde",
       "date": "2023-08-20T12:37:54Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 27
     },
@@ -1616,7 +1616,7 @@
       "title": "Kingdom Leadership - WOW 26.0 - Pastor Dami Oguntunde",
       "date": "2023-08-14T12:07:14Z",
       "dayOfWeek": "Monday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 26
     },
@@ -1625,7 +1625,7 @@
       "title": "Key Priesthood Imperatives (KPIs) - WOW 25.0 - Pastor Dami Oguntunde",
       "date": "2023-08-06T12:00:47Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 25
     },
@@ -1634,7 +1634,7 @@
       "title": "Living By Prophetic Design - WOW 22.0 - Pastor Dami Oguntunde",
       "date": "2023-07-16T11:35:28Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 22
     },
@@ -1643,7 +1643,7 @@
       "title": "Cardinal Reflection - WOW 13.0 - Pastor Nonso Orji",
       "date": "2023-04-23T19:53:02Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 13
     },
@@ -1652,7 +1652,7 @@
       "title": "The Leverage - WOW 12.0 - Pastor Dami Oguntunde",
       "date": "2023-04-17T20:26:05Z",
       "dayOfWeek": "Monday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 12
     },
@@ -1661,7 +1661,7 @@
       "title": "Manifesting Resurrection - WOW 11.0 - Pastor Dami Oguntunde",
       "date": "2023-04-09T14:03:37Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 11
     },
@@ -1670,7 +1670,7 @@
       "title": "Web Of Wisdom 10.0: Burn That Lab - Pastor Dami Oguntunde",
       "date": "2023-04-02T16:34:49Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 10
     },
@@ -1679,7 +1679,7 @@
       "title": "Wisdom Recipe - Faith & Love (WOW 9.0) - Pastor Dami Oguntunde",
       "date": "2023-03-26T14:18:58Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 9
     },
@@ -1706,7 +1706,7 @@
       "title": "Shots Fired - Web Of Wisdom 6.0 - Pastor Dami Oguntunde",
       "date": "2023-03-05T12:57:46Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 6
     },
@@ -1733,7 +1733,7 @@
       "title": "Securing Your DestiNeeds (Web Of Wisdom 5.0) - Pastor Dami Oguntunde",
       "date": "2023-02-05T13:04:38Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 5
     },
@@ -1751,7 +1751,7 @@
       "title": "Seasoned Wisdom (Web of Wisdom 3.0) - Pastor Peace Bamidele",
       "date": "2023-01-22T14:30:36Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 3
     },
@@ -1760,7 +1760,7 @@
       "title": "City Plug (Web Of Wisdom 2.0) - Pastor Dami Oguntunde",
       "date": "2023-01-16T19:35:33Z",
       "dayOfWeek": "Monday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 2
     },
@@ -1769,7 +1769,7 @@
       "title": "Rocky Wisdom (Web Of Wisdom 1.0) - Pastor Dami Oguntunde",
       "date": "2023-01-16T04:46:09Z",
       "dayOfWeek": "Monday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 1
     },
@@ -2399,7 +2399,7 @@
       "title": "Web of Wisdom 40.0",
       "date": "2023-11-26T08:13:53Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 40
     },
@@ -2408,7 +2408,7 @@
       "title": "WOW 38.0",
       "date": "2023-11-12T22:51:29Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 38
     },
@@ -2417,7 +2417,7 @@
       "title": "WOW 37.0",
       "date": "2023-11-05T23:08:32Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 37
     },
@@ -2426,7 +2426,7 @@
       "title": "WOW 35.0",
       "date": "2023-10-22T11:03:59Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 35
     },
@@ -2435,7 +2435,7 @@
       "title": "WOW 34.0",
       "date": "2023-10-15T22:08:25Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 34
     },
@@ -2444,7 +2444,7 @@
       "title": "WOW 33.0",
       "date": "2023-10-08T23:41:38Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 33
     },
@@ -2453,7 +2453,7 @@
       "title": "WOW 32.0",
       "date": "2023-10-01T11:00:43Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 32
     },
@@ -2462,7 +2462,7 @@
       "title": "WOW 31.0",
       "date": "2023-09-24T22:54:02Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 31
     },
@@ -2471,7 +2471,7 @@
       "title": "Web Of Wisdom 28.0",
       "date": "2023-08-27T10:58:17Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 28
     },
@@ -2480,7 +2480,7 @@
       "title": "WOW 24.0",
       "date": "2023-07-30T11:29:57Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 24
     },
@@ -2489,7 +2489,7 @@
       "title": "WOW 21.0",
       "date": "2023-07-09T12:06:59Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 21
     },
@@ -2498,7 +2498,7 @@
       "title": "WOW 20.0",
       "date": "2023-06-25T11:03:57Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 20
     },
@@ -2507,7 +2507,7 @@
       "title": "Web of Wisdom (WOW) 19.0",
       "date": "2023-06-18T13:16:22Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 19
     },
@@ -2516,7 +2516,7 @@
       "title": "Web of Wisdom (WOW) 18.0",
       "date": "2023-06-11T11:19:49Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 18
     },
@@ -2525,7 +2525,7 @@
       "title": "Web of Wisdom (WOW) 16.0",
       "date": "2023-05-15T00:18:28Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 16
     },
@@ -2534,7 +2534,7 @@
       "title": "Web of Wisdom (WOW) 15.0",
       "date": "2023-05-07T23:19:54Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "bible_study",
+      "serviceType": "sunday",
       "series": "Web of Wisdom",
       "partNumber": 15
     },

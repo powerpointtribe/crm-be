@@ -256,7 +256,23 @@ export class WebsiteSyncService {
   private classifyService(title: string, date?: Date): SermonService {
     const t = title.toLowerCase();
 
-    // Title-based overrides take priority
+    // Resolve the service day in WAT (UTC+1)
+    let day = -1;
+    if (date) {
+      const wat = new Date(date.getTime() + 60 * 60 * 1000);
+      if (wat.getUTCHours() < 5) {
+        wat.setUTCDate(wat.getUTCDate() - 1);
+      }
+      day = wat.getUTCDay(); // 0=Sun, 1=Mon, 4=Thu, 5=Fri
+    }
+
+    // Sunday/Monday → always sunday (specials on Sunday are still Sunday services)
+    if (day === 0 || day === 1) return SermonService.SUNDAY;
+
+    // Thursday/Friday → bible_study (title overrides below can still win for non-Sun/Thu days)
+    if (day === 4 || day === 5) return SermonService.BIBLE_STUDY;
+
+    // Title-based classification for other days
     if (
       t.includes('bible study') ||
       t.includes('wow') ||
@@ -274,18 +290,6 @@ export class WebsiteSyncService {
       t.includes('special')
     )
       return SermonService.SPECIAL;
-
-    // Date-based classification using WAT (UTC+1)
-    if (date) {
-      const wat = new Date(date.getTime() + 60 * 60 * 1000);
-      // Late-night uploads (before 5 AM WAT) belong to the previous day's service
-      if (wat.getUTCHours() < 5) {
-        wat.setUTCDate(wat.getUTCDate() - 1);
-      }
-      const day = wat.getUTCDay(); // 0=Sun, 1=Mon, 4=Thu, 5=Fri
-      if (day === 0 || day === 1) return SermonService.SUNDAY;
-      if (day === 4 || day === 5) return SermonService.BIBLE_STUDY;
-    }
 
     return SermonService.SUNDAY;
   }
