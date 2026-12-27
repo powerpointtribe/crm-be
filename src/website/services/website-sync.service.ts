@@ -275,22 +275,133 @@ export class WebsiteSyncService {
   private detectSeries(
     title: string,
   ): { name: string; part?: number } | null {
-    const patterns = [
-      /^(.+?)\s*\|\s*(.+?)\s*\|/,
-      /^(.+?)\s+(\d+)\.0\b/,
-    ];
+    const partMatches = [...title.matchAll(/(\d+)\.0\b/g)];
+    if (partMatches.length === 0) return null;
 
-    for (const p of patterns) {
-      const m = title.match(p);
-      if (m) {
-        const partMatch = title.match(/(\d+)\.0\b/);
-        const part = partMatch ? parseInt(partMatch[1], 10) : undefined;
-        const seriesName = m[1].trim();
-        if (seriesName.length > 3 && seriesName.length < 80) {
-          return { name: seriesName, part };
-        }
+    // Use the LAST N.0 as the main series number (handles double-series
+    // like "Spirit of Prophecy 3.0 - The Holy Spirit 21.0")
+    const lastMatch = partMatches[partMatches.length - 1];
+    const part = parseInt(lastMatch[1], 10);
+    const numberStr = lastMatch[0];
+
+    // 1) Parenthesized series: "Title (Series Name N.0)"
+    const parenMatch = title.match(/\(([^)]*?\d+\.0[^)]*)\)/);
+    if (parenMatch) {
+      let name = parenMatch[1].replace(/\s*\d+\.0\b.*$/, '').trim();
+      name = this.cleanSeriesName(name);
+      if (name.length > 2 && name.length < 80) return { name, part };
+    }
+
+    // Normalize " I " before speaker as "|"
+    const normalized = title.replace(
+      /\s+I\s+(?=Pastor|Pst|\(Teaching\))/gi,
+      ' | ',
+    );
+
+    // 2) Pipe-separated: "Title | Series N.0 | Speaker"
+    const pipeSegs = normalized.split(/\s*\|\s*/).map((s) => s.trim());
+    if (pipeSegs.length >= 2) {
+      const seriesSeg = pipeSegs.find((s) => s.includes(numberStr));
+      if (seriesSeg) {
+        const name = this.cleanSeriesName(
+          this.extractSeriesFromSegment(seriesSeg, numberStr),
+        );
+        if (name.length > 2 && name.length < 80) return { name, part };
       }
     }
+
+    // 3) Dash-separated: "Title - Series N.0 - Speaker"
+    const dashSegs = normalized.split(/\s+-\s+/).map((s) => s.trim());
+    if (dashSegs.length >= 2) {
+      const seriesSeg = dashSegs.find((s) => s.includes(numberStr));
+      if (seriesSeg) {
+        const name = this.cleanSeriesName(
+          this.extractSeriesFromSegment(seriesSeg, numberStr),
+        );
+        if (name.length > 2 && name.length < 80) return { name, part };
+      }
+    }
+
+    // 4) Bare: "Series Name N.0"
+    const escaped = numberStr.replace('.', '\\.');
+    let raw = normalized
+      .replace(new RegExp('\\s*' + escaped + '\\b.*$'), '')
+      .trim();
+    raw = this.cleanSeriesName(raw);
+    if (raw.length > 2 && raw.length < 80) return { name: raw, part };
+
     return null;
+  }
+
+  private extractSeriesFromSegment(
+    segment: string,
+    numberStr: string,
+  ): string {
+    const escaped = numberStr.replace('.', '\\.');
+    let text = segment
+      .replace(new RegExp('\\s*' + escaped + '\\b.*$'), '')
+      .trim();
+
+    // Split by sub-separators: " - ", " I " (capital I used as divider)
+    const parts = text
+      .split(/\s+-\s+|\s+I\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 1) return parts[parts.length - 1];
+
+    // Bare hyphen between phrases: "Abraham-Fragrance Of Faith"
+    const hyphenParts = text
+      .split(/-/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 2);
+    if (hyphenParts.length > 1) return hyphenParts[hyphenParts.length - 1];
+
+    return text;
+  }
+
+  private cleanSeriesName(name: string): string {
+    // Strip parenthesized abbreviation suffixes: "Think on These Things (TOTTS)"
+    name = name.replace(/\s*\(\s*TOTTs?\s*\)\s*$/i, '').trim();
+    // Strip unbalanced parens/brackets
+    name = name
+      .replace(/\s*\((?:[^)]*$)/, '')
+      .replace(/^[^(]*\)\s*/, '')
+      .replace(/^[(\[]+\s*|\s*[)\]]+$/g, '')
+      .trim();
+    // Strip trailing "Series"
+    name = name.replace(/\s+series$/i, '').trim();
+
+    // Abbreviation expansions
+    if (/^TOTTs?$/i.test(name)) return 'Think on These Things';
+    if (/^WOW$/i.test(name)) return 'Web of Wisdom';
+    if (/^FOF$/i.test(name)) return 'Fragrance of Faith';
+
+    // Alias merges and casing normalization
+    if (/^think\s+on\s+these\s+things$/i.test(name))
+      return 'Think on These Things';
+    if (/^web\s+of\s+wisdom$/i.test(name)) return 'Web of Wisdom';
+    if (/^fragrance\s+of\s+faith$/i.test(name)) return 'Fragrance of Faith';
+    if (/^his\s+fragrance$/i.test(name)) return 'Fragrance of Faith';
+    if (/^the\s+holy\s+spirit$/i.test(name)) return 'The Holy Spirit';
+    if (/^(the\s+)?privilege\s+of\s+prayer$/i.test(name))
+      return 'The Privilege of Prayer';
+    if (/^advance\s+to\s+occupy$/i.test(name)) return 'Advance to Occupy';
+    if (/^the\s+laws?\s+of\s+faith$/i.test(name))
+      return 'The Laws of Faith';
+    if (/^red\s+de[s]h$/i.test(name)) return 'Red Dish';
+    if (/^red\s+dish$/i.test(name)) return 'Red Dish';
+    if (/^faith\s+for\s+healing$/i.test(name)) return 'Faith for Healing';
+    if (/^love\s+(?:&|and)\s+wisdom$/i.test(name)) return 'Love & Wisdom';
+    if (/^the\s+mystery\s+of\s+generosity$/i.test(name))
+      return 'The Mystery of Generosity';
+    if (/^becoming\s+an\s+example$/i.test(name))
+      return 'Becoming an Example';
+    if (/^the\s+shield$/i.test(name)) return 'The Shield';
+    if (/^l\s+triple\s+t$/i.test(name)) return 'L Triple T';
+    if (/^s\.?a\.?u\.?c\.?e\.?\s*code$/i.test(name))
+      return 'S.A.U.C.E Code';
+    if (/^gems\s+from\s+acts$/i.test(name)) return 'Gems from Acts';
+
+    return name;
   }
 }

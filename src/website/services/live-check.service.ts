@@ -12,9 +12,12 @@ export class LiveCheckService {
     videoId: null,
   };
   private retryCount = 0;
+  private extendedCount = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private static readonly MAX_RETRIES = 4;
   private static readonly RETRY_INTERVAL_MS = 5 * 60 * 1000;
+  private static readonly MAX_EXTENDED = 6;
+  private static readonly EXTENDED_INTERVAL_MS = 10 * 60 * 1000;
 
   constructor(
     private readonly youtube: YoutubeService,
@@ -45,6 +48,7 @@ export class LiveCheckService {
   private async checkWithRetries() {
     this.clearRetryTimer();
     this.retryCount = 0;
+    this.extendedCount = 0;
     await this.doCheck();
   }
 
@@ -69,16 +73,40 @@ export class LiveCheckService {
     this.retryCount++;
     if (this.retryCount <= LiveCheckService.MAX_RETRIES) {
       this.logger.log(
-        `No live stream found, retry ${this.retryCount}/${LiveCheckService.MAX_RETRIES} in 5 min`,
+        `No live stream, retry ${this.retryCount}/${LiveCheckService.MAX_RETRIES} in 5 min`,
       );
       this.retryTimer = setTimeout(
         () => this.doCheck(),
         LiveCheckService.RETRY_INTERVAL_MS,
       );
     } else {
-      this.logger.log('No live stream found after all retries');
-      this.liveStatus = { isLive: false, videoId: null };
+      this.logger.log('Initial retries exhausted, switching to extended checks');
+      this.doExtendedCheck();
     }
+  }
+
+  private doExtendedCheck() {
+    this.extendedCount++;
+    if (this.extendedCount > LiveCheckService.MAX_EXTENDED) {
+      this.logger.log('No live stream found after all extended checks');
+      this.liveStatus = { isLive: false, videoId: null };
+      return;
+    }
+    this.logger.log(
+      `Extended check ${this.extendedCount}/${LiveCheckService.MAX_EXTENDED} in 10 min`,
+    );
+    this.retryTimer = setTimeout(async () => {
+      const result = await this.youtube.searchChannelLive(this.channelId);
+      if (result.state === 'live' && result.videoId) {
+        this.liveStatus = { isLive: true, videoId: result.videoId };
+        this.logger.log(
+          `Live stream found on extended check: ${result.videoId}`,
+        );
+        this.scheduleAutoExpiry();
+        return;
+      }
+      this.doExtendedCheck();
+    }, LiveCheckService.EXTENDED_INTERVAL_MS);
   }
 
   private scheduleAutoExpiry() {
