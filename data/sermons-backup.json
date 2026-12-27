@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-12-27T11:19:43.582809",
+  "lastUpdated": "2026-12-27T11:40:59.291147",
   "totalSermons": 327,
   "sermons": [
     {
@@ -7,7 +7,7 @@
       "title": "A Special Christimas Service Emmanuel | Global Service | Pastor Dami Oguntunde",
       "date": "2026-12-20T13:42:37Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "special"
     },
     {
       "id": "xjLL0iZfayk",
@@ -42,49 +42,49 @@
       "title": "Rest and Zeal: The Pathway for Communion and Contention | Pastor Nonso Orji.",
       "date": "2026-09-25T05:05:24Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "bible_study"
     },
     {
       "id": "BXiXMOvGpkk",
       "title": "An Intimate Night of Worship with David Nkennor | JÚBÀ 2026",
       "date": "2026-08-21T18:00:17Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "special"
     },
     {
       "id": "UqKbxkhqJX8",
       "title": "This Church Welcome had everyone laughing",
       "date": "2026-08-01T11:00:32Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "Ame26JQRgF4",
       "title": "The Robe, Sword & Bow | Friendship Sunday | Pastor Dami Oguntunde",
       "date": "2026-07-27T10:30:44Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "hXKXP0H5dEg",
       "title": "Worship beyond borders with JustRotimi | JÚBÀ 2026",
       "date": "2026-07-21T17:30:06Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "special"
     },
     {
       "id": "tsbkPqUojGg",
       "title": "The Privilege of Prayer | July Global Service | Pastor Dami Oguntunde",
       "date": "2026-07-06T07:05:37Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "R1BLcizMaC0",
       "title": "Father's Day Panel Session",
       "date": "2026-06-27T07:51:55Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "f6U5YBaWIp4",
@@ -98,21 +98,21 @@
       "title": "Becoming Mum: The Fears We Had, the Surprises We Met, and the Myths That Didn’t Survive",
       "date": "2026-05-16T10:36:36Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "HOjhMK2kqMA",
       "title": "Look at Us Now | A Mother's Day Special",
       "date": "2026-05-14T10:20:47Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "bible_study"
+      "serviceType": "special"
     },
     {
       "id": "4tmbdXPYJYg",
       "title": "Debate Session | Leaders & Builders Summit 2026",
       "date": "2026-05-03T04:47:48Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "special"
     },
     {
       "id": "FiXOgi2DOwI",
@@ -140,14 +140,14 @@
       "title": "The Opening Salvo | LBS Convener | Pastor Dami Oguntunde",
       "date": "2026-05-02T19:47:50Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract"
+      "serviceType": "special"
     },
     {
       "id": "2o-9TdTJ2Zw",
       "title": "The Word of Faith | SOZO Day 2 Evening Session | Apostle Muyiwa Areo",
       "date": "2026-04-16T18:04:30Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "bible_study"
+      "serviceType": "special"
     },
     {
       "id": "1Q_KsZD9hoE",
@@ -161,21 +161,21 @@
       "title": "The Vehicle of Joy in Conveying Faith | SOZO Day 2 Morning Session | Pastor Temi Areo",
       "date": "2026-04-12T06:34:54Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "special"
     },
     {
       "id": "yt3CCckVbqc",
       "title": "The Word of Faith | SOZO Day 3 | Pastor Deji Kurunmi",
       "date": "2026-04-05T13:21:08Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "special"
     },
     {
       "id": "-ZNeUhZHn5I",
       "title": "The Word of Faith | SOZO Day 2 Evening Session | Pastor Emmanuel Olanipekun",
       "date": "2026-04-05T13:20:59Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "special"
     },
     {
       "id": "fk4i6eZon1s",
@@ -189,14 +189,14 @@
       "title": "The Vehicle of Word in Establishing Faith | SOZO Day 2 Morning Session | Pastor Temi Areo",
       "date": "2026-04-05T13:20:49Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "special"
     },
     {
       "id": "VqnxhQseiFk",
       "title": "The Word of Faith | SOZO Day 2 Morning Session | Pastor Timi Oyelami",
       "date": "2026-04-05T13:19:28Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "special"
     },
     {
       "id": "H6_G2tgd6Vk",
@@ -217,7 +217,7 @@
       "title": "Psalms Hyms & Spiritual Songs | Pastor Dami Oguntunde",
       "date": "2026-03-17T19:50:40Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "ZlLPm_AeNVQ",
@@ -238,42 +238,42 @@
       "title": "The Blessing - Pastor Dele Osunmakinde",
       "date": "2025-12-10T12:39:49Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "0lq5x8Li5mE",
       "title": "His Excellency - The Heralds' Special",
       "date": "2025-10-20T14:00:24Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract"
+      "serviceType": "special"
     },
     {
       "id": "2IjPeTqaN3U",
       "title": "The Cooked/Capped Show - The Heralds’ Special",
       "date": "2025-10-10T10:04:47Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "special"
     },
     {
       "id": "KldPGM5laZI",
       "title": "PRAYER, PROPHECY AND PRAISE - PASTOR DAMI OGUNTUNDE",
       "date": "2025-09-12T10:09:35Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "bible_study"
     },
     {
       "id": "o_nXepA5q0k",
       "title": "THE HOLY GHOST, THE SPIRIT OF PROPHECY - PASTOR DAMI OGUNTUNDE",
       "date": "2025-08-30T11:14:12Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "jPQiMNREhXg",
       "title": "Spontaneous Worship with The Beckoners at JUBA 2025",
       "date": "2025-08-28T13:46:29Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "bible_study"
+      "serviceType": "special"
     },
     {
       "id": "LQ3vWpZOEwI",
@@ -287,35 +287,35 @@
       "title": "OCCUPY - Pastor Dami Oguntunde",
       "date": "2025-08-05T04:44:04Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "vZoNzkha8dI",
       "title": "Life Questions with Pastor Dami Oguntunde",
       "date": "2025-07-25T09:15:54Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "bible_study"
     },
     {
       "id": "A532t1i_udQ",
       "title": "Reckless Worship with JustRotimi at JUBA 2025 @justrotimi",
       "date": "2025-07-17T10:31:38Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "bible_study"
+      "serviceType": "special"
     },
     {
       "id": "mnn2NX__yho",
       "title": "Prophetic Worship with NOSA at JUBA 2025 @NosaAlways",
       "date": "2025-07-06T10:51:07Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "special"
     },
     {
       "id": "a5vzMww9jMM",
       "title": "Emmanuel by The Beckoners | Live @JÚBÀ 2024",
       "date": "2025-06-25T14:50:50Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "special"
     },
     {
       "id": "nd4ozAFL1SY",
@@ -329,49 +329,49 @@
       "title": "Sweet Holy Spirit | Eniola Akingbemila",
       "date": "2025-05-16T19:06:21Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "bible_study"
     },
     {
       "id": "egemJBxtu1w",
       "title": "HolySpirit, the Comforter - Pastor Dami Oguntunde",
       "date": "2025-05-14T05:55:21Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "h8IfnjaOq90",
       "title": "The Holy Spirit, the Holder of the Secret Keys  - Pastor Dami Oguntunde",
       "date": "2025-05-14T05:54:51Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "auMRASmJa58",
       "title": "The Holy Spirit, The Catalyst for Understanding   Pastor Dami Oguntunde",
       "date": "2025-05-14T05:54:20Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "7oFZ8zCx9LA",
       "title": "The Quickening Spirit- Pastor Dami Oguntunde",
       "date": "2025-05-13T18:10:00Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "YxLpYw_dx_4",
       "title": "When Jesus happens to you | An Easter Short Film",
       "date": "2025-04-29T22:09:18Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "8NTZfqUepMk",
       "title": "The Holy Spirit, the Agent of Transformation - The Holy Spirit - Pastor Dami Oguntunde",
       "date": "2025-04-29T08:34:37Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "wMggow73Smk",
@@ -385,42 +385,42 @@
       "title": "A Transformational Leader | Short Film",
       "date": "2025-04-15T15:59:25Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "vqJ5dlViOq0",
       "title": "Walking in Power & Victory as a Believer - Pastor Dami Oguntunde",
       "date": "2025-03-28T10:47:02Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "bible_study"
     },
     {
       "id": "lV082cqnSXM",
       "title": "S.A.U.C.E CODE - Pastor DAMI OGUNTUNDE",
       "date": "2025-02-17T15:29:34Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "3j5d4D-GrPg",
       "title": "Source Code – The Backend for Meaningful Connections",
       "date": "2025-02-10T23:38:25Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "fn4zxBSlm_4",
       "title": "What Must I Do Before I Do?",
       "date": "2025-02-10T23:36:57Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "SEOK5Ev4c_Y",
       "title": "Securing Destinies By Generosity",
       "date": "2025-01-27T11:56:58Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "05JF8kgctLI",
@@ -434,21 +434,21 @@
       "title": "Tomorrow - Pastor Deji Kurunmi",
       "date": "2025-01-03T08:12:48Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "bible_study"
     },
     {
       "id": "bA6IVbH-asU",
       "title": "Framing 2025 - Dami Oguntunde",
       "date": "2025-01-03T07:26:55Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "bible_study"
     },
     {
       "id": "Uk_Kz0mmsVw",
       "title": "The Righteousness of Christmas: Understanding God’s Standards and Pathways",
       "date": "2024-12-27T14:41:08Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "bible_study"
     },
     {
       "id": "FvZ6-BU546U",
@@ -462,7 +462,7 @@
       "title": "Chronicles of 2024 - Pastor Dami Oguntunde",
       "date": "2024-12-11T14:36:28Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "1tEkbJwKIE8",
@@ -476,7 +476,7 @@
       "title": "By Faith-Joseph,The Emergence of Sons,Turning Encounters into RealityIPastor Yinka Adebayo(Teaching)",
       "date": "2024-11-28T15:48:23Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "bible_study"
+      "serviceType": "special"
     },
     {
       "id": "9tGmu5fr2ik",
@@ -490,7 +490,7 @@
       "title": "Pastor Dele Osunmakinde | 1st Session | Day 2 SOZO | ENLARGE | 9th November 2024",
       "date": "2024-11-10T20:49:19Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "special"
     },
     {
       "id": "vtKkqdEIg84",
@@ -553,21 +553,21 @@
       "title": "Stand Therefore I Pastor Dami Oguntunde (Teaching)",
       "date": "2024-09-17T16:08:14Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "k1EP4W_5VLI",
       "title": "Can my faith really grow?",
       "date": "2024-09-14T12:04:01Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "FiPa1aPcXVU",
       "title": "By Faith Abraham - Stand To Be Blessed I Pastor Dami Oguntunde (Teaching)",
       "date": "2024-09-14T10:37:59Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "SyDimzUoKj4",
@@ -588,49 +588,49 @@
       "title": "Life Questions I Pastor Dami Oguntunde And Pastor Yinka Adebayo (Teaching)",
       "date": "2024-07-24T14:28:50Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "_ShML-jkGRg",
       "title": "Life Questions I Pastor Dami Oguntunde (Teaching)",
       "date": "2024-07-16T10:16:42Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "f10UeKuYLa0",
       "title": "The Carcass And The Eagle - Pastor Dami Oguntunde",
       "date": "2024-07-01T11:33:11Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "300ZU8doZCs",
       "title": "By Faith Abraham, Becoming A Father Of Many Nation",
       "date": "2024-06-26T08:40:49Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "ju0MzoJzAuw",
       "title": "By Faith Abraham - Preserving Legacies by Honour - Case Study - The Salty Lots",
       "date": "2024-06-05T12:42:25Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "Hl5NT4CLIGQ",
       "title": "By Faith The Abrahams (Sarah) - Commanding Wealth Through Favour - Pastor Dami Oguntunde",
       "date": "2024-05-28T07:00:47Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "w4mb5XuFcSE",
       "title": "The Making Of Ananias | Pastor Dami Oguntunde (Teaching)",
       "date": "2024-04-12T23:41:47Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract"
+      "serviceType": "bible_study"
     },
     {
       "id": "W56YWmJnX1w",
@@ -651,7 +651,7 @@
       "title": "Life Questions | Pastor Dami Oguntunde (Teaching)",
       "date": "2023-12-04T13:56:47Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract"
+      "serviceType": "sunday"
     },
     {
       "id": "sT2lRuUVSM0",
@@ -672,7 +672,7 @@
       "title": "WOW 35 (Dress Up) - Pastor Dami Oguntunde",
       "date": "2023-10-22T16:58:47Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "bible_study"
     },
     {
       "id": "3fV08yN-bEw",
@@ -714,7 +714,7 @@
       "title": "Life Questions (WOW Series)",
       "date": "2023-07-02T11:23:57Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday"
+      "serviceType": "bible_study"
     },
     {
       "id": "HY9r2t6gr54",
@@ -815,7 +815,7 @@
       "title": "Xray Your Thoughts|Think on These Things( TOTTs ) 4.0|November Global Service | Pastor Aby Oguntunde",
       "date": "2026-11-03T13:52:07Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Think on These Things",
       "partNumber": 4
     },
@@ -842,7 +842,7 @@
       "title": "Gems From Acts 3.0 | Pastor Dami Oguntunde",
       "date": "2026-10-09T07:12:12Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Gems from Acts",
       "partNumber": 3
     },
@@ -860,7 +860,7 @@
       "title": "The Heart God Seeks in Prayer | The Privilege of Prayer 10.0 | Pastor Dami Oguntunde",
       "date": "2026-09-21T18:24:23Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Privilege of Prayer",
       "partNumber": 10
     },
@@ -887,7 +887,7 @@
       "title": "The Privilege of Prayer 7.0 | Pastor Dami Oguntunde",
       "date": "2026-08-24T04:59:04Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Privilege of Prayer",
       "partNumber": 7
     },
@@ -896,7 +896,7 @@
       "title": "Give Us This Day Our Daily Bread | Privilege of Prayer 6.0 | Pastor Dami Oguntunde",
       "date": "2026-08-19T16:55:41Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Privilege of Prayer",
       "partNumber": 6
     },
@@ -905,7 +905,7 @@
       "title": "The Privilege of Prayer 5.0 | Pastor Dami Oguntunde",
       "date": "2026-08-10T12:05:29Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Privilege of Prayer",
       "partNumber": 5
     },
@@ -923,7 +923,7 @@
       "title": "Thy Kingdom Come | The Privilege of Prayer 4.0 | August Global Service | Pastor Dami Oguntunde",
       "date": "2026-08-04T17:12:43Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Privilege of Prayer",
       "partNumber": 4
     },
@@ -932,7 +932,7 @@
       "title": "Hallow His Name, Allow His will | The Privilege of Prayer 3.0 | Pastor Dami Oguntunde",
       "date": "2026-07-21T13:00:37Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Privilege of Prayer",
       "partNumber": 3
     },
@@ -959,7 +959,7 @@
       "title": "The Law of Circumcision | The Laws of Faith 11.0 | Pastor Dami Oguntunde",
       "date": "2026-06-27T08:27:53Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Laws of Faith",
       "partNumber": 11
     },
@@ -1022,7 +1022,7 @@
       "title": "The Law of Gladness 3.0 | The Laws of Faith 9.0 | June Global Service | Pastor Dami Oguntunde",
       "date": "2026-06-08T06:13:04Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Laws of Faith",
       "partNumber": 9
     },
@@ -1031,7 +1031,7 @@
       "title": "Becoming an Example 22.0 | Pastor Dami Oguntunde",
       "date": "2026-06-05T06:36:17Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 22
     },
@@ -1067,7 +1067,7 @@
       "title": "The Protocol of Advancing Part 2 | Advance to Occupy 4.0 | Pastor Nonso Orji.",
       "date": "2026-05-04T06:12:52Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Advance to Occupy",
       "partNumber": 4
     },
@@ -1076,7 +1076,7 @@
       "title": "The Protocols of Advancing | Advance to Occupy 3.0 | Pastor Nonso Orji",
       "date": "2026-05-04T06:12:49Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Advance to Occupy",
       "partNumber": 3
     },
@@ -1085,7 +1085,7 @@
       "title": "How to Work Miracles | Advance to Occupy 2.0 - Pastor Nonso Orji",
       "date": "2026-05-04T06:12:46Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Advance to Occupy",
       "partNumber": 2
     },
@@ -1103,7 +1103,7 @@
       "title": "The Law of Alignment | The Laws of Faith 4.0 | Pastor Dami Oguntunde",
       "date": "2026-04-29T05:40:50Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Laws of Faith",
       "partNumber": 4
     },
@@ -1112,7 +1112,7 @@
       "title": "The Law of Patience | The Laws of Faith 3.0 | Pastor Ayomide Arowele",
       "date": "2026-04-28T10:39:06Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Laws of Faith",
       "partNumber": 3
     },
@@ -1130,7 +1130,7 @@
       "title": "How to prepare for an Encounter | Advance to Occupy 9.0 | Pastor Dami Oguntunde",
       "date": "2026-03-26T22:00:35Z",
       "dayOfWeek": "Thursday",
-      "serviceType": "bible_study",
+      "serviceType": "special",
       "series": "Advance to Occupy",
       "partNumber": 9
     },
@@ -1139,7 +1139,7 @@
       "title": "Overcoming Double Mindedness | Advance to Occupy 7.0 | Pastor Dami Oguntunde",
       "date": "2026-03-17T19:53:21Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Advance to Occupy",
       "partNumber": 7
     },
@@ -1148,7 +1148,7 @@
       "title": "Advance to Occupy 1.0 | Pastor Dami Oguntunde",
       "date": "2026-03-17T19:49:46Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Advance to Occupy",
       "partNumber": 1
     },
@@ -1157,7 +1157,7 @@
       "title": "THE HOLY GHOST, THE SPIRIT OF PROPHECY 3.0 - THE HOLY SPIRIT 21.0 - PASTOR DAMI OGUNTUNDE",
       "date": "2025-09-20T05:05:29Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Holy Spirit",
       "partNumber": 21
     },
@@ -1166,7 +1166,7 @@
       "title": "THE HOLY GHOST, THE SPIRIT OF PROPHECY 2.0 - THE HOLY SPIRIT 20.0 - PASTOR DAMI OGUNTUNDE",
       "date": "2025-09-12T09:43:48Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "The Holy Spirit",
       "partNumber": 20
     },
@@ -1193,7 +1193,7 @@
       "title": "THE HOLY SPIRIT, FRUITS OVER GIFTS - THE HOLY SPIRIT 16.0 - PASTOR DAMI OGUNTUNDE",
       "date": "2025-08-05T07:00:29Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Holy Spirit",
       "partNumber": 16
     },
@@ -1202,7 +1202,7 @@
       "title": "Walking in the Spirit - The Holy Spirit Series 15.0 -  Pastor Ayomide Arowele",
       "date": "2025-07-25T09:20:43Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "The Holy Spirit",
       "partNumber": 15
     },
@@ -1211,7 +1211,7 @@
       "title": "Hosted by the Holy Ghost - The Holy Spirit Series 14.0 - Pastor Dami Oguntunde",
       "date": "2025-07-25T09:19:02Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "The Holy Spirit",
       "partNumber": 14
     },
@@ -1229,7 +1229,7 @@
       "title": "The Holy Spirit, the Wine & the Oil - The Holy Spirit Series 12.0 - Pastor Dami Oguntunde",
       "date": "2025-06-23T11:39:00Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Holy Spirit",
       "partNumber": 12
     },
@@ -1238,7 +1238,7 @@
       "title": "The Holy Spirit, The Empowerment for Greater Works - The Holy Spirit 11.0 - Pastor Dami Oguntunde",
       "date": "2025-06-20T18:23:23Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "The Holy Spirit",
       "partNumber": 11
     },
@@ -1247,7 +1247,7 @@
       "title": "Holy Spirit, the Spirit of Adoption - The Holy Spirit 10.0 - Pastor Mayowa Oladunjoye",
       "date": "2025-06-20T18:21:41Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "The Holy Spirit",
       "partNumber": 10
     },
@@ -1256,7 +1256,7 @@
       "title": "Unlocking the Power of the Holy Spirit - The Holy Spirit 9.0 - Dami Oguntunde",
       "date": "2025-06-07T11:00:23Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Holy Spirit",
       "partNumber": 9
     },
@@ -1265,7 +1265,7 @@
       "title": "The Holy Spirit & the Father's House - The Holy Spirit 8.0 - Pastor Dami Oguntunde",
       "date": "2025-06-07T10:02:26Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Holy Spirit",
       "partNumber": 8
     },
@@ -1274,7 +1274,7 @@
       "title": "The Holy Spirit, the Spirit of Truth - The Holy Spirit 2.0 - Pastor Dami Oguntunde",
       "date": "2025-04-29T08:29:55Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Holy Spirit",
       "partNumber": 2
     },
@@ -1292,7 +1292,7 @@
       "title": "The Mystery of Generosity 8.0 with Pastor Itoro Nehemiah",
       "date": "2025-03-28T10:48:08Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "The Mystery of Generosity",
       "partNumber": 8
     },
@@ -1328,7 +1328,7 @@
       "title": "The Twin Forces of Power - The Mystery of Generosity 4.0 - Pastor Dami Oguntunde",
       "date": "2025-01-29T17:23:32Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "The Mystery of Generosity",
       "partNumber": 4
     },
@@ -1337,7 +1337,7 @@
       "title": "By Faith - Engineering Breakthroughs by Aggressive Growth - FOF 33.0 - Pastor Dami Oguntunde",
       "date": "2024-11-29T13:59:12Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Fragrance of Faith",
       "partNumber": 33
     },
@@ -1355,7 +1355,7 @@
       "title": "The Hearing Of Faith (Faith For Healing 6.0)  I Pastor Dami Oguntunde (Teaching)",
       "date": "2024-10-30T11:23:48Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Faith for Healing",
       "partNumber": 6
     },
@@ -1382,7 +1382,7 @@
       "title": "Forgiveness Is Greater Than Healing (Faith for Healing 3.0) I Pastor Dami Oguntunde (Teaching)",
       "date": "2024-10-12T07:00:43Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Faith for Healing",
       "partNumber": 3
     },
@@ -1391,7 +1391,7 @@
       "title": "This daughter of Abraham (Faith for Healing 1.0) I Pastor Dami Oguntunde (Teaching)",
       "date": "2024-09-25T16:08:33Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Faith for Healing",
       "partNumber": 1
     },
@@ -1418,7 +1418,7 @@
       "title": "The Battle of Sights (Fragrance of Faith 20.0) I Pastor Dami Oguntunde (Teaching)",
       "date": "2024-08-12T12:48:21Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Fragrance of Faith",
       "partNumber": 20
     },
@@ -1427,7 +1427,7 @@
       "title": "Fight Fight Fight (Fragrance of Faith 19.0) I Pastor Dami Oguntunde (Teaching)",
       "date": "2024-08-06T18:48:40Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Fragrance of Faith",
       "partNumber": 19
     },
@@ -1445,7 +1445,7 @@
       "title": "By Faith Abraham-Activating Melchizedek-Fragrance Of Faith 17.0 I Pastor Dami Oguntunde (Teaching)",
       "date": "2024-07-02T11:10:00Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Fragrance of Faith",
       "partNumber": 17
     },
@@ -1454,7 +1454,7 @@
       "title": "By Faith Abraham - Spoiling the Spoiler - Fragrance Of Faith 16.0 - Pastor Dami Oguntunde",
       "date": "2024-07-01T11:33:04Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Fragrance of Faith",
       "partNumber": 16
     },
@@ -1463,7 +1463,7 @@
       "title": "By Faith Abraham-Working The Greenfield(Fragrance Of Faith 14.0) | Pastor Dami Oguntunde  (Teaching)",
       "date": "2024-06-14T19:53:26Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Fragrance of Faith",
       "partNumber": 14
     },
@@ -1481,7 +1481,7 @@
       "title": "Translating The Land Of Promise Into Civilised Cities | Fragrance Of Faith 10.0 | Pst Yinka Adebayo",
       "date": "2024-05-17T08:51:04Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Fragrance of Faith",
       "partNumber": 10
     },
@@ -1490,7 +1490,7 @@
       "title": "Our Faith Walk | Fragrance of Faith 4.0 | Pastor Nonso Orji (Teaching)",
       "date": "2024-03-27T19:50:18Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Fragrance of Faith",
       "partNumber": 4
     },
@@ -1499,7 +1499,7 @@
       "title": "The Value Chain Of Faith|Fragrance of Faith 2.0 | Pastor Dami Oguntunde (Teaching)",
       "date": "2024-03-12T09:00:08Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Fragrance of Faith",
       "partNumber": 2
     },
@@ -1508,7 +1508,7 @@
       "title": "The Trident Forces|Fragrance of Faith 1.0 | Pastor Dami Oguntunde (Teaching)",
       "date": "2024-03-05T06:27:14Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Fragrance of Faith",
       "partNumber": 1
     },
@@ -1517,7 +1517,7 @@
       "title": "Love Prevailed| L Triple T 3.0 | Pastor Dami Oguntunde (Teaching)",
       "date": "2024-02-27T08:18:51Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "L Triple T",
       "partNumber": 3
     },
@@ -1562,7 +1562,7 @@
       "title": "Wrap Up - WOW 39.0",
       "date": "2023-11-20T10:15:42Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 39
     },
@@ -1571,7 +1571,7 @@
       "title": "Shape Up - WOW 36.0 - Pastor Dami Oguntunde",
       "date": "2023-10-29T14:25:50Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 36
     },
@@ -1580,7 +1580,7 @@
       "title": "WOW 30.0",
       "date": "2023-09-17T11:03:45Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 30
     },
@@ -1598,7 +1598,7 @@
       "title": "From Adullam to En Gedi - WOW 29.0 - Pastor Dami  Oguntunde",
       "date": "2023-09-10T11:19:49Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 29
     },
@@ -1607,7 +1607,7 @@
       "title": "Web Of Wisdom 27.0 - Pastor Dele Osunmakinde",
       "date": "2023-08-20T12:37:54Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 27
     },
@@ -1616,7 +1616,7 @@
       "title": "Kingdom Leadership - WOW 26.0 - Pastor Dami Oguntunde",
       "date": "2023-08-14T12:07:14Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 26
     },
@@ -1625,7 +1625,7 @@
       "title": "Key Priesthood Imperatives (KPIs) - WOW 25.0 - Pastor Dami Oguntunde",
       "date": "2023-08-06T12:00:47Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 25
     },
@@ -1634,7 +1634,7 @@
       "title": "Living By Prophetic Design - WOW 22.0 - Pastor Dami Oguntunde",
       "date": "2023-07-16T11:35:28Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 22
     },
@@ -1643,7 +1643,7 @@
       "title": "Cardinal Reflection - WOW 13.0 - Pastor Nonso Orji",
       "date": "2023-04-23T19:53:02Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 13
     },
@@ -1652,7 +1652,7 @@
       "title": "The Leverage - WOW 12.0 - Pastor Dami Oguntunde",
       "date": "2023-04-17T20:26:05Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 12
     },
@@ -1661,7 +1661,7 @@
       "title": "Manifesting Resurrection - WOW 11.0 - Pastor Dami Oguntunde",
       "date": "2023-04-09T14:03:37Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 11
     },
@@ -1670,7 +1670,7 @@
       "title": "Web Of Wisdom 10.0: Burn That Lab - Pastor Dami Oguntunde",
       "date": "2023-04-02T16:34:49Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 10
     },
@@ -1679,7 +1679,7 @@
       "title": "Wisdom Recipe - Faith & Love (WOW 9.0) - Pastor Dami Oguntunde",
       "date": "2023-03-26T14:18:58Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 9
     },
@@ -1688,7 +1688,7 @@
       "title": "The Helmsman - Web Of Wisdom 8.0 - Pastor Dami Oguntunde",
       "date": "2023-03-22T10:52:05Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 8
     },
@@ -1697,7 +1697,7 @@
       "title": "WOW 7.0 (You MYME - Mind Your Materials and Mine Your Evolution)",
       "date": "2023-03-15T11:30:35Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 7
     },
@@ -1706,7 +1706,7 @@
       "title": "Shots Fired - Web Of Wisdom 6.0 - Pastor Dami Oguntunde",
       "date": "2023-03-05T12:57:46Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 6
     },
@@ -1724,7 +1724,7 @@
       "title": "The Law of Revelation (Love & Wisdom 1.0) - Pastor Dami Oguntunde",
       "date": "2023-02-18T20:28:56Z",
       "dayOfWeek": "Saturday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Love & Wisdom",
       "partNumber": 1
     },
@@ -1733,7 +1733,7 @@
       "title": "Securing Your DestiNeeds (Web Of Wisdom 5.0) - Pastor Dami Oguntunde",
       "date": "2023-02-05T13:04:38Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 5
     },
@@ -1742,7 +1742,7 @@
       "title": "Scales (Web Of Wisdom 4.0) - Pastor Dami Oguntunde",
       "date": "2023-01-31T07:10:34Z",
       "dayOfWeek": "Tuesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 4
     },
@@ -1751,7 +1751,7 @@
       "title": "Seasoned Wisdom (Web of Wisdom 3.0) - Pastor Peace Bamidele",
       "date": "2023-01-22T14:30:36Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 3
     },
@@ -1760,7 +1760,7 @@
       "title": "City Plug (Web Of Wisdom 2.0) - Pastor Dami Oguntunde",
       "date": "2023-01-16T19:35:33Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 2
     },
@@ -1769,7 +1769,7 @@
       "title": "Rocky Wisdom (Web Of Wisdom 1.0) - Pastor Dami Oguntunde",
       "date": "2023-01-16T04:46:09Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 1
     },
@@ -1814,7 +1814,7 @@
       "title": "Gems From Acts 11.0 | Pastor Olayinka Adebayo",
       "date": "2026-12-04T07:31:46Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Gems from Acts",
       "partNumber": 11
     },
@@ -1832,7 +1832,7 @@
       "title": "Gems From Acts 9.0 | Pastor Mayowa Oladunjoye",
       "date": "2026-11-20T07:26:53Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Gems from Acts",
       "partNumber": 9
     },
@@ -1895,7 +1895,7 @@
       "title": "GEMS FROM ACTS 1.0 | COM | Pastor Dami Oguntunde",
       "date": "2026-09-18T08:06:40Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Gems from Acts",
       "partNumber": 1
     },
@@ -1904,7 +1904,7 @@
       "title": "Q&A Becoming an Example 35.0 | Pastor Dami Oguntunde",
       "date": "2026-09-04T08:05:12Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 35
     },
@@ -1913,7 +1913,7 @@
       "title": "Becoming an Example 34.0 | Pastor Pipeloluwa Abolarin",
       "date": "2026-08-28T07:54:02Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 34
     },
@@ -1922,7 +1922,7 @@
       "title": "Becoming an Example 33.0 | Pastor Oluwajuwon Abolarin",
       "date": "2026-08-21T07:36:07Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 33
     },
@@ -1931,7 +1931,7 @@
       "title": "Becoming an Example 32.0 | Pastor Ejiro Orji",
       "date": "2026-08-14T07:44:11Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 32
     },
@@ -1940,7 +1940,7 @@
       "title": "Becoming An Example 30.0 | Pastor Olayinka Adebayo",
       "date": "2026-07-31T09:34:14Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 30
     },
@@ -1949,7 +1949,7 @@
       "title": "Becoming An Example 29.0 | Pastor Aby Oguntunde",
       "date": "2026-07-24T09:45:35Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 29
     },
@@ -1958,7 +1958,7 @@
       "title": "Becoming An Example 28.0 | Pastor Habib Hammed",
       "date": "2026-07-17T07:43:25Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 28
     },
@@ -1967,7 +1967,7 @@
       "title": "Becoming An Example 27.0 | Pastor Ayomide Arowele",
       "date": "2026-07-10T08:29:17Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 27
     },
@@ -1976,7 +1976,7 @@
       "title": "Becoming An Example 26.0 | Pastor Mayowa Oladunjoye",
       "date": "2026-07-03T07:42:20Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 26
     },
@@ -1985,7 +1985,7 @@
       "title": "Becoming an Example 25.0 | Pastor Nonso Orji",
       "date": "2026-06-26T07:57:48Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 25
     },
@@ -1994,7 +1994,7 @@
       "title": "Becoming An Example 24.0 | Pastor Dami Oguntunde",
       "date": "2026-06-19T07:50:50Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 24
     },
@@ -2003,7 +2003,7 @@
       "title": "Becoming An Example 23.0 | Pastor Dami Oguntunde",
       "date": "2026-06-12T08:20:38Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 23
     },
@@ -2012,7 +2012,7 @@
       "title": "Discerning & Disarming Unclean Spirits | Becoming an Example 21.0 | Pastor Dami Oguntunde",
       "date": "2026-05-29T08:13:00Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 21
     },
@@ -2021,7 +2021,7 @@
       "title": "Excessiveness, The Gate of Hell | Becoming an Example 20.0 | Pastor Dami Oguntunde",
       "date": "2026-05-22T09:46:11Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 20
     },
@@ -2030,7 +2030,7 @@
       "title": "Excessiveness, The Gate of Hell | Becoming an Example 19.0 | Pastor Dami Oguntunde",
       "date": "2026-05-15T07:50:47Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 19
     },
@@ -2048,7 +2048,7 @@
       "title": "Becoming an Example 17.0 | Pastor Yinka Adebayo",
       "date": "2026-05-01T08:14:05Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 17
     },
@@ -2057,7 +2057,7 @@
       "title": "Becoming an Example 16.0 | Pastor Ejiro Orji",
       "date": "2026-04-24T08:00:00Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 16
     },
@@ -2066,7 +2066,7 @@
       "title": "Becoming an Example 15.0 | Pastor Dami Awosanmi",
       "date": "2026-04-17T08:07:33Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 15
     },
@@ -2075,7 +2075,7 @@
       "title": "I.C.E. - Influential Conscientious Examples | Becoming an Example 14.0 | Pastor Habib Hammed",
       "date": "2026-04-10T08:04:50Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 14
     },
@@ -2084,7 +2084,7 @@
       "title": "Becoming an Example 13.0 | Pastor Aby Oguntunde",
       "date": "2026-04-03T08:12:15Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 13
     },
@@ -2093,7 +2093,7 @@
       "title": "Examples before Influencers | Becoming an Example 12.0 | Pastor Pipe Abolarin",
       "date": "2026-03-27T07:52:23Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 12
     },
@@ -2102,7 +2102,7 @@
       "title": "Becoming an Example 11.0 | Pastor Nonso Orji",
       "date": "2026-03-20T07:43:03Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 11
     },
@@ -2120,7 +2120,7 @@
       "title": "Becoming an Example 10.0 | Pastor Dami Oguntunde",
       "date": "2026-03-13T08:12:18Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 10
     },
@@ -2129,7 +2129,7 @@
       "title": "CHURCH ON THE MOVE | PASTOR DAMI OGUNTUNDE | BECOMING AN EXAMPLE 9.0",
       "date": "2026-03-06T08:15:22Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 9
     },
@@ -2138,7 +2138,7 @@
       "title": "Becoming an Example 8.0 | Pastor Dami Oguntunde",
       "date": "2026-02-27T08:47:33Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 8
     },
@@ -2147,7 +2147,7 @@
       "title": "Becoming an Example 7.0 | Pastor Dami Oguntunde",
       "date": "2026-02-20T07:54:14Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 7
     },
@@ -2156,7 +2156,7 @@
       "title": "Becoming an Example 6.0 | Pastor Dami Oguntunde",
       "date": "2026-02-13T07:55:19Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 6
     },
@@ -2165,7 +2165,7 @@
       "title": "Becoming an Example 3.0 | Pastor Nonso Orji",
       "date": "2026-01-23T07:38:49Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 3
     },
@@ -2174,7 +2174,7 @@
       "title": "Authentically Christian | Becoming an Example 2.0 | Pastor Olayinka Adebayo",
       "date": "2026-01-16T07:52:10Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 2
     },
@@ -2183,7 +2183,7 @@
       "title": "Becoming an Example 1.0 | Pastor Dami Oguntunde",
       "date": "2026-01-09T21:50:36Z",
       "dayOfWeek": "Friday",
-      "serviceType": "teaching_extract",
+      "serviceType": "bible_study",
       "series": "Becoming an Example",
       "partNumber": 1
     },
@@ -2381,7 +2381,7 @@
       "title": "By Faith Noah - Saving A Generation | Fragrance Of Faith 8.0 | Pastor Dami Oguntunde",
       "date": "2024-04-29T17:49:24Z",
       "dayOfWeek": "Monday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Fragrance of Faith",
       "partNumber": 8
     },
@@ -2390,7 +2390,7 @@
       "title": "By Faith Abel -The Eternalization Agenda Of Faith | Fragrance Of Faith 6.0 | Pastor Dami Oguntunde",
       "date": "2024-04-18T02:55:16Z",
       "dayOfWeek": "Wednesday",
-      "serviceType": "teaching_extract",
+      "serviceType": "sunday",
       "series": "Fragrance of Faith",
       "partNumber": 6
     },
@@ -2399,7 +2399,7 @@
       "title": "Web of Wisdom 40.0",
       "date": "2023-11-26T08:13:53Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 40
     },
@@ -2408,7 +2408,7 @@
       "title": "WOW 38.0",
       "date": "2023-11-12T22:51:29Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 38
     },
@@ -2417,7 +2417,7 @@
       "title": "WOW 37.0",
       "date": "2023-11-05T23:08:32Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 37
     },
@@ -2426,7 +2426,7 @@
       "title": "WOW 35.0",
       "date": "2023-10-22T11:03:59Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 35
     },
@@ -2435,7 +2435,7 @@
       "title": "WOW 34.0",
       "date": "2023-10-15T22:08:25Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 34
     },
@@ -2444,7 +2444,7 @@
       "title": "WOW 33.0",
       "date": "2023-10-08T23:41:38Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 33
     },
@@ -2453,7 +2453,7 @@
       "title": "WOW 32.0",
       "date": "2023-10-01T11:00:43Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 32
     },
@@ -2462,7 +2462,7 @@
       "title": "WOW 31.0",
       "date": "2023-09-24T22:54:02Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 31
     },
@@ -2471,7 +2471,7 @@
       "title": "Web Of Wisdom 28.0",
       "date": "2023-08-27T10:58:17Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 28
     },
@@ -2480,7 +2480,7 @@
       "title": "WOW 24.0",
       "date": "2023-07-30T11:29:57Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 24
     },
@@ -2489,7 +2489,7 @@
       "title": "WOW 21.0",
       "date": "2023-07-09T12:06:59Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 21
     },
@@ -2498,7 +2498,7 @@
       "title": "WOW 20.0",
       "date": "2023-06-25T11:03:57Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 20
     },
@@ -2507,7 +2507,7 @@
       "title": "Web of Wisdom (WOW) 19.0",
       "date": "2023-06-18T13:16:22Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 19
     },
@@ -2516,7 +2516,7 @@
       "title": "Web of Wisdom (WOW) 18.0",
       "date": "2023-06-11T11:19:49Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 18
     },
@@ -2525,7 +2525,7 @@
       "title": "Web of Wisdom (WOW) 16.0",
       "date": "2023-05-15T00:18:28Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 16
     },
@@ -2534,7 +2534,7 @@
       "title": "Web of Wisdom (WOW) 15.0",
       "date": "2023-05-07T23:19:54Z",
       "dayOfWeek": "Sunday",
-      "serviceType": "sunday",
+      "serviceType": "bible_study",
       "series": "Web of Wisdom",
       "partNumber": 15
     },

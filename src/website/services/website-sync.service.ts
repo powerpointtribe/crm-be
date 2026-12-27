@@ -282,9 +282,9 @@ export class WebsiteSyncService {
       if (wat.getUTCHours() < 5) {
         wat.setUTCDate(wat.getUTCDate() - 1);
       }
-      const dayOfWeek = wat.getUTCDay(); // 0=Sun, 4=Thu
-      if (dayOfWeek === 0) return SermonService.SUNDAY;
-      if (dayOfWeek === 4) return SermonService.BIBLE_STUDY;
+      const day = wat.getUTCDay(); // 0=Sun, 1=Mon, 4=Thu, 5=Fri
+      if (day === 0 || day === 1) return SermonService.SUNDAY;
+      if (day === 4 || day === 5) return SermonService.BIBLE_STUDY;
     }
 
     return SermonService.SUNDAY;
