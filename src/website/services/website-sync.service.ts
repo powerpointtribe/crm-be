@@ -85,7 +85,7 @@ export class WebsiteSyncService {
         ? new Date(entry.published)
         : new Date();
       const speaker = this.extractSpeaker(title);
-      const service = this.classifyService(title);
+      const service = this.classifyService(title, published);
       const seriesInfo = this.detectSeries(title);
 
       let seriesId: Types.ObjectId | null = null;
@@ -140,7 +140,7 @@ export class WebsiteSyncService {
       const title = v.title;
       const published = new Date(v.date);
       const speaker = this.extractSpeaker(title);
-      const service = this.classifyService(title);
+      const service = this.classifyService(title, published);
       const seriesInfo = this.detectSeries(title);
       const thumb =
         v.thumbnail || `https://img.youtube.com/vi/${v.id}/hqdefault.jpg`;
@@ -253,8 +253,10 @@ export class WebsiteSyncService {
     return 'Pastor Dami Oguntunde';
   }
 
-  private classifyService(title: string): SermonService {
+  private classifyService(title: string, date?: Date): SermonService {
     const t = title.toLowerCase();
+
+    // Title-based overrides take priority
     if (
       t.includes('bible study') ||
       t.includes('wow') ||
@@ -264,11 +266,27 @@ export class WebsiteSyncService {
     if (
       t.includes('sozo') ||
       t.includes('juba') ||
+      t.includes('júbà') ||
       t.includes('lbs') ||
       t.includes('summit') ||
+      t.includes('conference') ||
+      t.includes('encounter') ||
       t.includes('special')
     )
       return SermonService.SPECIAL;
+
+    // Date-based classification using WAT (UTC+1)
+    if (date) {
+      const wat = new Date(date.getTime() + 60 * 60 * 1000);
+      // Late-night uploads (before 5 AM WAT) belong to the previous day's service
+      if (wat.getUTCHours() < 5) {
+        wat.setUTCDate(wat.getUTCDate() - 1);
+      }
+      const dayOfWeek = wat.getUTCDay(); // 0=Sun, 4=Thu
+      if (dayOfWeek === 0) return SermonService.SUNDAY;
+      if (dayOfWeek === 4) return SermonService.BIBLE_STUDY;
+    }
+
     return SermonService.SUNDAY;
   }
 
