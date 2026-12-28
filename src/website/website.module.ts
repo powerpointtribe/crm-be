@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
+import { Group, GroupSchema } from '../groups/schemas/group.schema';
+import { Member, MemberSchema } from '../members/schemas/member.schema';
 import { EmailTemplateSharedModule } from '../bulk-email/email-template-shared.module';
 import { FirstTimersModule } from '../first-timers/first-timers.module';
 import {
@@ -96,6 +98,8 @@ export const WEBSITE_MODELS = [
       { name: LostItemClaim.name, schema: LostItemClaimSchema },
       { name: GivingAccount.name, schema: GivingAccountSchema },
       { name: Order.name, schema: OrderSchema },
+      { name: Group.name, schema: GroupSchema },
+      { name: Member.name, schema: MemberSchema },
     ]),
   ],
   controllers: [

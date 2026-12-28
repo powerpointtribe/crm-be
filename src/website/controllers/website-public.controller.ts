@@ -126,6 +126,18 @@ export class WebsitePublicController {
     summary: 'Units to serve in (kind=unit) or tribe groups (kind=tribe_group)',
   })
   async snippets(@Query() q: PublicSnippetQueryDto) {
+    if (q.kind === 'unit') {
+      return ResponseUtil.success(
+        await this.content.publicUnits(),
+        'Snippets retrieved',
+      );
+    }
+    if (q.kind === 'tribe_group') {
+      return ResponseUtil.success(
+        await this.content.publicTribeGroups(),
+        'Snippets retrieved',
+      );
+    }
     return ResponseUtil.success(
       await this.content.publicSnippets(q.kind),
       'Snippets retrieved',

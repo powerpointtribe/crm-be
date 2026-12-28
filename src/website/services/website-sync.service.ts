@@ -15,6 +15,7 @@ import {
 } from '../schemas/web-content.schema';
 import { PublishStatus } from '../schemas/publishing';
 import { slugify } from '../utils/text.util';
+import { YoutubeService } from '../../youtube/youtube.service';
 
 const YT_CHANNEL_ID = 'UCIKecvOHMGjmrWXKUzjw6Uw';
 const YT_RSS = `https://www.youtube.com/feeds/videos.xml?channel_id=${YT_CHANNEL_ID}`;
@@ -32,6 +33,7 @@ export class WebsiteSyncService {
     private readonly seriesModel: Model<WebSeriesDocument>,
     @InjectModel(WebDevotional.name)
     private readonly devotionalModel: Model<WebDevotionalDocument>,
+    private readonly youtube: YoutubeService,
   ) {}
 
   // ─── Cron: YouTube sermons daily at 6pm WAT (5pm UTC) ──────────────
@@ -71,62 +73,128 @@ export class WebsiteSyncService {
       return { added: 0, total: 0 };
     }
 
-    let added = 0;
+    // Collect new entries not yet in DB
+    const newEntries: { videoId: string; title: string; published: Date }[] =
+      [];
     for (const entry of entries) {
       const videoId =
         entry['yt:videoId'] || entry?.link?.['@_href']?.split('v=')[1];
       if (!videoId) continue;
-
       const exists = await this.sermonModel.exists({ youtubeId: videoId });
       if (exists) continue;
+      newEntries.push({
+        videoId,
+        title: entry.title || '',
+        published: entry.published ? new Date(entry.published) : new Date(),
+      });
+    }
+    if (newEntries.length === 0) {
+      const total = await this.sermonModel.countDocuments();
+      return { added: 0, total };
+    }
 
-      const title: string = entry.title || '';
-      const published = entry.published
-        ? new Date(entry.published)
-        : new Date();
-      const speaker = this.extractSpeaker(title);
-      const service = this.classifyService(title, published);
-      const seriesInfo = this.detectSeries(title);
+    // Fetch duration + live status from YouTube API
+    const details = await this.youtube.getVideoDetails(
+      newEntries.map((e) => e.videoId),
+    );
 
-      let seriesId: Types.ObjectId | null = null;
-      let partNumber: number | undefined;
+    // Separate into teaching extracts (Videos tab) vs live broadcasts
+    const teachings: typeof newEntries = [];
+    const liveBroadcasts: typeof newEntries = [];
+    for (const entry of newEntries) {
+      const info = details.get(entry.videoId);
+      if (!info) {
+        // API didn't return info — skip (could be deleted/private)
+        continue;
+      }
+      // Skip Shorts (≤60s) and short clips (<3min)
+      if (info.durationSeconds <= 180) continue;
+      if (info.isLiveBroadcast) {
+        liveBroadcasts.push(entry);
+      } else {
+        teachings.push(entry);
+      }
+    }
 
+    let added = 0;
+
+    // Insert all teaching extracts
+    for (const entry of teachings) {
+      added += await this.insertSermon(entry);
+    }
+
+    // For live broadcasts, only insert if no teaching extract covers it.
+    // Check by series+part first, then by title keywords for standalone sermons.
+    for (const entry of liveBroadcasts) {
+      const seriesInfo = this.detectSeries(entry.title);
       if (seriesInfo) {
         const seriesSlug = slugify(seriesInfo.name);
-        const series = await this.seriesModel.findOneAndUpdate(
-          { slug: seriesSlug },
-          {
-            $set: { status: PublishStatus.PUBLISHED },
-            $setOnInsert: {
-              title: seriesInfo.name,
-              slug: seriesSlug,
-              speaker,
-              startDate: published,
-              description: '',
-            },
-          },
-          { upsert: true, new: true },
-        );
-        seriesId = series._id;
-        partNumber = seriesInfo.part;
+        const series = await this.seriesModel.findOne({ slug: seriesSlug });
+        if (series && seriesInfo.part) {
+          const teachingExists = await this.sermonModel.exists({
+            series: series._id,
+            partNumber: seriesInfo.part,
+          });
+          if (teachingExists) continue;
+        }
+      } else {
+        // Standalone live broadcast — check if a teaching with similar title exists
+        const keywords = this.extractTitleKeywords(entry.title);
+        if (keywords && (await this.hasMatchingSermon(keywords))) continue;
       }
-
-      await this.sermonModel.create({
-        title,
-        slug: `${slugify(title)}-${videoId.slice(0, 6)}`,
-        youtubeId: videoId,
-        date: published,
-        speaker,
-        service,
-        series: seriesId,
-        partNumber,
-        status: PublishStatus.PUBLISHED,
-      });
-      added++;
+      added += await this.insertSermon(entry);
     }
 
     const total = await this.sermonModel.countDocuments();
     return { added, total };
+  }
+
+  private async insertSermon(entry: {
+    videoId: string;
+    title: string;
+    published: Date;
+  }): Promise<number> {
+    const { videoId, title, published } = entry;
+    const speaker = this.extractSpeaker(title);
+    const service = this.classifyService(title, published);
+    const seriesInfo = this.detectSeries(title);
+
+    let seriesId: Types.ObjectId | null = null;
+    let partNumber: number | undefined;
+
+    if (seriesInfo) {
+      const seriesSlug = slugify(seriesInfo.name);
+      const series = await this.seriesModel.findOneAndUpdate(
+        { slug: seriesSlug },
+        {
+          $set: { status: PublishStatus.PUBLISHED },
+          $setOnInsert: {
+            title: seriesInfo.name,
+            slug: seriesSlug,
+            speaker,
+            startDate: published,
+            description: '',
+          },
+        },
+        { upsert: true, new: true },
+      );
+      seriesId = series._id;
+      partNumber = seriesInfo.part;
+    }
+
+    await this.sermonModel.create({
+      title,
+      slug: `${slugify(title)}-${videoId.slice(0, 6)}`,
+      youtubeId: videoId,
+      date: published,
+      speaker,
+      service,
+      series: seriesId,
+      partNumber,
+      thumbnailUrl: `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
+      status: PublishStatus.PUBLISHED,
+    });
+    return 1;
   }
 
   // ─── Bulk seed from YouTube video data ──────────────────────────────
@@ -241,6 +309,32 @@ export class WebsiteSyncService {
   }
 
   // ─── Helpers ───────────────────────────────────────────────────────
+
+  /** Pull the main topic words from a title, stripping speaker/service labels. */
+  private extractTitleKeywords(title: string): string | null {
+    let t = title
+      .replace(
+        /\s*[\|–—-]\s*(?:Pastor|Pst|Apostle|Minister|Dr\.?).*$/i,
+        '',
+      )
+      .replace(
+        /\s*[\|–—-]\s*(?:Global Service|Full Service|Teaching|LIVE).*$/i,
+        '',
+      )
+      .replace(/\((?:Teaching|Full Service|LIVE)\)/gi, '')
+      .trim();
+    if (t.length < 5) return null;
+    // Escape regex special chars, build a case-insensitive search
+    return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /** Check if a sermon already exists whose title matches the keyword pattern. */
+  private async hasMatchingSermon(keywordPattern: string): Promise<boolean> {
+    const match = await this.sermonModel.exists({
+      title: { $regex: keywordPattern, $options: 'i' },
+    });
+    return !!match;
+  }
 
   private extractSpeaker(title: string): string {
     const patterns = [
