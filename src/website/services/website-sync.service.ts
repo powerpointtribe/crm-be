@@ -118,35 +118,137 @@ export class WebsiteSyncService {
 
     let added = 0;
 
-    // Insert all teaching extracts
+    // Insert all teaching extracts. A teaching replaces the live-broadcast
+    // fallback of the same message if that was synced on an earlier run.
     for (const entry of teachings) {
       added += await this.insertSermon(entry);
+      await this.removeLiveFallbacks(entry);
     }
 
-    // For live broadcasts, only insert if no teaching extract covers it.
-    // Check by series+part first, then by title keywords for standalone sermons.
+    // Live broadcasts are only a fallback: insert when nothing covers them yet.
     for (const entry of liveBroadcasts) {
-      const seriesInfo = this.detectSeries(entry.title);
-      if (seriesInfo) {
-        const seriesSlug = slugify(seriesInfo.name);
-        const series = await this.seriesModel.findOne({ slug: seriesSlug });
-        if (series && seriesInfo.part) {
-          const teachingExists = await this.sermonModel.exists({
-            series: series._id,
-            partNumber: seriesInfo.part,
-          });
-          if (teachingExists) continue;
-        }
-      } else {
-        // Standalone live broadcast — check if a teaching with similar title exists
-        const keywords = this.extractTitleKeywords(entry.title);
-        if (keywords && (await this.hasMatchingSermon(keywords))) continue;
-      }
+      if (await this.isAlreadyCovered(entry)) continue;
       added += await this.insertSermon(entry);
     }
 
     const total = await this.sermonModel.countDocuments();
     return { added, total };
+  }
+
+  /** Sermons published close enough to a live broadcast to be the same service. */
+  private nearbySermons(liveDate: Date, excludeYoutubeId: string) {
+    const DAY = 24 * 60 * 60 * 1000;
+    return this.sermonModel
+      .find({
+        youtubeId: { $ne: excludeYoutubeId },
+        // Extracts go up the same day or a few days after the broadcast;
+        // staying under a week keeps next week's service out.
+        date: {
+          $gte: new Date(liveDate.getTime() - DAY),
+          $lte: new Date(liveDate.getTime() + 6 * DAY),
+        },
+      })
+      .select('youtubeId title')
+      .lean();
+  }
+
+  private async isAlreadyCovered(live: {
+    videoId: string;
+    title: string;
+    published: Date;
+  }): Promise<boolean> {
+    const seriesInfo = this.detectSeries(live.title);
+    if (seriesInfo?.part) {
+      const series = await this.seriesModel.findOne({
+        slug: slugify(seriesInfo.name),
+      });
+      if (
+        series &&
+        (await this.sermonModel.exists({
+          series: series._id,
+          partNumber: seriesInfo.part,
+        }))
+      )
+        return true;
+    }
+    const nearby = await this.nearbySermons(live.published, live.videoId);
+    return nearby.some((s) => this.isSameMessage(live.title, s.title));
+  }
+
+  private async removeLiveFallbacks(teaching: {
+    videoId: string;
+    title: string;
+    published: Date;
+  }): Promise<void> {
+    const DAY = 24 * 60 * 60 * 1000;
+    const candidates = await this.sermonModel
+      .find({
+        youtubeId: { $ne: teaching.videoId },
+        date: {
+          $gte: new Date(teaching.published.getTime() - 6 * DAY),
+          $lte: new Date(teaching.published.getTime() + DAY),
+        },
+      })
+      .select('youtubeId title')
+      .lean();
+    const matches = candidates
+      .filter((c) => this.isSameMessage(c.title, teaching.title))
+      .flatMap((c) =>
+        c.youtubeId ? [{ youtubeId: c.youtubeId, title: c.title }] : [],
+      );
+    if (matches.length === 0) return;
+
+    // Only records YouTube confirms as live broadcasts are removed.
+    const details = await this.youtube.getVideoDetails(
+      matches.map((m) => m.youtubeId),
+    );
+    for (const m of matches) {
+      if (!details.get(m.youtubeId)?.isLiveBroadcast) continue;
+      await this.sermonModel.deleteOne({ youtubeId: m.youtubeId });
+      this.logger.log(
+        `Removed live fallback "${m.title}" — replaced by "${teaching.title}"`,
+      );
+    }
+  }
+
+  /** Does this live broadcast carry the same message as the teaching extract? */
+  private isSameMessage(liveTitle: string, teachingTitle: string): boolean {
+    const a = this.detectSeries(liveTitle);
+    const b = this.detectSeries(teachingTitle);
+    if (a && b) {
+      return slugify(a.name) === slugify(b.name) && a.part === b.part;
+    }
+
+    // Otherwise the live title's own words must (nearly) all appear in the
+    // teaching title, tolerating one-letter typos ("Christimas", "Thankgiving").
+    const liveTokens = this.titleTokens(this.stripTitleLabels(liveTitle));
+    if (liveTokens.length < 2) return false;
+    const teachingTokens = this.titleTokens(teachingTitle);
+    const found = liveTokens.filter((t) =>
+      teachingTokens.some((u) => this.nearlyEqual(t, u)),
+    ).length;
+    return found / liveTokens.length >= 0.8;
+  }
+
+  private titleTokens(text: string): string[] {
+    return text
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length > 1);
+  }
+
+  /** Equal, or one edit apart for words long enough for that to mean a typo. */
+  private nearlyEqual(a: string, b: string): boolean {
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1)
+      return false;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    const restA = a.length >= b.length ? a.slice(i + 1) : a.slice(i);
+    const restB = b.length >= a.length ? b.slice(i + 1) : b.slice(i);
+    return restA === restB;
   }
 
   private async insertSermon(entry: {
@@ -311,29 +413,15 @@ export class WebsiteSyncService {
   // ─── Helpers ───────────────────────────────────────────────────────
 
   /** Pull the main topic words from a title, stripping speaker/service labels. */
-  private extractTitleKeywords(title: string): string | null {
-    let t = title
-      .replace(
-        /\s*[\|–—-]\s*(?:Pastor|Pst|Apostle|Minister|Dr\.?).*$/i,
-        '',
-      )
+  private stripTitleLabels(title: string): string {
+    return title
+      .replace(/\s*[\|–—-]\s*(?:Pastor|Pst|Apostle|Minister|Dr\.?).*$/i, '')
       .replace(
         /\s*[\|–—-]\s*(?:Global Service|Full Service|Teaching|LIVE).*$/i,
         '',
       )
       .replace(/\((?:Teaching|Full Service|LIVE)\)/gi, '')
       .trim();
-    if (t.length < 5) return null;
-    // Escape regex special chars, build a case-insensitive search
-    return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  }
-
-  /** Check if a sermon already exists whose title matches the keyword pattern. */
-  private async hasMatchingSermon(keywordPattern: string): Promise<boolean> {
-    const match = await this.sermonModel.exists({
-      title: { $regex: keywordPattern, $options: 'i' },
-    });
-    return !!match;
   }
 
   private extractSpeaker(title: string): string {
@@ -388,9 +476,7 @@ export class WebsiteSyncService {
     return SermonService.SUNDAY;
   }
 
-  private detectSeries(
-    title: string,
-  ): { name: string; part?: number } | null {
+  private detectSeries(title: string): { name: string; part?: number } | null {
     const partMatches = [...title.matchAll(/(\d+)\.0\b/g)];
     if (partMatches.length === 0) return null;
 
@@ -450,10 +536,7 @@ export class WebsiteSyncService {
     return null;
   }
 
-  private extractSeriesFromSegment(
-    segment: string,
-    numberStr: string,
-  ): string {
+  private extractSeriesFromSegment(segment: string, numberStr: string): string {
     const escaped = numberStr.replace('.', '\\.');
     let text = segment
       .replace(new RegExp('\\s*' + escaped + '\\b.*$'), '')
@@ -506,20 +589,17 @@ export class WebsiteSyncService {
     if (/^(the\s+)?privilege\s+of\s+prayer$/i.test(name))
       return 'The Privilege of Prayer';
     if (/^advance\s+to\s+occupy$/i.test(name)) return 'Advance to Occupy';
-    if (/^the\s+laws?\s+of\s+faith$/i.test(name))
-      return 'The Laws of Faith';
+    if (/^the\s+laws?\s+of\s+faith$/i.test(name)) return 'The Laws of Faith';
     if (/^red\s+de[s]h$/i.test(name)) return 'Red Dish';
     if (/^red\s+dish$/i.test(name)) return 'Red Dish';
     if (/^faith\s+for\s+healing$/i.test(name)) return 'Faith for Healing';
     if (/^love\s+(?:&|and)\s+wisdom$/i.test(name)) return 'Love & Wisdom';
     if (/^the\s+mystery\s+of\s+generosity$/i.test(name))
       return 'The Mystery of Generosity';
-    if (/^becoming\s+an\s+example$/i.test(name))
-      return 'Becoming an Example';
+    if (/^becoming\s+an\s+example$/i.test(name)) return 'Becoming an Example';
     if (/^the\s+shield$/i.test(name)) return 'The Shield';
     if (/^l\s+triple\s+t$/i.test(name)) return 'L Triple T';
-    if (/^s\.?a\.?u\.?c\.?e\.?\s*code$/i.test(name))
-      return 'S.A.U.C.E Code';
+    if (/^s\.?a\.?u\.?c\.?e\.?\s*code$/i.test(name)) return 'S.A.U.C.E Code';
     if (/^gems\s+from\s+acts$/i.test(name)) return 'Gems from Acts';
 
     return name;
