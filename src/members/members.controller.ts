@@ -1,3 +1,4 @@
+import { BranchScope, BranchScopeGuard } from '../common/guards/branch-scope.guard';
 import {
   Controller,
   Get,
@@ -38,7 +39,8 @@ import { MemberSearchDto } from './dto/member-search.dto';
 import { Public } from '../auth/decorators/public.decorator';
 
 @Controller('members')
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard, BranchScopeGuard)
+@BranchScope('Member')
 @UseInterceptors(AuditLogInterceptor)
 export class MembersController {
   private readonly logger = new Logger(MembersController.name);
@@ -490,8 +492,9 @@ export class MembersController {
   async assignRole(
     @Param('id') id: string,
     @Body() assignRoleDto: AssignRoleDto,
+    @Request() req,
   ) {
-    return this.membersService.assignRole(id, assignRoleDto.roleId);
+    return this.membersService.assignRole(id, assignRoleDto.roleId, req.user);
   }
 
   @Post(':id/roles')
@@ -499,8 +502,9 @@ export class MembersController {
   async addRole(
     @Param('id') id: string,
     @Body() body: { roleId: string },
+    @Request() req,
   ) {
-    return this.membersService.addRole(id, body.roleId);
+    return this.membersService.addRole(id, body?.roleId, req.user);
   }
 
   @Delete(':id/roles/:roleId')
@@ -508,8 +512,9 @@ export class MembersController {
   async removeRole(
     @Param('id') id: string,
     @Param('roleId') roleId: string,
+    @Request() req,
   ) {
-    return this.membersService.removeRole(id, roleId);
+    return this.membersService.removeRole(id, roleId, req.user);
   }
 
   @Get(':id/scoped-events')

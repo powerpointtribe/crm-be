@@ -45,7 +45,7 @@ export class GcProductService {
         .sort(sortOptions)
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.productModel.countDocuments(query).exec(),
     ]);
 
@@ -60,7 +60,7 @@ export class GcProductService {
     return this.productModel
       .find({ branch: branchId, isActive: true })
       .sort({ name: 1 })
-      .exec();
+      .lean().exec();
   }
 
   async findWithStock(user: any): Promise<any[]> {
@@ -69,7 +69,7 @@ export class GcProductService {
     const currentOrder = await this.weeklyOrderModel
       .findOne({ branch: branchId })
       .sort({ date: -1 })
-      .exec();
+      .lean().exec();
 
     if (!currentOrder) {
       const products = await this.productModel
@@ -118,7 +118,7 @@ export class GcProductService {
     const product = await this.productModel
       .findById(id)
       .populate('createdBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
     if (!product) {
       throw new NotFoundException('Product not found');
     }

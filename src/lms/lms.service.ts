@@ -3154,7 +3154,7 @@ export class LmsService {
   //  reminder fires `interval` days after they registered. Paused by default —
   //  set APPLICATION_REMINDER_ENABLED=true to switch it back on.
 
-  @Cron(CronExpression.EVERY_DAY_AT_9AM)
+  // @Cron(CronExpression.EVERY_DAY_AT_9AM)
   async sendApplicationReminders() {
     // Opt-in only: these "finish your application" nudges are off unless
     // explicitly enabled, so incomplete-registration reminders stay stopped.
@@ -3360,21 +3360,21 @@ export class LmsService {
   }
 
   // Reminder 2 — Sat 25 July 2026, 8:00 AM WAT (morning of the event).
-  @Cron('0 0 8 25 7 *', { timeZone: 'Africa/Lagos' })
+  // @Cron('0 0 8 25 7 *', { timeZone: 'Africa/Lagos' })
   async onboardingReminderTwo() {
     if (new Date().getFullYear() !== 2026) return;
     await this.sendOnboardingReminderToAll('events.onboarding-reminder-2');
   }
 
   // Reminder 3 — Sat 25 July 2026, 6:00 PM WAT (1 hour before, 7:00 PM start).
-  @Cron('0 0 18 25 7 *', { timeZone: 'Africa/Lagos' })
+  // @Cron('0 0 18 25 7 *', { timeZone: 'Africa/Lagos' })
   async onboardingReminderThree() {
     if (new Date().getFullYear() !== 2026) return;
     await this.sendOnboardingReminderToAll('events.onboarding-reminder-3');
   }
 
   // Reminder 4 — Sat 25 July 2026, 6:50 PM WAT (10 minutes before start).
-  @Cron('0 50 18 25 7 *', { timeZone: 'Africa/Lagos' })
+  // @Cron('0 50 18 25 7 *', { timeZone: 'Africa/Lagos' })
   async onboardingReminderFour() {
     if (new Date().getFullYear() !== 2026) return;
     await this.sendOnboardingReminderToAll('events.onboarding-reminder-4');
@@ -3405,7 +3405,7 @@ export class LmsService {
   // assigns a Student ID, emails the letter (CC admin) and stamps
   // `admissionLetterSentAt` — so this is idempotent and never double-sends.
   // Disable with the AUTO_ADMISSION_ENABLED constant.
-  @Cron('0 */15 * * * *')
+  // @Cron('0 */15 * * * *')
   async sendAdmissionLetters() {
     if (!this.AUTO_ADMISSION_ENABLED) return;
 
@@ -3637,7 +3637,7 @@ export class LmsService {
   // Final reminder — Tuesday 1 September 2026, 9:00 AM WAT.
   // Fires once for everyone with incomplete modules. The submission deadline
   // is Wednesday 2 September 2026 at 11:59 PM WAT.
-  @Cron('0 0 9 1 9 *', { timeZone: 'Africa/Lagos' })
+  // @Cron('0 0 9 1 9 *', { timeZone: 'Africa/Lagos' })
   async sendFinalCompletionReminder() {
     if (new Date().getFullYear() !== 2026) return;
     const events = await this.eventModel
@@ -4056,7 +4056,7 @@ export class LmsService {
   }
 
   /** Every 10 min: check past, un-notified virtual sessions for a ready recording. */
-  @Cron(CronExpression.EVERY_10_MINUTES)
+  // @Cron(CronExpression.EVERY_10_MINUTES)
   async pollSessionRecordings() {
     if (!this.youtubeService.isConfigured) return;
     const sessions = await this.sessionModel
@@ -5354,7 +5354,7 @@ export class LmsService {
 
   // Refresh snapshots a few times a day; the weekly board naturally rolls to
   // the new Sun–Sat window on the first run after the boundary.
-  @Cron('0 20 */4 * * *', { timeZone: 'Africa/Lagos' })
+  // @Cron('0 20 */4 * * *', { timeZone: 'Africa/Lagos' })
   async leaderboardCron() {
     await this.recomputeAllLeaderboards();
   }

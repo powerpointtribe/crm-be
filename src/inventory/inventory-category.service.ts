@@ -45,7 +45,7 @@ export class InventoryCategoryService {
       .populate('createdBy', 'firstName lastName email')
       .sort({ sortOrder: 1, name: 1 })
       .limit(100)
-      .exec();
+      .lean().exec();
   }
 
   async findOne(id: string): Promise<InventoryCategory> {
@@ -54,7 +54,7 @@ export class InventoryCategoryService {
       .populate('parentCategory', 'name code')
       .populate('createdBy', 'firstName lastName email')
       .populate('updatedBy', 'firstName lastName email')
-      .exec();
+      .lean().exec();
 
     if (!category) {
       throw new NotFoundException('Category not found');
@@ -68,7 +68,7 @@ export class InventoryCategoryService {
     updateData: Partial<CreateInventoryCategoryDto>,
     updatedBy: string,
   ): Promise<InventoryCategory> {
-    const category = await this.inventoryCategoryModel.findById(id);
+    const category = await this.inventoryCategoryModel.findById(id).lean();
 
     if (!category) {
       throw new NotFoundException('Category not found');
@@ -90,7 +90,7 @@ export class InventoryCategoryService {
   }
 
   async remove(id: string): Promise<void> {
-    const category = await this.inventoryCategoryModel.findById(id);
+    const category = await this.inventoryCategoryModel.findById(id).lean();
 
     if (!category) {
       throw new NotFoundException('Category not found');
@@ -107,7 +107,7 @@ export class InventoryCategoryService {
       .populate('parentCategory', 'name code')
       .sort({ sortOrder: 1, name: 1 })
       .limit(100)
-      .exec();
+      .lean().exec();
 
     const categoryMap = new Map<string, any>();
     const rootCategories: any[] = [];

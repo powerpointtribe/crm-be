@@ -1,3 +1,4 @@
+import { BranchScope, BranchScopeGuard } from '../common/guards/branch-scope.guard';
 import {
   Controller,
   Get,
@@ -67,7 +68,8 @@ import {
 } from './dto/event-analytics.dto';
 
 @Controller('events')
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard, BranchScopeGuard)
+@BranchScope('Event')
 @UseInterceptors(AuditLogInterceptor)
 export class EventsController {
   constructor(

@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
+import { Group, GroupSchema } from '../groups/schemas/group.schema';
+import { Member, MemberSchema } from '../members/schemas/member.schema';
 import { EmailTemplateSharedModule } from '../bulk-email/email-template-shared.module';
 import { FirstTimersModule } from '../first-timers/first-timers.module';
 import {
@@ -37,6 +39,8 @@ import { Order, OrderSchema } from '../store/schemas/order.schema';
 import { WEBSITE_CONTENT_CONTROLLERS } from './controllers/website-content.controller';
 import { WebsitePublicController } from './controllers/website-public.controller';
 import { WebsiteSettingsController } from './controllers/website-settings.controller';
+import { WebsiteSyncController } from './controllers/website-sync.controller';
+import { WebsiteSyncService } from './services/website-sync.service';
 import {
   WebDevotional,
   WebDevotionalSchema,
@@ -59,8 +63,8 @@ import { WebContentService } from './services/web-content.service';
 import { WebsiteAccessService } from './services/website-access.service';
 import { WebsiteSettingsService } from './services/website-settings.service';
 import { WebSermonsService } from './services/sermons.service';
-import { WebsiteSyncService } from './services/website-sync.service';
-import { WebsiteSyncController } from './controllers/website-sync.controller';
+import { LiveCheckService } from './services/live-check.service';
+import { YoutubeModule } from '../youtube/youtube.module';
 
 export const WEBSITE_MODELS = [
   { name: WebsiteSettings.name, schema: WebsiteSettingsSchema },
@@ -82,6 +86,7 @@ export const WEBSITE_MODELS = [
     FirstTimersModule,
     NotificationsModule,
     EmailTemplateSharedModule,
+    YoutubeModule,
     MongooseModule.forFeature([
       ...WEBSITE_MODELS,
       { name: Branch.name, schema: BranchSchema },
@@ -93,6 +98,8 @@ export const WEBSITE_MODELS = [
       { name: LostItemClaim.name, schema: LostItemClaimSchema },
       { name: GivingAccount.name, schema: GivingAccountSchema },
       { name: Order.name, schema: OrderSchema },
+      { name: Group.name, schema: GroupSchema },
+      { name: Member.name, schema: MemberSchema },
     ]),
   ],
   controllers: [
@@ -104,14 +111,16 @@ export const WEBSITE_MODELS = [
     ...WEBSITE_CONTENT_CONTROLLERS,
   ],
   providers: [
+    WebsiteSyncService,
     WebSermonsService,
     WebContentService,
     WebsiteSettingsService,
     WebsiteAccessService,
+    LiveCheckService,
     WebsiteFormsService,
     WebsiteInboxService,
     WebsiteSummaryService,
-    WebsiteSyncService,
+    LiveCheckService,
   ],
   exports: [
     WebSermonsService,

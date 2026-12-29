@@ -21,6 +21,7 @@ import {
   publicSeriesRef,
 } from '../utils/public-shape.util';
 import { ContentStore } from './content-store';
+import { LiveCheckService } from './live-check.service';
 
 const BRANCH_FIELDS = 'slug name';
 const SERIES_FIELDS = 'slug title status publishAt';
@@ -37,6 +38,7 @@ export class WebSermonsService {
     private readonly seriesModel: Model<WebSeriesDocument>,
     @InjectModel(Branch.name)
     private readonly branchModel: Model<BranchDocument>,
+    private readonly liveCheck: LiveCheckService,
   ) {
     this.sermons = new ContentStore<WebSermon>(sermonModel, {
       searchFields: ['title', 'speaker'],
@@ -115,10 +117,9 @@ export class WebSermonsService {
       .populate('series', SERIES_FIELDS)
       .lean()
       .exec();
-    // There is no YouTube live lookup yet (decision Q12): always not live.
     return {
       sermon: doc ? this.shape(doc) : null,
-      live: { isLive: false, videoId: null },
+      live: this.liveCheck.getLiveStatus(),
     };
   }
 
@@ -135,8 +136,10 @@ export class WebSermonsService {
       this.seriesModel.countDocuments(filter).exec(),
     ]);
     const counts = await this.partsCounts(docs.map((d) => d._id));
+    const needArt = docs.filter((d) => !d.artworkUrl).map((d) => d._id);
+    const fallbacks = await this.seriesFallbackArt(needArt);
     return createPaginatedResult(
-      docs.map((d) => this.shapeSeries(d, counts.get(String(d._id)) ?? 0)),
+      docs.map((d) => this.shapeSeries(d, counts.get(String(d._id)) ?? 0, fallbacks.get(String(d._id)))),
       total,
       page,
       limit,
@@ -171,8 +174,9 @@ export class WebSermonsService {
         .exec(),
       this.sermonModel.countDocuments(filter).exec(),
     ]);
+    const fallbacks = !series.artworkUrl ? await this.seriesFallbackArt([series._id]) : new Map();
     return {
-      series: this.shapeSeries(series, total),
+      series: this.shapeSeries(series, total, fallbacks.get(String(series._id))),
       parts: createPaginatedResult(
         docs.map((d) => this.shape(d)),
         total,
@@ -224,12 +228,12 @@ export class WebSermonsService {
     };
   }
 
-  private shapeSeries(d: Record<string, any>, partsCount: number) {
+  private shapeSeries(d: Record<string, any>, partsCount: number, fallbackArt?: string | null) {
     return {
       _id: d._id,
       slug: d.slug,
       title: d.title,
-      artworkUrl: orNull(d.artworkUrl),
+      artworkUrl: orNull(d.artworkUrl) || fallbackArt || null,
       artworkAlt: orNull(d.artworkAlt),
       description: orNull(d.description),
       serviceLabel: orNull(d.serviceLabel),
@@ -237,5 +241,18 @@ export class WebSermonsService {
       startDate: d.startDate,
       partsCount,
     };
+  }
+
+  /** For series without artworkUrl, pick the thumbnail of the latest sermon in that series. */
+  private async seriesFallbackArt(seriesIds: any[]): Promise<Map<string, string>> {
+    if (!seriesIds.length) return new Map();
+    const rows = await this.sermonModel
+      .aggregate([
+        { $match: { series: { $in: seriesIds }, thumbnailUrl: { $ne: null } } },
+        { $sort: { date: -1 } },
+        { $group: { _id: '$series', thumb: { $first: '$thumbnailUrl' } } },
+      ])
+      .exec();
+    return new Map(rows.map((r) => [String(r._id), r.thumb]));
   }
 }

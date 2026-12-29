@@ -1,3 +1,4 @@
+import { ClientIpThrottlerGuard } from './common/guards/client-ip-throttler.guard';
 import 'dotenv/config'; // load .env into process.env before the @Module decorator evaluates (so CRONS_ENABLED is readable here)
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -137,7 +138,7 @@ import { GreenCarpetModule } from './green-carpet/green-carpet.module';
     AppService,
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: ClientIpThrottlerGuard,
     },
   ],
 })

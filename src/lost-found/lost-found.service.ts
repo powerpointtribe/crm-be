@@ -159,7 +159,7 @@ export class LostFoundService {
           { _id: item._id, status: LostItemStatus.CLAIM_PENDING },
           { $set: { status: LostItemStatus.LISTED } },
         )
-        .exec();
+        .lean().exec();
       throw err;
     }
     return this.claimReceived(item.branch as unknown as BranchRef);
@@ -356,7 +356,7 @@ export class LostFoundService {
           },
         },
       )
-      .exec();
+      .lean().exec();
     return claim;
   }
 
@@ -370,7 +370,7 @@ export class LostFoundService {
         { status: LostItemStatus.LISTED, listedUntil: { $lte: now } },
         { $set: { status: LostItemStatus.MOVED_TO_CARE_CLOSET } },
       )
-      .exec();
+      .lean().exec();
     if (res.modifiedCount) {
       this.logger.log(
         `Moved ${res.modifiedCount} unclaimed item(s) to the Care Closet`,
@@ -403,7 +403,7 @@ export class LostFoundService {
   }
 
   private async assertBranch(id: string) {
-    const exists = await this.branchModel.exists({ _id: id }).exec();
+    const exists = await this.branchModel.exists({ _id: id }).lean().exec();
     if (!exists) throw new BadRequestException('branch: campus not found');
   }
 

@@ -1,3 +1,4 @@
+import { BranchScope, BranchScopeGuard } from '../common/guards/branch-scope.guard';
 import {
   Controller,
   Get,
@@ -35,7 +36,8 @@ import { BranchFilterContext } from '../common/services/branch-access.service';
 
 @ApiTags('inventory-items')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard, BranchScopeGuard)
+@BranchScope('InventoryItem')
 @UseInterceptors(AuditInterceptor)
 @Controller('inventory/items')
 export class InventoryItemController {

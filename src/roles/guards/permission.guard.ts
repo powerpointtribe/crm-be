@@ -56,25 +56,7 @@ export class PermissionGuard implements CanActivate {
       throw new ForbiddenException('User has no role assigned');
     }
 
-    const roleId = user.role._id || user.role;
-    const primaryPermissions = await this.getCachedPermissions(roleId);
-
-    const additionalPermissions: string[] = [];
-    if (user.additionalRoles?.length > 0) {
-      for (const addRole of user.additionalRoles) {
-        try {
-          const addRoleId = addRole._id || addRole;
-          const perms = await this.getCachedPermissions(addRoleId);
-          additionalPermissions.push(...perms);
-        } catch {
-          // Skip inactive or missing additional roles
-        }
-      }
-    }
-
-    const membershipPermissions = getPermissionsForMembershipStatus(user.membershipStatus);
-
-    const userPermissions = [...new Set([...primaryPermissions, ...additionalPermissions, ...membershipPermissions])];
+    const userPermissions = await this.resolveUserPermissions(user);
 
     if (requiredPermission) {
       if (this.hasPermission(userPermissions, requiredPermission)) {
@@ -118,6 +100,32 @@ export class PermissionGuard implements CanActivate {
     }
 
     throw new ForbiddenException('Insufficient permissions');
+  }
+
+  /** Every permission a signed-in member holds: primary role, extra roles and membership status. */
+  protected async resolveUserPermissions(user: any): Promise<string[]> {
+    if (!user?.role) return getPermissionsForMembershipStatus(user?.membershipStatus);
+
+    const roleId = user.role._id || user.role;
+    const primaryPermissions = await this.getCachedPermissions(roleId);
+
+    const additionalPermissions: string[] = [];
+    if (user.additionalRoles?.length > 0) {
+      for (const addRole of user.additionalRoles) {
+        try {
+          const addRoleId = addRole._id || addRole;
+          const perms = await this.getCachedPermissions(addRoleId);
+          additionalPermissions.push(...perms);
+        } catch {
+          // Skip inactive or missing additional roles
+        }
+      }
+    }
+
+    const membershipPermissions = getPermissionsForMembershipStatus(user.membershipStatus);
+
+    return [...new Set([...primaryPermissions, ...additionalPermissions, ...membershipPermissions])];
+
   }
 
   private async getCachedPermissions(

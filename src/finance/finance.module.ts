@@ -19,6 +19,8 @@ import {
 } from './schemas/form-field-config.schema';
 import { ActionToken, ActionTokenSchema } from './schemas/action-token.schema';
 import { Counter, CounterSchema } from './schemas/counter.schema';
+import { RequisitionOtp, RequisitionOtpSchema } from './schemas/requisition-otp.schema';
+import { RequisitionOtpService } from './requisition-otp.service';
 import { Group, GroupSchema } from '../groups/schemas/group.schema';
 import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
 import { Member, MemberSchema } from '../members/schemas/member.schema';
@@ -37,6 +39,7 @@ import { QueueModule } from '../queue/queue.module';
       { name: FormFieldConfig.name, schema: FormFieldConfigSchema },
       { name: ActionToken.name, schema: ActionTokenSchema },
       { name: Counter.name, schema: CounterSchema },
+      { name: RequisitionOtp.name, schema: RequisitionOtpSchema },
       { name: Group.name, schema: GroupSchema },
       { name: Branch.name, schema: BranchSchema },
       { name: Member.name, schema: MemberSchema },
@@ -52,6 +55,7 @@ import { QueueModule } from '../queue/queue.module';
     ExpenseCategoryService,
     FormFieldConfigService,
     ActionTokenService,
+    RequisitionOtpService,
   ],
   exports: [
     FinanceService,

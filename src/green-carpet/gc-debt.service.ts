@@ -50,7 +50,7 @@ export class GcDebtService {
         .sort({ dateCreated: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.debtModel.countDocuments(query).exec(),
     ]);
 
@@ -66,7 +66,7 @@ export class GcDebtService {
       .populate('customer', 'name phone')
       .populate('weeklyOrder', 'date')
       .populate('createdBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
     if (!debt) {
       throw new NotFoundException('Debt not found');
     }
@@ -81,7 +81,7 @@ export class GcDebtService {
       .populate('weeklyOrder', 'date')
       .sort({ dateCreated: -1 })
       .limit(100)
-      .exec();
+      .lean().exec();
   }
 
   async getSummary(user: any) {
@@ -121,7 +121,7 @@ export class GcDebtService {
   }
 
   async update(id: string, dto: UpdateGcDebtDto): Promise<GcDebt> {
-    const debt = await this.debtModel.findById(id).exec();
+    const debt = await this.debtModel.findById(id).lean().exec();
     if (!debt) {
       throw new NotFoundException('Debt not found');
     }
@@ -139,7 +139,7 @@ export class GcDebtService {
   }
 
   async makePayment(id: string, dto: MakeDebtPaymentDto): Promise<GcDebt> {
-    const debt = await this.debtModel.findById(id).exec();
+    const debt = await this.debtModel.findById(id).lean().exec();
     if (!debt) {
       throw new NotFoundException('Debt not found');
     }

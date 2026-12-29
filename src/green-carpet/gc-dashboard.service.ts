@@ -48,7 +48,7 @@ export class GcDashboardService {
     const currentOrder = await this.weeklyOrderModel
       .findOne({ branch: branchObjId })
       .sort({ date: -1 })
-      .exec();
+      .lean().exec();
 
     let currentWeekProfit = 0;
     if (currentOrder) {

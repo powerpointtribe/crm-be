@@ -33,7 +33,7 @@ export class SuperAdminGuard implements CanActivate {
     // Check the role by looking up the role document
     if (user.role) {
       const roleId = user.role._id || user.role;
-      const role = await this.roleModel.findById(roleId).exec();
+      const role = await this.roleModel.findById(roleId).lean().exec();
 
       if (role && role.slug === 'super-admin') {
         return true;

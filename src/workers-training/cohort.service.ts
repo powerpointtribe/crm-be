@@ -94,7 +94,7 @@ export class CohortService {
   }
 
   async update(id: string, dto: UpdateCohortDto, updatedBy: any): Promise<Cohort> {
-    const cohort = await this.cohortModel.findById(id);
+    const cohort = await this.cohortModel.findById(id).lean();
     if (!cohort) throw new NotFoundException('Cohort not found');
 
     if (dto.code && dto.code !== cohort.code) {
@@ -119,7 +119,7 @@ export class CohortService {
   }
 
   async updateStatus(id: string, status: CohortStatus, updatedBy: any): Promise<Cohort> {
-    const cohort = await this.cohortModel.findById(id);
+    const cohort = await this.cohortModel.findById(id).lean();
     if (!cohort) throw new NotFoundException('Cohort not found');
 
     const oldStatus = cohort.status;
@@ -135,7 +135,7 @@ export class CohortService {
   }
 
   async remove(id: string, deletedBy: any): Promise<void> {
-    const cohort = await this.cohortModel.findById(id);
+    const cohort = await this.cohortModel.findById(id).lean();
     if (!cohort) throw new NotFoundException('Cohort not found');
 
     cohort.isActive = false;

@@ -84,7 +84,7 @@ export class BulkOperationsService {
         'Doe',
         'john.doe@example.com',
         '+1234567890',
-        'defaultPassword123',
+        'ChangeMe!2026',
         '1990-01-01',
         'male',
         'single',
@@ -438,7 +438,7 @@ export class BulkOperationsService {
       gender: row.gender?.trim().toLowerCase(),
       dateOfBirth: row.dateOfBirth?.trim(),
       maritalStatus: row.maritalStatus?.trim().toLowerCase(),
-      password: row.password || 'TempPassword123!',
+      password: row.password || 'ChangeMe!2026',
       membershipStatus: row.membershipStatus || 'NEW',
       branch: row.branch?.trim(), // Required - every member must belong to a branch
       district: row.district?.trim(),

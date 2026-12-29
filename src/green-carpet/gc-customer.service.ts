@@ -44,7 +44,7 @@ export class GcCustomerService {
         .sort(sortOptions)
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.customerModel.countDocuments(query).exec(),
     ]);
 
@@ -58,7 +58,7 @@ export class GcCustomerService {
     const customer = await this.customerModel
       .findById(id)
       .populate('createdBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
     if (!customer) {
       throw new NotFoundException('Customer not found');
     }
@@ -84,7 +84,7 @@ export class GcCustomerService {
   }
 
   async getCustomerDebts(id: string) {
-    const customer = await this.customerModel.findById(id).exec();
+    const customer = await this.customerModel.findById(id).lean().exec();
     if (!customer) {
       throw new NotFoundException('Customer not found');
     }
@@ -93,6 +93,6 @@ export class GcCustomerService {
       .find({ customer: id, status: { $ne: DebtStatus.PAID } })
       .populate('weeklyOrder', 'date')
       .sort({ dateCreated: -1 })
-      .exec();
+      .lean().exec();
   }
 }

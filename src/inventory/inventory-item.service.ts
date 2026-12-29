@@ -164,7 +164,7 @@ export class InventoryItemService {
         .sort(sortOptions)
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.inventoryItemModel.countDocuments(query).exec(),
     ]);
 
@@ -187,7 +187,7 @@ export class InventoryItemService {
       .populate('assignedDistrict', 'name type')
       .populate('createdBy', 'firstName lastName email')
       .populate('updatedBy', 'firstName lastName email')
-      .exec();
+      .lean().exec();
 
     if (!item) {
       throw new NotFoundException('Inventory item not found');
@@ -201,7 +201,7 @@ export class InventoryItemService {
     updateData: Partial<CreateInventoryItemDto>,
     updatedBy: any,
   ): Promise<InventoryItem> {
-    const item = await this.inventoryItemModel.findById(id);
+    const item = await this.inventoryItemModel.findById(id).lean();
 
     if (!item) {
       throw new NotFoundException('Inventory item not found');
@@ -255,7 +255,7 @@ export class InventoryItemService {
   }
 
   async remove(id: string, deletedBy: any): Promise<void> {
-    const item = await this.inventoryItemModel.findById(id);
+    const item = await this.inventoryItemModel.findById(id).lean();
 
     if (!item) {
       throw new NotFoundException('Inventory item not found');
@@ -295,7 +295,7 @@ export class InventoryItemService {
       .populate('assignedDistrict', 'name type')
       .sort({ currentStock: 1 })
       .limit(100)
-      .exec();
+      .lean().exec();
   }
 
   async getExpiringItems(
@@ -321,7 +321,7 @@ export class InventoryItemService {
       .populate('assignedDistrict', 'name type')
       .sort({ expiryDate: 1 })
       .limit(100)
-      .exec();
+      .lean().exec();
   }
 
   async getInventoryStatistics(unitId?: string, districtId?: string) {

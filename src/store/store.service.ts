@@ -774,8 +774,8 @@ export class StoreService {
 
   async handleWebhook(payload: any, verifyHash: string) {
     const secretHash = this.configService.get<string>('FLUTTERWAVE_HASH');
-    if (secretHash && verifyHash !== secretHash) {
-      this.logger.warn('Invalid webhook hash');
+    if (!secretHash || verifyHash !== secretHash) {
+      this.logger.warn('Rejected webhook: missing or invalid hash');
       return { status: 'error' };
     }
 

@@ -97,7 +97,7 @@ export class ExpenseCategoryService {
       .populate('createdBy', 'firstName lastName email')
       .sort({ sortOrder: 1, name: 1 })
       .limit(100)
-      .exec();
+      .lean().exec();
   }
 
   async findOne(id: string): Promise<ExpenseCategory> {
@@ -105,7 +105,7 @@ export class ExpenseCategoryService {
       .findById(id)
       .populate('createdBy', 'firstName lastName email')
       .populate('updatedBy', 'firstName lastName email')
-      .exec();
+      .lean().exec();
 
     if (!category) {
       throw new NotFoundException('Expense category not found');
@@ -119,7 +119,7 @@ export class ExpenseCategoryService {
     dto: UpdateExpenseCategoryDto,
     updatedBy: string,
   ): Promise<ExpenseCategory> {
-    const category = await this.expenseCategoryModel.findById(id);
+    const category = await this.expenseCategoryModel.findById(id).lean();
 
     if (!category) {
       throw new NotFoundException('Expense category not found');
@@ -161,7 +161,7 @@ export class ExpenseCategoryService {
   }
 
   async remove(id: string): Promise<void> {
-    const category = await this.expenseCategoryModel.findById(id);
+    const category = await this.expenseCategoryModel.findById(id).lean();
 
     if (!category) {
       throw new NotFoundException('Expense category not found');
@@ -263,6 +263,6 @@ export class ExpenseCategoryService {
       .select('_id name description')
       .sort({ sortOrder: 1, name: 1 })
       .limit(100)
-      .exec();
+      .lean().exec();
   }
 }

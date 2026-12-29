@@ -244,7 +244,9 @@ export class FirstTimersService {
 
     const escapeCSV = (val: any): string => {
       if (val === null || val === undefined) return '';
-      const str = String(val);
+      let str = String(val);
+      // Values come from a public form: stop spreadsheets running them as formulas.
+      if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
       if (str.includes(',') || str.includes('"') || str.includes('\n')) {
         return `"${str.replace(/"/g, '""')}"`;
       }

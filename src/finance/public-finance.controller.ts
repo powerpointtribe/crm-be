@@ -17,6 +17,8 @@ import { Public } from '../common/decorators/public.decorator';
 import { FinanceService } from './finance.service';
 import { ExpenseCategoryService } from './expense-category.service';
 import { ActionTokenService } from './action-token.service';
+import { RequisitionOtpService } from './requisition-otp.service';
+import { Throttle } from '@nestjs/throttler';
 import {
   PublicCreateRequisitionDto,
   PublicApproveDto,
@@ -24,6 +26,7 @@ import {
   PublicDisburseDto,
   TokenVerificationResponseDto,
   CheckLxlEligibilityDto,
+  VerifyRequisitionOtpDto,
   LxlEligibilityResponseDto,
 } from './dto/public-requisition.dto';
 import { ResponseUtil } from '../common/utils/response.util';
@@ -35,6 +38,7 @@ export class PublicFinanceController {
     private readonly financeService: FinanceService,
     private readonly expenseCategoryService: ExpenseCategoryService,
     private readonly actionTokenService: ActionTokenService,
+    private readonly requisitionOtpService: RequisitionOtpService,
   ) {}
 
   /**
@@ -46,9 +50,74 @@ export class PublicFinanceController {
   @ApiOperation({ summary: 'Check if member is eligible to raise requisitions (LXL status)' })
   @ApiResponse({ status: 200, description: 'Eligibility check result', type: LxlEligibilityResponseDto })
   @ApiResponse({ status: 400, description: 'Invalid input data' })
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async checkLxlEligibility(@Body() dto: CheckLxlEligibilityDto) {
     const result = await this.financeService.checkLxlEligibility(dto.email, dto.branchSlug);
-    return ResponseUtil.success(result, 'Eligibility check completed');
+    if (!result.eligible) {
+      return ResponseUtil.success(
+        { eligible: false, reason: result.reason },
+        'Eligibility check completed',
+      );
+    }
+
+    // Eligible: email a one-time code. The member's name and role are only
+    // returned once the code proves the email belongs to the person asking.
+    const { retryAfterSeconds } = await this.requisitionOtpService.sendCode(
+      dto.email,
+      dto.branchSlug,
+      result.memberName,
+    );
+    return ResponseUtil.success(
+      { eligible: true, otpRequired: true, retryAfterSeconds },
+      'Eligibility check completed',
+    );
+  }
+
+  /**
+   * Send the one-time code again
+   */
+  @Public()
+  @Post('resend-otp')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({ summary: 'Resend the requisition email code' })
+  async resendOtp(@Body() dto: CheckLxlEligibilityDto) {
+    const result = await this.financeService.checkLxlEligibility(dto.email, dto.branchSlug);
+    if (!result.eligible) {
+      return ResponseUtil.success({ sent: false, retryAfterSeconds: 0 }, 'Code not sent');
+    }
+    const outcome = await this.requisitionOtpService.sendCode(
+      dto.email,
+      dto.branchSlug,
+      result.memberName,
+    );
+    return ResponseUtil.success(outcome, outcome.sent ? 'Code sent' : 'Please wait before asking again');
+  }
+
+  /**
+   * Confirm the one-time code and unlock the requisition form
+   */
+  @Public()
+  @Post('verify-otp')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @ApiOperation({ summary: 'Confirm the requisition email code' })
+  async verifyOtp(@Body() dto: VerifyRequisitionOtpDto) {
+    const verificationToken = await this.requisitionOtpService.verifyCode(
+      dto.email,
+      dto.branchSlug,
+      dto.otp,
+    );
+    const result = await this.financeService.checkLxlEligibility(dto.email, dto.branchSlug);
+    return ResponseUtil.success(
+      {
+        verified: true,
+        verificationToken,
+        memberName: result.memberName,
+        leadershipRole: result.leadershipRole,
+      },
+      'Email confirmed',
+    );
   }
 
   /**
@@ -60,6 +129,11 @@ export class PublicFinanceController {
   @ApiResponse({ status: 201, description: 'Requisition created successfully' })
   @ApiResponse({ status: 400, description: 'Invalid input data' })
   async createPublicRequisition(@Body() dto: PublicCreateRequisitionDto) {
+    this.requisitionOtpService.assertVerified(
+      dto.submitterEmail,
+      dto.branchSlug,
+      dto.verificationToken,
+    );
     const result = await this.financeService.createPublicRequisition(dto);
     return ResponseUtil.success(result, 'Requisition submitted successfully');
   }

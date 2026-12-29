@@ -74,7 +74,7 @@ export class LibraryCategoryService {
       .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
       .skip((page - 1) * limit)
       .limit(limit)
-      .exec();
+      .lean().exec();
 
     return {
       items,
@@ -93,11 +93,11 @@ export class LibraryCategoryService {
     return this.bookCategoryModel
       .findById(id)
       .populate('createdBy', 'firstName lastName')
-      .exec();
+      .lean().exec();
   }
 
   async update(id: string, updateCategoryDto: UpdateBookCategoryDto): Promise<BookCategory> {
-    const category = await this.bookCategoryModel.findById(id);
+    const category = await this.bookCategoryModel.findById(id).lean();
     if (!category) {
       throw new NotFoundException(`Category with ID ${id} not found`);
     }
@@ -129,7 +129,7 @@ export class LibraryCategoryService {
   }
 
   async remove(id: string): Promise<void> {
-    const category = await this.bookCategoryModel.findById(id);
+    const category = await this.bookCategoryModel.findById(id).lean();
     if (!category) {
       throw new NotFoundException(`Category with ID ${id} not found`);
     }
@@ -143,6 +143,6 @@ export class LibraryCategoryService {
       .find({ branch: new Types.ObjectId(branchId), isActive: true })
       .sort({ sortOrder: 1, name: 1 })
       .limit(100)
-      .exec();
+      .lean().exec();
   }
 }

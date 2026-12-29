@@ -43,7 +43,7 @@ export class WorkerTraineeService {
   // ── Enrollment ────────────────────────────────────────────
 
   async enroll(dto: CreateWorkerTraineeDto, enrolledBy: any): Promise<WorkerTrainee> {
-    const cohort = await this.cohortModel.findById(dto.cohort);
+    const cohort = await this.cohortModel.findById(dto.cohort).lean();
     if (!cohort) throw new NotFoundException('Cohort not found');
 
     if (cohort.maxParticipants > 0 && cohort.currentParticipants >= cohort.maxParticipants) {
@@ -71,7 +71,7 @@ export class WorkerTraineeService {
   }
 
   async bulkEnroll(dto: BulkEnrollDto, enrolledBy: any) {
-    const cohort = await this.cohortModel.findById(dto.cohort);
+    const cohort = await this.cohortModel.findById(dto.cohort).lean();
     if (!cohort) throw new NotFoundException('Cohort not found');
 
     const existing = await this.traineeModel
@@ -110,7 +110,7 @@ export class WorkerTraineeService {
   }
 
   async publicEnroll(dto: SinglePublicEnrollmentDto) {
-    const cohort = await this.cohortModel.findById(dto.cohort);
+    const cohort = await this.cohortModel.findById(dto.cohort).lean();
     if (!cohort) throw new NotFoundException('Cohort not found');
 
     if (cohort.status !== CohortStatus.REGISTRATION_OPEN) {
@@ -270,7 +270,7 @@ export class WorkerTraineeService {
   // ── Update ────────────────────────────────────────────────
 
   async update(id: string, dto: UpdateWorkerTraineeDto, updatedBy: any): Promise<WorkerTrainee> {
-    const trainee = await this.traineeModel.findById(id);
+    const trainee = await this.traineeModel.findById(id).lean();
     if (!trainee) throw new NotFoundException('Trainee not found');
 
     const oldStatus = trainee.status;
@@ -316,7 +316,7 @@ export class WorkerTraineeService {
     outcome: TrainingOutcome,
     assignedBy: any,
   ): Promise<WorkerTrainee> {
-    const trainee = await this.traineeModel.findById(traineeId);
+    const trainee = await this.traineeModel.findById(traineeId).lean();
     if (!trainee) throw new NotFoundException('Trainee not found');
 
     trainee.assignedUnit = unitId as any;
@@ -350,7 +350,7 @@ export class WorkerTraineeService {
   }
 
   async remove(id: string, deletedBy: any): Promise<void> {
-    const trainee = await this.traineeModel.findById(id);
+    const trainee = await this.traineeModel.findById(id).lean();
     if (!trainee) throw new NotFoundException('Trainee not found');
 
     await this.traineeModel.deleteOne({ _id: id });
@@ -369,7 +369,7 @@ export class WorkerTraineeService {
     data: { sessionId: string; sessionDate: Date; status: AttendanceStatus; checkinTime?: Date; checkoutTime?: Date; notes?: string },
     markedBy: any,
   ): Promise<WorkerTrainee> {
-    const trainee = await this.traineeModel.findById(traineeId);
+    const trainee = await this.traineeModel.findById(traineeId).lean();
     if (!trainee) throw new NotFoundException('Trainee not found');
 
     const record = { ...data, sessionId: data.sessionId as any, markedBy: markedBy._id };
@@ -397,7 +397,7 @@ export class WorkerTraineeService {
     data: { assignmentId: string; title: string; score: number; maxScore: number; grade?: string; feedback?: string },
     gradedBy: any,
   ): Promise<WorkerTrainee> {
-    const trainee = await this.traineeModel.findById(traineeId);
+    const trainee = await this.traineeModel.findById(traineeId).lean();
     if (!trainee) throw new NotFoundException('Trainee not found');
 
     const idx = trainee.assignments.findIndex(a => a.assignmentId.toString() === data.assignmentId);
@@ -473,7 +473,7 @@ export class WorkerTraineeService {
   }
 
   async bulkEnrollFromForm(enrollmentData: PublicEnrollmentDto) {
-    const cohort = await this.cohortModel.findById(enrollmentData.cohortId);
+    const cohort = await this.cohortModel.findById(enrollmentData.cohortId).lean();
     if (!cohort) {
       throw new NotFoundException('Cohort not found');
     }

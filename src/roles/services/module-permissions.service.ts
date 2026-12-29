@@ -26,7 +26,7 @@ export class ModulePermissionsService {
       module,
       action: { $in: this.VIEW_ACTIONS },
       isActive: true,
-    }).limit(500);
+    }).limit(500).lean();
   }
 
   /**
@@ -42,7 +42,7 @@ export class ModulePermissionsService {
       module: { $in: modules },
       action: { $in: this.VIEW_ACTIONS },
       isActive: true,
-    }).limit(500);
+    }).limit(500).lean();
 
     return permissions.map((p) => p._id as Types.ObjectId);
   }

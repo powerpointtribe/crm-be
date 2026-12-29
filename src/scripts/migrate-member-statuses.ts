@@ -56,7 +56,7 @@ async function migrateMemberStatuses() {
     };
 
     // Find all members
-    const allMembers = await memberModel.find({}).exec();
+    const allMembers = await memberModel.find({}).lean().exec();
     console.log(`Total members found: ${allMembers.length}\n`);
 
     let updatedCount = 0;

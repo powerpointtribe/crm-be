@@ -252,7 +252,7 @@ export class InventoryMovementService {
         .sort(sortOptions)
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.movementModel.countDocuments(query).exec(),
     ]);
 
@@ -278,7 +278,7 @@ export class InventoryMovementService {
       .populate('toDistrict', 'name type')
       .populate('receivedBy', 'firstName lastName email')
       .populate('approvedBy', 'firstName lastName email')
-      .exec();
+      .lean().exec();
 
     if (!movement) {
       throw new NotFoundException('Movement record not found');
@@ -420,7 +420,7 @@ export class InventoryMovementService {
     approvedBy: any,
     session?: ClientSession,
   ): Promise<InventoryMovement> {
-    const movement = await this.movementModel.findById(id).session(session || null);
+    const movement = await this.movementModel.findById(id).session(session || null).lean();
 
     if (!movement) {
       throw new NotFoundException('Movement record not found');
@@ -460,7 +460,7 @@ export class InventoryMovementService {
     reason: string,
     session?: ClientSession,
   ): Promise<void> {
-    const movement = await this.movementModel.findById(id).session(session || null);
+    const movement = await this.movementModel.findById(id).session(session || null).lean();
 
     if (!movement) {
       throw new NotFoundException('Movement record not found');

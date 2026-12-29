@@ -136,6 +136,12 @@ export class Group {
   @Prop({ default: true })
   isActive: boolean;
 
+  @Prop({ type: Boolean, default: false })
+  isTribeGroup: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  showOnWebsite: boolean;
+
   // Capacity tracking
   @Prop({ type: Number, default: 0 })
   maxCapacity?: number;

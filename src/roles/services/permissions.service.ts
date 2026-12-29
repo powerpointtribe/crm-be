@@ -59,7 +59,7 @@ export class PermissionsService {
     const permissions = await Promise.all(
       createPermissionDtos.map(async (dto) => {
         // Check if permission already exists
-        const existing = await this.permissionModel.findOne({ name: dto.name });
+        const existing = await this.permissionModel.findOne({ name: dto.name }).lean();
         if (existing) {
           return existing;
         }
@@ -91,7 +91,7 @@ export class PermissionsService {
       if (filters.isPublic !== undefined) query.isPublic = filters.isPublic;
     }
 
-    return this.permissionModel.find(query).sort({ module: 1, resource: 1, action: 1 }).limit(500);
+    return this.permissionModel.find(query).sort({ module: 1, resource: 1, action: 1 }).limit(500).lean();
   }
 
   /**
@@ -102,7 +102,7 @@ export class PermissionsService {
       throw new BadRequestException('Invalid permission ID');
     }
 
-    const permission = await this.permissionModel.findById(id);
+    const permission = await this.permissionModel.findById(id).lean();
 
     if (!permission) {
       throw new NotFoundException(`Permission with ID '${id}' not found`);
@@ -115,7 +115,7 @@ export class PermissionsService {
    * Find permission by name
    */
   async findByName(name: string): Promise<Permission> {
-    const permission = await this.permissionModel.findOne({ name });
+    const permission = await this.permissionModel.findOne({ name }).lean();
 
     if (!permission) {
       throw new NotFoundException(`Permission with name '${name}' not found`);
@@ -153,7 +153,7 @@ export class PermissionsService {
       return new Types.ObjectId(id);
     });
 
-    return this.permissionModel.find({ _id: { $in: objectIds } }).limit(500);
+    return this.permissionModel.find({ _id: { $in: objectIds } }).limit(500).lean();
   }
 
   /**
@@ -248,6 +248,6 @@ export class PermissionsService {
    * Get all public endpoints
    */
   async getPublicEndpoints(): Promise<Permission[]> {
-    return this.permissionModel.find({ isPublic: true, isActive: true }).limit(500);
+    return this.permissionModel.find({ isPublic: true, isActive: true }).limit(500).lean();
   }
 }

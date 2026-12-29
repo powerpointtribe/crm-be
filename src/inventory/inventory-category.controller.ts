@@ -1,3 +1,4 @@
+import { BranchScope, BranchScopeGuard } from '../common/guards/branch-scope.guard';
 import {
   Controller,
   Get,
@@ -30,7 +31,8 @@ import { AuditAction, AuditEntity } from '../common/enums/audit-action.enum';
 
 @ApiTags('inventory-categories')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard, BranchScopeGuard)
+@BranchScope('InventoryCategory')
 @UseInterceptors(AuditInterceptor)
 @Controller('inventory/categories')
 export class InventoryCategoryController {

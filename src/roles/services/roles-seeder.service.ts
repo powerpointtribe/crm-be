@@ -83,7 +83,7 @@ export class RolesSeederService {
 
       for (const roleConfig of DEFAULT_ROLES) {
         // Check if role already exists
-        const existing = await this.roleModel.findOne({ slug: roleConfig.slug });
+        const existing = await this.roleModel.findOne({ slug: roleConfig.slug }).lean();
 
         // Get permission IDs
         let permissionIds: Types.ObjectId[] = [];
@@ -92,7 +92,7 @@ export class RolesSeederService {
           // Super admin gets all permissions (minus excluded non-view ones)
           const allPermissions = await this.permissionModel.find({
             isActive: true,
-          }).limit(1000);
+          }).limit(1000).lean();
           const excludePrefixes = roleConfig.excludePermissions || [];
           const excludeExact = new Set(roleConfig.excludeExactPermissions || []);
           const filtered = (excludePrefixes.length > 0 || excludeExact.size > 0)
@@ -107,7 +107,7 @@ export class RolesSeederService {
           // Roles with view:* get all view/export permissions plus any additional specific permissions
           const allPermissions = await this.permissionModel.find({
             isActive: true,
-          }).limit(1000);
+          }).limit(1000).lean();
 
           // Get all view permissions
           const viewPermissions = allPermissions.filter((p) =>
@@ -143,7 +143,7 @@ export class RolesSeederService {
           const permissions = await this.permissionModel.find({
             name: { $in: roleConfig.permissions },
             isActive: true,
-          }).limit(1000);
+          }).limit(1000).lean();
           permissionIds = permissions.map((p) => p._id);
         }
 

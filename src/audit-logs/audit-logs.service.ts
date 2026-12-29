@@ -254,7 +254,7 @@ export class AuditLogsService {
         .sort(sortOptions)
         .skip((page - 1) * limit)
         .limit(limit)
-        .exec(),
+        .lean().exec(),
       this.auditLogModel.countDocuments(query).exec(),
     ]);
 
@@ -275,7 +275,7 @@ export class AuditLogsService {
       .populate('performedBy', 'firstName lastName email systemRoles')
       .populate('relatedUnit', 'name type')
       .populate('relatedDistrict', 'name type')
-      .exec();
+      .lean().exec();
   }
 
   async getStatistics(filters: {
@@ -381,7 +381,13 @@ export class AuditLogsService {
       ];
 
       const csvData = auditLogs.map((log) =>
-        csvFields.map((field) => log[field] || '').join(','),
+        csvFields
+          .map((field) => {
+            let str = String(log[field] ?? '');
+            if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+            return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+          })
+          .join(','),
       );
 
       const csvHeader = csvFields.join(',');
