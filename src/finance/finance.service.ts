@@ -115,6 +115,8 @@ export class FinanceService {
     }
 
     // Calculate total amount from cost breakdown
+    // Never trust client-side totals: each line is quantity x unit cost.
+    for (const item of dto.costBreakdown) item.total = item.quantity * item.unitCost;
     const totalAmount = dto.costBreakdown.reduce(
       (sum, item) => sum + item.total,
       0,
@@ -414,6 +416,7 @@ export class FinanceService {
 
     // Recalculate total if cost breakdown changed
     if (dto.costBreakdown) {
+      for (const item of dto.costBreakdown) item.total = item.quantity * item.unitCost;
       dto['totalAmount'] = dto.costBreakdown.reduce(
         (sum, item) => sum + item.total,
         0,
@@ -764,6 +767,8 @@ export class FinanceService {
     }
 
     // Calculate total amount from cost breakdown
+    // Never trust client-side totals: each line is quantity x unit cost.
+    for (const item of dto.costBreakdown) item.total = item.quantity * item.unitCost;
     const totalAmount = dto.costBreakdown.reduce(
       (sum, item) => sum + item.total,
       0,

@@ -47,6 +47,19 @@ import {
   SubmissionStatus,
 } from './schemas/profile-submission.schema';
 
+function maskEmail(email?: string): string | undefined {
+  if (!email) return undefined;
+  const [user, domain] = email.split('@');
+  if (!domain) return undefined;
+  return `${user.slice(0, 1)}${'*'.repeat(Math.max(3, user.length - 1))}@${domain}`;
+}
+
+function maskPhone(phone?: string): string | undefined {
+  if (!phone) return undefined;
+  const digits = phone.replace(/\s+/g, '');
+  return digits.length > 4 ? `${'*'.repeat(digits.length - 4)}${digits.slice(-4)}` : '****';
+}
+
 @Injectable()
 export class MembersService {
   private readonly logger = new Logger(MembersService.name);
@@ -2668,7 +2681,21 @@ export class MembersService {
   }
 
   async createProfileSubmission(data: any) {
-    const submission = new this.submissionModel(data);
+    // Public endpoint: only profile fields are accepted; review state is never client-controlled.
+    const allowed = [
+      'firstName', 'lastName', 'email', 'phone', 'dateOfBirth', 'gender', 'maritalStatus',
+      'occupation', 'profession', 'businessName', 'businessType', 'employer', 'workAddress',
+      'school', 'graduated', 'isBusinessPerson', 'isCreative', 'tags', 'businessSocials',
+      'interests', 'skills', 'district', 'unit', 'address', 'emergencyContact',
+      'weddingAnniversary', 'memberCategory', 'howLongAttending', 'previousChurch',
+      'socialMedia', 'memberId',
+    ];
+    const clean: Record<string, any> = {};
+    for (const key of allowed) {
+      if (data?.[key] !== undefined) clean[key] = data[key];
+    }
+    if (clean.memberId && !Types.ObjectId.isValid(String(clean.memberId))) delete clean.memberId;
+    const submission = new this.submissionModel(clean);
     return submission.save();
   }
 
@@ -2826,14 +2853,29 @@ export class MembersService {
       .select('firstName lastName email phone district')
       .populate('district', 'name')
       .limit(10)
-      .exec();
+      .lean()
+      .exec()
+      .then((members) =>
+        // Public endpoint: only enough of the contact details to tell namesakes apart.
+        members.map((m: any) => ({
+          _id: m._id,
+          firstName: m.firstName,
+          lastName: m.lastName,
+          district: m.district,
+          email: maskEmail(m.email),
+          phone: maskPhone(m.phone),
+        })),
+      );
   }
 
   async getPublicMemberProfile(id: string) {
+    if (!Types.ObjectId.isValid(id)) return null;
+    // Public endpoint: contact details, date of birth, address and employment are never
+    // returned here. The member re-enters whatever they want to change.
     return this.memberModel
-      .findById(id)
+      .findOne({ _id: id, isActive: true })
       .select(
-        'firstName lastName email phone dateOfBirth district occupation profession employer businessName businessType school graduated isBusinessPerson isCreative tags businessSocials address',
+        'firstName lastName district businessName businessType graduated isBusinessPerson isCreative tags businessSocials',
       )
       .populate('district', 'name')
       .exec();

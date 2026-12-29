@@ -114,6 +114,8 @@ export class NotificationsController {
   }
 
   @Post('test-email')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Send test email for debugging' })
   @ApiResponse({ status: 200, description: 'Test email sent successfully' })
   async sendTestEmail(@Body() testEmailDto: TestEmailDto) {
@@ -159,6 +161,8 @@ export class NotificationsController {
   }
 
   @Post('test-first-timer-email')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Send test first-timer thank you email' })
   @ApiResponse({
     status: 200,
@@ -192,6 +196,8 @@ export class NotificationsController {
   }
 
   @Post('validate-config')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Validate email service configuration' })
   @ApiResponse({ status: 200, description: 'Email configuration validated' })
   async validateEmailConfig() {
