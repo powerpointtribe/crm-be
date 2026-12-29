@@ -49,6 +49,11 @@ export class PublicCreateRequisitionDto {
   @Matches(/^[a-z0-9-]+$/, { message: 'Branch slug must be lowercase alphanumeric with hyphens' })
   branchSlug: string;
 
+  @ApiPropertyOptional({ description: 'Proof that the submitter email was confirmed with a one-time code' })
+  @IsOptional()
+  @IsString()
+  verificationToken?: string;
+
   // Unit selection - either a group ID or custom text
   @ApiPropertyOptional({ description: 'Unit/Group ID for the requisition' })
   @IsOptional()
@@ -244,6 +249,16 @@ export class CheckLxlEligibilityDto {
   @IsNotEmpty()
   @Matches(/^[a-z0-9-]+$/, { message: 'Branch slug must be lowercase alphanumeric with hyphens' })
   branchSlug: string;
+}
+
+/**
+ * DTO for confirming the six-digit code emailed after the eligibility check
+ */
+export class VerifyRequisitionOtpDto extends CheckLxlEligibilityDto {
+  @ApiProperty({ description: 'Six-digit code sent to the email address' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Enter the six-digit code from your email' })
+  otp: string;
 }
 
 /**
