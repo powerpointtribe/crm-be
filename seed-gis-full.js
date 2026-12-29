@@ -8,7 +8,11 @@
 const { MongoClient, ObjectId } = require('mongodb');
 const bcrypt = require('bcryptjs');
 
-const SRC_URI = 'mongodb+srv://gthankgod_db_user:wcq1bWQ31rFEYUue@cluster0.amcupk1.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0';
+const SRC_URI = process.env.MONGODB_URI;
+if (!SRC_URI) {
+  console.error('Set MONGODB_URI to the source cluster before running this seeder.');
+  process.exit(1);
+}
 const SRC_DB = 'church_management_system';
 const TGT_DB = 'gis_test_data';
 const PASSWORD = 'GisTest2026!';
