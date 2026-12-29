@@ -160,6 +160,15 @@ export class FinanceService {
    * Super admins (and admins) have organisation-wide visibility over the
    * finance module — their requisition views are not scoped to a single branch.
    */
+  /** The person who raised a requisition cannot also approve or pay it out. */
+  private assertNotOwnRequisition(requisition: any, user: any, action: string): void {
+    const requestor = requisition?.requestor;
+    const requestorId = requestor ? String(requestor._id ?? requestor) : '';
+    if (requestorId && user?._id && requestorId === String(user._id)) {
+      throw new ForbiddenException(`You cannot ${action} a requisition you raised yourself`);
+    }
+  }
+
   private hasGlobalFinanceAccess(user: any): boolean {
     const roles = user?.systemRoles || [];
     return roles.includes('super_admin') || roles.includes('admin');
@@ -500,6 +509,8 @@ export class FinanceService {
       );
     }
 
+    this.assertNotOwnRequisition(requisition, user, 'approve');
+
     requisition.status = RequisitionStatus.APPROVED;
     requisition.approvedAt = new Date();
     requisition.approvedBy = user._id;
@@ -575,6 +586,8 @@ export class FinanceService {
         'Only approved requisitions can be disbursed',
       );
     }
+
+    this.assertNotOwnRequisition(requisition, user, 'disburse');
 
     requisition.status = RequisitionStatus.DISBURSED;
     requisition.disbursedAt = new Date();
@@ -766,6 +779,14 @@ export class FinanceService {
       throw new BadRequestException(`Campus with slug "${dto.branchSlug}" not found`);
     }
 
+    // The form checks this before showing itself; the server must check it too.
+    const eligibility = await this.checkLxlEligibility(dto.submitterEmail, dto.branchSlug);
+    if (!eligibility.eligible) {
+      throw new ForbiddenException(
+        eligibility.reason || 'You are not eligible to raise a requisition for this campus.',
+      );
+    }
+
     // Calculate total amount from cost breakdown
     // Never trust client-side totals: each line is quantity x unit cost.
     for (const item of dto.costBreakdown) item.total = item.quantity * item.unitCost;
@@ -846,8 +867,20 @@ export class FinanceService {
       );
     }
 
+    // The person who raised a requisition cannot act on it through an emailed link either.
+    const tokenOwner = actionToken.recipientMemberId?.toString();
+    const raisedBy = requisition.requestor
+      ? String((requisition.requestor as any)._id ?? requisition.requestor)
+      : '';
+    if (tokenOwner && raisedBy && tokenOwner === raisedBy) {
+      throw new ForbiddenException('You cannot act on a requisition you raised yourself');
+    }
+
     // Mark token as used
-    await this.actionTokenService.markTokenAsUsed(token);
+    const claimed = await this.actionTokenService.markTokenAsUsed(token);
+    if (!claimed) {
+      throw new BadRequestException('Token has already been used');
+    }
 
     // Invalidate all other approval/rejection tokens for this requisition
     await this.actionTokenService.invalidateTokensForRequisition(actionToken.requisitionId);
@@ -896,8 +929,20 @@ export class FinanceService {
       );
     }
 
+    // The person who raised a requisition cannot act on it through an emailed link either.
+    const tokenOwner = actionToken.recipientMemberId?.toString();
+    const raisedBy = requisition.requestor
+      ? String((requisition.requestor as any)._id ?? requisition.requestor)
+      : '';
+    if (tokenOwner && raisedBy && tokenOwner === raisedBy) {
+      throw new ForbiddenException('You cannot act on a requisition you raised yourself');
+    }
+
     // Mark token as used
-    await this.actionTokenService.markTokenAsUsed(token);
+    const claimed = await this.actionTokenService.markTokenAsUsed(token);
+    if (!claimed) {
+      throw new BadRequestException('Token has already been used');
+    }
 
     // Invalidate all other tokens for this requisition
     await this.actionTokenService.invalidateTokensForRequisition(actionToken.requisitionId);
@@ -949,8 +994,20 @@ export class FinanceService {
       );
     }
 
+    // The person who raised a requisition cannot act on it through an emailed link either.
+    const tokenOwner = actionToken.recipientMemberId?.toString();
+    const raisedBy = requisition.requestor
+      ? String((requisition.requestor as any)._id ?? requisition.requestor)
+      : '';
+    if (tokenOwner && raisedBy && tokenOwner === raisedBy) {
+      throw new ForbiddenException('You cannot act on a requisition you raised yourself');
+    }
+
     // Mark token as used
-    await this.actionTokenService.markTokenAsUsed(token);
+    const claimed = await this.actionTokenService.markTokenAsUsed(token);
+    if (!claimed) {
+      throw new BadRequestException('Token has already been used');
+    }
 
     // Invalidate all other tokens for this requisition
     await this.actionTokenService.invalidateTokensForRequisition(actionToken.requisitionId);

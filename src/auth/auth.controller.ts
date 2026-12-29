@@ -36,6 +36,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('register')
   @ApiOperation({ summary: 'Registration disabled - invitation required' })
   @ApiResponse({ status: 403, description: 'Registration is disabled' })
@@ -115,6 +116,7 @@ export class AuthController {
 
   // PASSWORD RESET ENDPOINTS
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('forgot-password')
   @ApiOperation({ summary: 'Request password reset link' })
   @ApiResponse({
@@ -128,6 +130,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Get('verify-reset-token')
   @ApiOperation({ summary: 'Verify password reset token validity' })
   @ApiResponse({ status: 200, description: 'Token is valid' })
@@ -138,6 +141,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('verify-otp')
   @ApiOperation({ summary: 'Verify password reset OTP (deprecated)' })
   @ApiResponse({ status: 200, description: 'OTP verified successfully' })
@@ -148,6 +152,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('reset-password')
   @ApiOperation({ summary: 'Reset password with token from email link' })
   @ApiResponse({ status: 200, description: 'Password reset successfully' })

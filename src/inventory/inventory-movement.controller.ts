@@ -1,3 +1,4 @@
+import { BranchScope, BranchScopeGuard } from '../common/guards/branch-scope.guard';
 import {
   Controller,
   Get,
@@ -36,7 +37,8 @@ import { InventoryMovementValidator } from './validators/inventory-movement.vali
 
 @ApiTags('inventory-movements')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard, BranchScopeGuard)
+@BranchScope('InventoryMovement')
 @UseInterceptors(AuditInterceptor)
 @Controller('inventory/movements')
 export class InventoryMovementController {

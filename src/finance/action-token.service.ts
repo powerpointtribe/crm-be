@@ -32,6 +32,16 @@ export class ActionTokenService {
     return crypto.randomBytes(32).toString('hex');
   }
 
+  /** Only a hash of each token is stored, so a database leak does not expose usable links. */
+  private hashToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
+
+  /** Matches the stored hash, or the raw value for links sent before hashing was introduced. */
+  private tokenFilter(token: string) {
+    return { token: { $in: [this.hashToken(token), token] } };
+  }
+
   /**
    * Create an action token for a requisition
    */
@@ -46,7 +56,7 @@ export class ActionTokenService {
     expiresAt.setHours(expiresAt.getHours() + this.TOKEN_EXPIRY_HOURS);
 
     const actionToken = new this.actionTokenModel({
-      token,
+      token: this.hashToken(token),
       requisitionId: new Types.ObjectId(requisitionId.toString()),
       actionType,
       recipientEmail: recipientEmail.toLowerCase(),
@@ -58,7 +68,10 @@ export class ActionTokenService {
       usedAt: null,
     });
 
-    return actionToken.save();
+    const saved = await actionToken.save();
+    // Callers build the emailed link from this value; the raw token is never written back.
+    saved.token = token;
+    return saved;
   }
 
   /**
@@ -95,7 +108,7 @@ export class ActionTokenService {
       return { valid: false, error: 'Invalid token format' };
     }
 
-    const actionToken = await this.actionTokenModel.findOne({ token });
+    const actionToken = await this.actionTokenModel.findOne(this.tokenFilter(token));
 
     if (!actionToken) {
       return { valid: false, error: 'Token not found' };
@@ -116,8 +129,9 @@ export class ActionTokenService {
    * Mark a token as used
    */
   async markTokenAsUsed(token: string): Promise<ActionTokenDocument | null> {
+    // Only an unused token can be claimed, so two clicks at once cannot both go through.
     return this.actionTokenModel.findOneAndUpdate(
-      { token },
+      { ...this.tokenFilter(token), isUsed: false },
       {
         isUsed: true,
         usedAt: new Date(),
@@ -173,7 +187,7 @@ export class ActionTokenService {
    */
   async getTokenWithRequisition(token: string): Promise<ActionTokenDocument | null> {
     return this.actionTokenModel
-      .findOne({ token })
+      .findOne(this.tokenFilter(token))
       .populate({
         path: 'requisitionId',
         populate: [

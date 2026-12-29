@@ -1,3 +1,4 @@
+import { BranchScope, BranchScopeGuard } from '../common/guards/branch-scope.guard';
 import {
   Controller,
   Get,
@@ -44,7 +45,8 @@ import { ResponseUtil } from '../common/utils/response.util';
 
 @ApiTags('Finance')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard, BranchScopeGuard)
+@BranchScope('Requisition')
 @Controller('finance')
 export class FinanceController {
   private readonly logger = new Logger(FinanceController.name);
@@ -94,6 +96,18 @@ export class FinanceController {
     return permissions;
   }
 
+  /**
+   * Lists can only be asked for another campus by staff who may view all campuses.
+   * Everyone else is pinned to their own campus, whatever the request says.
+   */
+  private async scopeQuery<T extends { branch?: string }>(query: T, user: any): Promise<T> {
+    const ownBranch = this.getBranchId(user);
+    if (!ownBranch || query.branch === ownBranch) return query;
+    const permissions = await this.resolveUserPermissions(user);
+    if (permissions.includes('branches:view-all')) return query;
+    return { ...query, branch: ownBranch };
+  }
+
   // ============== Requisition Endpoints ==============
 
   @Post('requisitions')
@@ -115,7 +129,10 @@ export class FinanceController {
     @Query() query: RequisitionQueryDto,
     @Req() req: any,
   ) {
-    const result = await this.financeService.findAll(query, req.user);
+    const result = await this.financeService.findAll(
+      await this.scopeQuery(query, req.user),
+      req.user,
+    );
     return ResponseUtil.success(result, 'Requisitions retrieved successfully');
   }
 
@@ -137,7 +154,10 @@ export class FinanceController {
     @Query() query: RequisitionQueryDto,
     @Req() req: any,
   ) {
-    const result = await this.financeService.findPendingApproval(query, req.user);
+    const result = await this.financeService.findPendingApproval(
+      await this.scopeQuery(query, req.user),
+      req.user,
+    );
     return ResponseUtil.success(result, 'Pending approvals retrieved successfully');
   }
 
@@ -148,7 +168,10 @@ export class FinanceController {
     @Query() query: RequisitionQueryDto,
     @Req() req: any,
   ) {
-    const result = await this.financeService.findPendingDisbursement(query, req.user);
+    const result = await this.financeService.findPendingDisbursement(
+      await this.scopeQuery(query, req.user),
+      req.user,
+    );
     return ResponseUtil.success(result, 'Pending disbursements retrieved successfully');
   }
 

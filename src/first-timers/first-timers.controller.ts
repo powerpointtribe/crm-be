@@ -1,3 +1,4 @@
+import { BranchScope, BranchScopeGuard } from '../common/guards/branch-scope.guard';
 import {
   Controller,
   Get,
@@ -65,7 +66,8 @@ import { BranchFilterContext } from '../common/services/branch-access.service';
 
 @ApiTags('First Timers')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard, BranchScopeGuard)
+@BranchScope('FirstTimer')
 @UseInterceptors(AuditLogInterceptor)
 @Controller('first-timers')
 export class FirstTimersController {

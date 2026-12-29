@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Inject,
   forwardRef,
   Logger,
@@ -915,11 +916,46 @@ export class MembersService {
       .exec();
   }
 
-  async addRole(memberId: string, roleId: string): Promise<MemberDocument> {
+  /**
+   * A person can only hand out, or take away, roles at or below their own level,
+   * and only on members who are not above them.
+   */
+  private async assertCanManageRole(
+    actor: any,
+    member: MemberDocument,
+    roleIds: Array<string | Types.ObjectId>,
+  ): Promise<void> {
+    if (!actor) return;
+    const ids = (list: any[]) =>
+      (list || []).filter(Boolean).map((r: any) => String(r._id ?? r));
+    const actorRoleIds = ids([actor.role, ...(actor.additionalRoles || [])]);
+    const memberRoleIds = ids([member.role, ...(member.additionalRoles || [])]);
+    const wanted = ids(roleIds);
+    const roles = await this.memberModel.db
+      .model('Role')
+      .find({ _id: { $in: [...actorRoleIds, ...memberRoleIds, ...wanted] } })
+      .select('level')
+      .lean();
+    const levelOf = new Map(roles.map((r: any) => [String(r._id), r.level ?? 0]));
+    const top = (list: string[]) => Math.max(0, ...list.map((id) => levelOf.get(id) ?? 0));
+    const actorLevel = top(actorRoleIds);
+    if (top(wanted) > actorLevel) {
+      throw new ForbiddenException('You cannot assign a role above your own level');
+    }
+    if (top(memberRoleIds) > actorLevel) {
+      throw new ForbiddenException('You cannot change the roles of someone above your own level');
+    }
+  }
+
+  async addRole(memberId: string, roleId: string, actor?: any): Promise<MemberDocument> {
     const member = await this.memberModel.findById(memberId);
     if (!member) {
       throw new NotFoundException('Member not found');
     }
+    if (!Types.ObjectId.isValid(roleId)) {
+      throw new BadRequestException('Invalid role ID');
+    }
+    await this.assertCanManageRole(actor, member, [roleId]);
 
     const roleObjectId = new Types.ObjectId(roleId);
 
@@ -943,10 +979,13 @@ export class MembersService {
     return updated;
   }
 
-  async removeRole(memberId: string, roleId: string): Promise<MemberDocument> {
+  async removeRole(memberId: string, roleId: string, actor?: any): Promise<MemberDocument> {
     const member = await this.memberModel.findById(memberId);
     if (!member) {
       throw new NotFoundException('Member not found');
+    }
+    if (Types.ObjectId.isValid(roleId)) {
+      await this.assertCanManageRole(actor, member, [roleId]);
     }
 
     member.additionalRoles = (member.additionalRoles || []).filter(
@@ -2063,7 +2102,7 @@ export class MembersService {
    * Assign a single role to a member (NEW PERMISSION SYSTEM)
    * Also updates the member's membershipStatus based on the role's membershipStatusTag
    */
-  async assignRole(memberId: string, roleId: string): Promise<MemberDocument> {
+  async assignRole(memberId: string, roleId: string, actor?: any): Promise<MemberDocument> {
     if (!Types.ObjectId.isValid(memberId)) {
       throw new BadRequestException('Invalid member ID');
     }
@@ -2077,6 +2116,8 @@ export class MembersService {
     if (!member) {
       throw new NotFoundException(`Member with ID ${memberId} not found`);
     }
+
+    await this.assertCanManageRole(actor, member, [roleId]);
 
     // Fetch the role to check for membershipStatusTag
     const role = await this.rolesService.findById(roleId, false);
@@ -2780,6 +2821,12 @@ export class MembersService {
     for (const field of directFields) {
       if (submission[field]) updateFields[field] = submission[field];
     }
+    // The submission form is public, and the email is what a member signs in and resets
+    // their password with. It is only filled in when the member has no real email yet;
+    // changing an existing one is done by staff on the member's record.
+    const currentEmail = (member.email || '').toLowerCase();
+    const hasRealEmail = !!currentEmail && !currentEmail.endsWith('@placeholder.com');
+    if (hasRealEmail) delete updateFields.email;
     if (submission.interests?.length) updateFields.interests = submission.interests;
     if (submission.skills?.length) updateFields.skills = submission.skills;
 

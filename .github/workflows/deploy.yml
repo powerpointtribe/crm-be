@@ -17,13 +17,18 @@ jobs:
         with:
           node-version: '20'
 
-      # Install everything (dev deps needed for the build), compile,
-      # then strip dev deps so only runtime node_modules ships.
+      # Install everything (dev deps needed for the build and tests) and compile.
       - name: Install & build
         run: |
           npm ci
           npm run build
-          npm prune --omit=dev
+
+      # A failing test stops the deploy before anything reaches the server.
+      - name: Test
+        run: npm test
+
+      - name: Strip dev dependencies
+        run: npm prune --omit=dev
 
       - name: Set up SSH
         run: |
