@@ -296,6 +296,9 @@ async function main() {
       role: t.role,
       membershipStatus: t.membershipStatus,
       systemRoles: ['member'],
+      // Only these two show in member lists and can be given first-timers to follow up;
+      // the other testers are sign-in accounts only.
+      accountType: ['gis.superadmin@test.local', 'gis.gia-lead@test.local'].includes(t.email) ? 'member' : 'operational',
       district: t.district,
       unit: t.unit,
       branch: t.branch,

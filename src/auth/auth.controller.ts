@@ -35,6 +35,27 @@ export class AuthController {
     return ResponseUtil.success(result, 'Login was successfully done');
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('gis-preview/ticket')
+  @ApiOperation({ summary: 'One-minute ticket that lets a tester open the GIS preview' })
+  gisPreviewTicket(@CurrentUser() user: any) {
+    return ResponseUtil.success(this.authService.issueGisPreviewTicket(user), 'Ticket issued');
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('gis-preview/exchange')
+  @ApiOperation({ summary: 'GIS preview server only: swap a ticket for a preview session' })
+  async gisPreviewExchange(@Body('ticket') ticket: string) {
+    if (typeof ticket !== 'string' || ticket.length > 2000) {
+      throw new ForbiddenException();
+    }
+    const result = await this.authService.exchangeGisPreviewTicket(ticket);
+    return ResponseUtil.success(result, 'Login was successfully done');
+  }
+
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('register')

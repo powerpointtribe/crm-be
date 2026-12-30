@@ -50,7 +50,9 @@ jobs:
             package.json package-lock.json ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/home/ubuntu/app/
 
       # reload if already running, otherwise start fresh (first deploy).
+      # The GIS preview server runs the same build, so it is reloaded too when it exists
+      # (without --update-env, so it keeps its own test database settings).
       - name: Restart app
         run: |
           ssh -i ~/.ssh/deploy_key ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} \
-            "cd /home/ubuntu/app && (pm2 reload crm-be --update-env || pm2 start dist/main.js --name crm-be) && pm2 save"
+            "cd /home/ubuntu/app && (pm2 reload crm-be --update-env || pm2 start dist/main.js --name crm-be) && (pm2 describe crm-be-gis-test > /dev/null 2>&1 && pm2 reload crm-be-gis-test || true) && pm2 save"
