@@ -4,8 +4,10 @@ import {
   ConflictException,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { MembersService } from '../members/members.service';
@@ -27,6 +29,31 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { UserInvitation, UserInvitationDocument, InvitationStatus } from '../user-invitations/schemas/user-invitation.schema';
 import { generateDefaultPassword } from '../common/utils/password-generator';
+
+const GIS_PREVIEW_PURPOSE = 'gis-preview';
+
+/**
+ * Who may open the GIS preview, and the sample account each one becomes there.
+ * Keyed by the SHA-256 of the tester's sign-in email so no staff addresses sit in the code.
+ */
+const GIS_PREVIEW_TESTERS: Record<string, string> = {
+  '10d1d8f12f1873fbed70e63fe8bcfea2a9ac1f50c253d1bcf0c8e2e5c16bfe29': 'gis.superadmin@test.local',
+  ed312d058267bcabda123e0e4e8a62e92395691bd40b4022c1fbcddbafb028fd: 'gis.gia-lead@test.local',
+  aabdb8f6ac9475713263aad59e82de956b750c2de397024c0d76d03b40215262: 'gis.hobz-lead@test.local',
+  a9a9dc4afd72990b1705beb05a3d64ef998bffd026c21717461e7fc2ca514f77: 'gis.admin@test.local',
+  '7f5a72b30115268a15d8c045ab93b2e5e1adf21b68be0aa9c9c2733939772c80': 'gis.dir-discipleship@test.local',
+  a1cf6a088d6dc37fb0c6e4d9c3a069cde90214e1dd516dccce6376478211f5e4: 'gis.dir-missions@test.local',
+  '3617b1d29300d542cfa5c4970e172df049f703df6657f73622344c2446cde7c8': 'gis.district-pastor@test.local',
+};
+
+function gisTesterKey(email?: string) {
+  return email ? createHash('sha256').update(email.trim().toLowerCase()).digest('hex') : null;
+}
+
+/** True only on the server that runs against the GIS sample database. */
+function isGisPreviewServer() {
+  return process.env.GIS_PREVIEW === 'true' || process.env.DATABASE_NAME === 'gis_test_data';
+}
 
 @Injectable()
 export class AuthService {
@@ -118,6 +145,15 @@ export class AuthService {
       requirePasswordChange = true;
     }
 
+    return this.issueSession(member, isFirstLogin, requirePasswordChange);
+  }
+
+  /** Builds the signed-in session (token, permissions, profile) for a member who has already been verified. */
+  private async issueSession(
+    member: MemberDocument,
+    isFirstLogin: boolean,
+    requirePasswordChange: boolean,
+  ) {
     // Update last login
     await this.membersService.updateLastLogin(member._id.toString());
 
@@ -190,6 +226,52 @@ export class AuthService {
         lastVisitedRoute: member.lastVisitedRoute || null,
       },
     };
+  }
+
+  // ─── GIS preview (test environment) sign-in ──────────────────────────
+  //
+  // Testers switch from the live CRM into the GIS preview without typing a
+  // password. The live server gives a signed-in tester a one-minute ticket;
+  // the preview server (same code, same JWT secret, its own test database)
+  // swaps that ticket for a session as the tester's sample account.
+
+  /** Live server: a short-lived ticket for a signed-in tester. */
+  issueGisPreviewTicket(member: { email?: string }) {
+    const tester = gisTesterKey(member?.email);
+    if (!tester || !GIS_PREVIEW_TESTERS[tester]) {
+      throw new ForbiddenException('The GIS preview is not open to this account.');
+    }
+    return {
+      ticket: this.jwtService.sign(
+        { purpose: GIS_PREVIEW_PURPOSE, tester },
+        { expiresIn: '60s' },
+      ),
+    };
+  }
+
+  /** Preview server only: swap a ticket for a session as the tester's sample account. */
+  async exchangeGisPreviewTicket(ticket: string) {
+    if (!isGisPreviewServer()) {
+      throw new NotFoundException();
+    }
+    let payload: { purpose?: string; tester?: string };
+    try {
+      payload = this.jwtService.verify(ticket);
+    } catch {
+      throw new UnauthorizedException('This preview link has expired. Please try again.');
+    }
+    const testEmail =
+      payload?.purpose === GIS_PREVIEW_PURPOSE && typeof payload.tester === 'string'
+        ? GIS_PREVIEW_TESTERS[payload.tester]
+        : undefined;
+    if (!testEmail) {
+      throw new UnauthorizedException('This preview link is not valid.');
+    }
+    const member = await this.membersService.findByEmail(testEmail);
+    if (!member || !member.isActive) {
+      throw new UnauthorizedException('The preview account is not available.');
+    }
+    return this.issueSession(member, false, false);
   }
 
   async register(registerDto: CreateMemberDto) {
