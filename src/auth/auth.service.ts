@@ -70,6 +70,13 @@ export class AuthService {
   ) {}
 
   async login(loginDto: LoginDto) {
+    // The preview server has no password sign-in: testers come in from the live CRM with a ticket.
+    if (isGisPreviewServer()) {
+      throw new UnauthorizedException(
+        'Password sign-in is turned off for the preview. Open it from the CRM dashboard.',
+      );
+    }
+
     const { email, password } = loginDto;
 
     // Find member by email (replaces user lookup)

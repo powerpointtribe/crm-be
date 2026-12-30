@@ -15,7 +15,9 @@ if (!SRC_URI) {
 }
 const SRC_DB = 'church_management_system';
 const TGT_DB = 'gis_test_data';
-const PASSWORD = 'GisTest2026!';
+// Nobody signs in to the preview with a password (testers switch in from the live CRM),
+// so every run sets a random one that is never shown.
+const PASSWORD = require('crypto').randomBytes(24).toString('hex');
 
 // ──────────── helpers ────────────
 const oid = () => new ObjectId();
@@ -550,7 +552,7 @@ async function main() {
   console.log(`  Attendance records: ${attendances.length}`);
   console.log(`  First-timers: ${firstTimers.length} (across 3 Sundays)`);
   console.log(`  Cohorts: 0 (clean slate)`);
-  console.log(`  Password (all accounts): ${PASSWORD}`);
+  console.log('  Password sign-in: off (testers open the preview from the live CRM dashboard)');
   console.log('');
   console.log('  TESTER LOGINS:');
   console.log('  ┌──────────────────────────────┬──────────────────────────────────────┬────────────────────┐');
