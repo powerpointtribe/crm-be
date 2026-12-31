@@ -164,102 +164,107 @@ POST /api/v1/auth/login
 }
 ```
 
-### Permission System (RBAC)
+### Permission System (role-based only)
 
-**Permission Format**: `module:action`
+**The rule:** access is decided by permissions held through roles, and by nothing
+else. Never write code that checks `membershipStatus` (LXL, PASTOR, ...) or
+`systemRoles` to decide what someone may see or do. When a feature should be
+open to "all LXL members", create a permission for the feature (if none exists)
+and add it to the role those people hold. Who gets what is data, not code.
 
-Examples:
-- `members:view` - View members
-- `members:create` - Create members
-- `first-timers:assign` - Assign first-timers for follow-up
-- `finance:approve` - Approve requisitions
-- `attendance:record` - ✨ Record attendance
+**Permission format**: `module:action` — e.g. `members:view`, `members:view-all`,
+`my-group:view`, `finance:raise-requisition`, `workforce-rating:rate`.
 
-**Defining Permissions**:
+**How a member's permissions are resolved** (`PermissionGuard.resolveUserPermissions`):
+the permissions of their main role (`member.role`) plus those of every role in
+`member.additionalRoles`. Membership status contributes nothing.
+
+**Defining a permission**:
 
 ```typescript
-// In src/feature/permissions/index.ts
+// src/feature/permissions/index.ts
 export enum FeaturePermission {
-  VIEW_FEATURE = 'feature:view',
-  CREATE_FEATURE = 'feature:create',
-  // ...
+  VIEW = 'feature:view',
+  VIEW_ALL = 'feature:view-all', // beyond your own group/campus
 }
+export const FeaturePermissionMetadata = {
+  [FeaturePermission.VIEW]: { path: '/feature', method: 'GET', description: 'View feature' },
+};
 ```
 
-**Using in Controllers**:
+Register the enum in `src/roles/constants/permissions.constant.ts`. On startup
+`AutoInitService` discovers permissions used in decorators, creates any that are
+missing, and refreshes the Super Admin role.
+
+**Using in controllers** (decorators live in `src/roles/decorators/require-permission.decorator.ts`):
 
 ```typescript
-import { RequirePermission } from '@/common/decorators/permission.decorator';
-
 @Get()
-@RequirePermission('feature:view')
+@RequirePermission(FeaturePermission.VIEW)
 findAll() { }
 
-// For multiple permissions (any)
-@RequireAnyPermission(['feature:view', 'feature:manage'])
-findAll() { }
+// any one of several (varargs, not an array)
+@RequireAnyPermission(MyGroupPermission.VIEW, WorkforceRatingPermission.VIEW)
+myGroups() { }
 
-// For multiple permissions (all required)
-@RequireAllPermissions(['feature:create', 'feature:approve'])
+// all required
+@RequireAllPermissions('feature:create', 'feature:approve')
 createAndApprove() { }
 ```
 
-### Role Hierarchy
+**Scoping inside a handler** is also by permission. Example: the members list
+shows everyone to holders of `members:view-all`; everyone else is limited to the
+groups they lead. If one permission would open both "my own" and "everyone's"
+data, split it (`workforce-rating:view` vs `workforce-rating:view-all`).
 
-Roles have numeric levels (higher = more power):
+**Granting**: add the permission to a role (`POST /roles/:id/permissions/add`
+with `permissionIds`), or give a member a role (`PATCH /members/:id/assign-role`
+for the main role, `POST /members/:id/roles` for an extra one). Do not attach
+permissions to individuals.
 
-1. **Super Admin** (100) - Full system access
-2. **Admin** (90) - Administrative access
-3. **Senior Pastor** (80) - Church-wide oversight
-4. **Campus Pastor** (70) - Campus-level management
-5. **District Pastor** (50) - District management
-6. **Unit Head** (40) - Unit leadership
-7. **Member** (10) - Basic member access
+### Roles
 
-### Membership-Based Permissions
+- **System roles**: Super Admin (wildcard `*`, minus the exclusions in
+  `DEFAULT_ROLES` — it deliberately does not approve or disburse finance
+  requisitions and so receives none of those emails), Admin.
+- **Status roles**: one role per leadership status, with `slug` equal to the
+  status (`lxl`, `director`, `pastor`, `campus-pastor`, `senior-pastor`) and
+  `membershipStatusTag` set to it. These carry what that level may do.
+- **Functional roles**: Finance Approver, Finance Disburser, Requisition Raiser,
+  etc. Finance approve/disburse live only on these (and Senior Pastor approves).
 
-Members automatically get permissions based on `membershipStatus`:
+### Membership status and roles
 
-- **MEMBER** → Basic member permissions
-- **DC** (Discipleship Class) → DC permissions
-- **LXL** (Leadership Exchange Lab) → LXL + unit leadership eligibility
-- **DIRECTOR** → Ministry director permissions
-- **PASTOR** → Pastoral permissions
-- **CAMPUS_PASTOR** → Campus pastor permissions
-- **SENIOR_PASTOR** → Senior pastor permissions
+`membershipStatus` (MEMBER, DC, LXL, DIRECTOR, PASTOR, CAMPUS_PASTOR,
+SENIOR_PASTOR, LEFT, RELOCATED) describes where a member is in the church. It
+grants nothing by itself. Members are "called into" LXL, never "promoted".
+
+Roles follow status automatically through a hook on the Member schema
+(`src/members/schemas/status-role-sync.ts`), which runs on every write that
+changes status (save, updateOne, updateMany, findOneAndUpdate, insertMany):
+
+- **Moving up**: the member is given the role for the new status (as main role
+  if they have none, otherwise as an additional role) and keeps what they had.
+- **Stepping down** (including LEFT / RELOCATED): the status roles of every
+  level above the new status are removed. Functional roles are never touched.
+
+The `membershipStatus` comparisons that remain in `groups.service`,
+`members.service` and `service-attendance` are lifecycle and reporting rules
+(e.g. joining a unit makes a MEMBER a DC), not access checks. Keep it that way.
 
 ### Guards & Decorators
 
 **Guards**:
 - `JwtAuthGuard` - Validates JWT token
-- `PermissionGuard` - Checks required permissions
+- `PermissionGuard` - Checks required permissions (main + additional roles)
 - `ThrottlerGuard` - Rate limiting (100 req/min)
 
 **Decorators**:
 - `@Public()` - Bypass authentication
 - `@RequirePermission('module:action')` - Single permission
-- `@RequireAnyPermission([...])` - Any one permission
-- `@RequireAllPermissions([...])` - All permissions required
+- `@RequireAnyPermission(a, b)` - Any one permission
+- `@RequireAllPermissions(a, b)` - All permissions required
 - `@CurrentUser()` - Inject current user
-
-**Example Controller**:
-
-```typescript
-@Controller('features')
-@UseGuards(JwtAuthGuard, PermissionGuard)
-export class FeaturesController {
-  @Get()
-  @RequirePermission('feature:view')
-  findAll(@CurrentUser() user: any) {
-    // user.sub = user ID
-    // user.email = user email
-  }
-
-  @Post()
-  @Public() // No auth required
-  createPublic() { }
-}
-```
 
 ---
 
@@ -629,11 +634,11 @@ export class MyService {
 
 ### Access Levels
 
-- **GLOBAL**: Super admin sees all branches
-- **BRANCH**: Campus pastor sees their branch
-- **DISTRICT**: District pastor sees their district
-- **UNIT**: Unit head sees their unit
-- **SELF**: Member sees only their data
+Which campuses a user sees is decided by permission: holders of
+`branches:view-all` see every campus; everyone else is limited to their own
+(`BranchAccessService.applyBranchFilter` with the user's permissions). Within a
+campus, `members:view-all` shows every member; without it a leader sees only
+the groups they lead.
 
 ---
 
@@ -914,7 +919,7 @@ import { FeatureNameModule } from './feature-name/feature-name.module';
 export class AppModule {}
 ```
 
-7. **Add permissions to global constant** (`src/common/constants/permissions.constant.ts`)
+7. **Register the permissions** in `src/roles/constants/permissions.constant.ts`, then add them to the roles that should have them (never gate on membership status)
 
 ---
 
@@ -1180,6 +1185,6 @@ All three modules are **production-ready** with:
 
 ---
 
-**Last Updated**: December 25, 2026
+**Last Updated**: December 31, 2026
 **Version**: 1.0.0
 **Maintainer**: Development Team
