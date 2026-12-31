@@ -485,9 +485,8 @@ export class AuthService {
       accessibleModules = [...new Set(accessibleModules)];
     }
 
-    // Determine if member is a leader based on membershipStatus
-    const leaderStatuses = [MembershipStatus.PASTOR, MembershipStatus.SENIOR_PASTOR, MembershipStatus.DIRECTOR];
-    const isLeader = leaderStatuses.includes(member.membershipStatus) ||
+    // A leader is someone whose roles let them open My Group
+    const isLeader = permissions.includes('my-group:view') ||
       member.systemRoles?.includes(UserRole.ADMIN) ||
       member.systemRoles?.includes(UserRole.SUPER_ADMIN);
 

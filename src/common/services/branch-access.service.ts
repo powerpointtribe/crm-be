@@ -63,7 +63,8 @@ export interface BranchAccessResult {
 export interface UserAccessContext {
   _id: string | Types.ObjectId;
   systemRoles?: UserRole[];
-  membershipStatus?: string;
+  /** Permission names from the user's roles */
+  permissions?: string[];
   branch?: string | Types.ObjectId;
   district?: string | Types.ObjectId;
   unit?: string | Types.ObjectId;
@@ -95,8 +96,8 @@ export class BranchAccessService {
       return AccessScope.DISTRICT;
     }
 
-    // Check membership status for leadership levels
-    if (user.membershipStatus === 'PASTOR' || user.membershipStatus === 'DIRECTOR') {
+    // District oversight comes from a permission on the user's role
+    if (user.permissions?.includes('members:view-district')) {
       return AccessScope.DISTRICT;
     }
 
