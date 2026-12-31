@@ -13,6 +13,7 @@ import * as bcrypt from 'bcryptjs';
 import { MembersService } from '../members/members.service';
 import { AccessControlService } from '../common/services/access-control.service';
 import { UserPermissionsService } from '../roles/services/user-permissions.service';
+import { getPermissionsForMembershipStatus } from '../roles/constants/membership-permissions.constant';
 import { EmailProvider } from '../notifications/providers/email.provider';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -202,6 +203,14 @@ export class AuthService {
       accessibleModules = [...new Set(accessibleModules)];
     }
 
+    // What the member's status grants (every LXL, for instance), exactly as the
+    // permission guard grants it, so the app shows what the API will allow.
+    ({ permissions, accessibleModules } = withMembershipPermissions(
+      member.membershipStatus,
+      permissions,
+      accessibleModules,
+    ));
+
     // Create JWT payload - minimal for smaller token size
     // Only sub (user ID) and role ID needed - permissions looked up from DB
     const payload = {
@@ -388,6 +397,14 @@ export class AuthService {
       accessibleModules = [...new Set(accessibleModules)];
     }
 
+    // What the member's status grants (every LXL, for instance), exactly as the
+    // permission guard grants it, so the app shows what the API will allow.
+    ({ permissions, accessibleModules } = withMembershipPermissions(
+      member.membershipStatus,
+      permissions,
+      accessibleModules,
+    ));
+
     return {
       ...member.toObject(),
       role: roleInfo,
@@ -484,6 +501,14 @@ export class AuthService {
       permissions = [...new Set(permissions)];
       accessibleModules = [...new Set(accessibleModules)];
     }
+
+    // What the member's status grants (every LXL, for instance), exactly as the
+    // permission guard grants it, so the app shows what the API will allow.
+    ({ permissions, accessibleModules } = withMembershipPermissions(
+      member.membershipStatus,
+      permissions,
+      accessibleModules,
+    ));
 
     // Determine if member is a leader based on membershipStatus
     const leaderStatuses = [MembershipStatus.PASTOR, MembershipStatus.SENIOR_PASTOR, MembershipStatus.DIRECTOR];
@@ -691,4 +716,19 @@ export class AuthService {
       message: 'Password changed successfully',
     };
   }
+}
+
+/** Adds the permissions (and their modules) that come with a membership status. */
+export function withMembershipPermissions(
+  membershipStatus: string | undefined,
+  permissions: string[],
+  accessibleModules: string[],
+) {
+  const granted = getPermissionsForMembershipStatus(membershipStatus ?? '');
+  return {
+    permissions: [...new Set([...permissions, ...granted])],
+    accessibleModules: [
+      ...new Set([...accessibleModules, ...granted.map((p) => p.split(':')[0])]),
+    ],
+  };
 }
