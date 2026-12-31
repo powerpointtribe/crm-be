@@ -8,6 +8,10 @@ import {
   PERMISSION_KEY,
   PERMISSIONS_KEY,
 } from '../decorators/require-permission.decorator';
+import {
+  SUPER_ADMIN_ROLE,
+  wildcardRoleAllows,
+} from '../constants/default-roles.constant';
 import { IS_PUBLIC_KEY } from '../../auth/decorators/public.decorator';
 import { PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
 import { RequestMethod } from '@nestjs/common';
@@ -422,7 +426,11 @@ export class EndpointDiscoveryService {
    */
   async updateSuperAdminPermissions(): Promise<void> {
     const allPermissions = await this.permissionModel.find({ isActive: true }).limit(5000).lean();
-    const permissionIds = allPermissions.map((p) => p._id);
+    // Everything except what the role is told not to hold (finance approvals and
+    // disbursements, which would otherwise email the Super Admin on every request).
+    const permissionIds = allPermissions
+      .filter((p) => wildcardRoleAllows(SUPER_ADMIN_ROLE, p.name))
+      .map((p) => p._id);
 
     const result = await this.roleModel.updateOne(
       { slug: 'super-admin' },
