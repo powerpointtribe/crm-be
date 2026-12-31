@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import {
   WorkersTrainingStatus,
   AttendanceStatus,
@@ -16,7 +16,7 @@ export type WorkerTraineeDocument = WorkerTrainee &
   collection: 'worker_trainees',
 })
 export class WorkerTrainee {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', index: true })
   branch?: Types.ObjectId;
 
   /**
@@ -24,7 +24,7 @@ export class WorkerTrainee {
    * it carries `applicant` instead, and staff link a member later.
    */
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
     required(this: WorkerTrainee) {
       return !this.applicant;
@@ -49,7 +49,7 @@ export class WorkerTrainee {
     phone: string;
   };
 
-  @Prop({ type: Types.ObjectId, ref: 'Cohort', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Cohort', required: true })
   cohort: Types.ObjectId;
 
   @Prop({
@@ -93,7 +93,7 @@ export class WorkerTrainee {
 
   @Prop([
     {
-      sessionId: { type: Types.ObjectId, required: true },
+      sessionId: { type: MongooseSchema.Types.ObjectId, required: true },
       sessionDate: { type: Date, required: true },
       status: {
         type: String,
@@ -103,7 +103,7 @@ export class WorkerTrainee {
       checkinTime: Date,
       checkoutTime: Date,
       notes: String,
-      markedBy: { type: Types.ObjectId, ref: 'Member' },
+      markedBy: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
     },
   ])
   attendanceRecords: Array<{
@@ -119,7 +119,7 @@ export class WorkerTrainee {
   // Assignment and grading
   @Prop([
     {
-      assignmentId: { type: Types.ObjectId, required: true },
+      assignmentId: { type: MongooseSchema.Types.ObjectId, required: true },
       title: { type: String, required: true },
       status: {
         type: String,
@@ -134,7 +134,7 @@ export class WorkerTrainee {
       feedback: String,
       attempts: { type: Number, default: 0 },
       isLateSubmission: { type: Boolean, default: false },
-      gradedBy: { type: Types.ObjectId, ref: 'Member' },
+      gradedBy: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
     },
   ])
   assignments: Array<{
@@ -173,16 +173,16 @@ export class WorkerTrainee {
   };
 
   // Mentor and supervision
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   assignedMentor?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   supervisor?: Types.ObjectId;
 
   @Prop([
     {
       date: { type: Date, required: true },
-      mentor: { type: Types.ObjectId, ref: 'Member', required: true },
+      mentor: { type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true },
       type: { type: String, required: true }, // e.g., 'one-on-one', 'group', 'performance review'
       duration: Number, // in minutes
       topics: [String],
@@ -206,7 +206,7 @@ export class WorkerTrainee {
   @Prop([
     {
       date: { type: Date, required: true },
-      evaluator: { type: Types.ObjectId, ref: 'Member', required: true },
+      evaluator: { type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true },
       type: { type: String, required: true }, // e.g., 'mid-term', 'final', 'performance'
       scores: {
         technical: Number,
@@ -245,13 +245,13 @@ export class WorkerTrainee {
   })
   outcome?: TrainingOutcome;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   assignedUnit?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   assignedDistrict?: Types.ObjectId;
 
-  @Prop([{ type: Types.ObjectId, ref: 'Group' }])
+  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'Group' }])
   assignedMinistries?: Types.ObjectId[];
 
   @Prop({ type: String })
@@ -260,7 +260,7 @@ export class WorkerTrainee {
   @Prop({ type: Date })
   placementDate?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   placementApprovedBy?: Types.ObjectId;
 
   // Administrative
@@ -293,7 +293,7 @@ export class WorkerTrainee {
 
   /** Who enrolled the trainee; unset for public-form enrolments. */
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
     required(this: WorkerTrainee) {
       return !this.applicant;
@@ -301,7 +301,7 @@ export class WorkerTrainee {
   })
   enrolledBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 
   @Prop({ type: Date, default: Date.now })

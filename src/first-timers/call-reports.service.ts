@@ -12,6 +12,7 @@ import { FirstTimer, FirstTimerDocument } from './schemas/first-timer.schema';
 import { CreateCallReportDto } from './dto/create-call-report.dto';
 import { QueueService } from '../queue/queue.service';
 import { Member, MemberDocument } from '../members/schemas/member.schema';
+import { toObjectId, blankIdsToNull } from '../common/utils/object-id.util';
 
 @Injectable()
 export class CallReportsService {
@@ -226,7 +227,7 @@ export class CallReportsService {
       .findByIdAndUpdate(
         id,
         {
-          ...updateData,
+          ...blankIdsToNull({ ...updateData }, ['callMadeBy']),
           callDate: updateData.callDate
             ? new Date(updateData.callDate)
             : callReport.callDate,
@@ -962,7 +963,8 @@ export class CallReportsService {
 
     if (status) filter.status = status;
     if (contactMethod) filter.contactMethod = contactMethod;
-    if (callMadeBy) filter.callMadeBy = callMadeBy;
+    // Used in an aggregation, which does not convert ids by itself.
+    if (callMadeBy) filter.callMadeBy = toObjectId(callMadeBy);
 
     if (fromDate || toDate) {
       filter.callDate = {};

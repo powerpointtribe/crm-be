@@ -1,11 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type GcWeeklyOrderDocument = GcWeeklyOrder & Document & { _id: Types.ObjectId };
 
 @Schema({ timestamps: true, versionKey: false, collection: 'gc_weekly_orders' })
 export class GcWeeklyOrder {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
   @Prop({ type: Date, required: true })
@@ -20,7 +20,7 @@ export class GcWeeklyOrder {
   @Prop({ type: Number, default: 0, min: 0 })
   transferReceived: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 }
 

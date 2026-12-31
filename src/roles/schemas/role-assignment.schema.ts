@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type RoleAssignmentDocument = RoleAssignment & Document;
 
@@ -21,10 +21,10 @@ export enum ScopeType {
 
 @Schema({ timestamps: true })
 export class RoleAssignment {
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true, index: true })
   member: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Role', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Role', required: true, index: true })
   role: Types.ObjectId;
 
   @Prop({
@@ -37,7 +37,7 @@ export class RoleAssignment {
 
   // The entity ID this assignment is scoped to (branch, district, unit, or group)
   // Required when scopeType is not 'global'
-  @Prop({ type: Types.ObjectId, refPath: 'scopeRefModel' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, refPath: 'scopeRefModel' })
   scopeId?: Types.ObjectId;
 
   // Dynamic ref model based on scopeType
@@ -49,10 +49,10 @@ export class RoleAssignment {
 
   // For users who can access multiple entities at the same scope level
   // e.g., Assistant Pastor assigned to multiple districts
-  @Prop({ type: [Types.ObjectId], default: [] })
+  @Prop({ type: [MongooseSchema.Types.ObjectId], default: [] })
   additionalScopeIds: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   assignedBy?: Types.ObjectId;
 
   @Prop({ type: Date, default: Date.now })

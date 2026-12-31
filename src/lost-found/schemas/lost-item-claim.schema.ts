@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type LostItemClaimDocument = LostItemClaim &
   Document & { _id: Types.ObjectId };
@@ -17,7 +17,7 @@ export enum ClaimStatus {
   collection: 'web_lost_item_claims',
 })
 export class LostItemClaim {
-  @Prop({ type: Types.ObjectId, ref: 'LostItem', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'LostItem', required: true })
   lostItem: Types.ObjectId;
 
   @Prop({
@@ -36,7 +36,7 @@ export class LostItemClaim {
   })
   status: ClaimStatus;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   reviewedBy?: Types.ObjectId;
 
   @Prop({ type: Date })

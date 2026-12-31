@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type ServiceReportDocument = ServiceReport & Document;
 
@@ -16,7 +16,7 @@ export enum ServiceTag {
 
 @Schema({ timestamps: true })
 export class ServiceReport {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
   @Prop({ required: true })
@@ -50,7 +50,7 @@ export class ServiceReport {
   @Prop({ default: false })
   headcountOnly: boolean;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   reportedBy: Types.ObjectId;
 
   @Prop({ trim: true })

@@ -1,11 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type GcSalesEntryDocument = GcSalesEntry & Document & { _id: Types.ObjectId };
 
 @Schema({ timestamps: true, versionKey: false, collection: 'gc_sales_entries' })
 export class GcSalesEntry {
-  @Prop({ type: Types.ObjectId, ref: 'GcOrderItem', required: true, unique: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'GcOrderItem', required: true, unique: true })
   orderItem: Types.ObjectId;
 
   @Prop({ type: Number, required: true, min: 0 })

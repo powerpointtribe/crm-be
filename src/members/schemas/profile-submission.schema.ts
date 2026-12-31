@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type ProfileSubmissionDocument = ProfileSubmission & Document;
 
@@ -133,16 +133,16 @@ export class ProfileSubmission {
     tiktok?: string;
   };
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   memberId: Types.ObjectId;
 
   @Prop({ type: String, enum: SubmissionStatus, default: SubmissionStatus.PENDING })
   status: SubmissionStatus;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   matchedMember: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   processedBy: Types.ObjectId;
 
   @Prop()

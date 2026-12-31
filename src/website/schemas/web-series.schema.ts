@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import { PublishStatus } from './publishing';
 
 export type WebSeriesDocument = WebSeries & Document & { _id: Types.ObjectId };
@@ -42,10 +42,10 @@ export class WebSeries {
   @Prop({ type: Date, default: null })
   publishAt?: Date | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 

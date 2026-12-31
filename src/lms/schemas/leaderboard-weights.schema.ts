@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type LeaderboardWeightsDocument = LeaderboardWeights &
   Document & { _id: Types.ObjectId };
@@ -11,7 +11,7 @@ export type LeaderboardWeightsDocument = LeaderboardWeights &
 @Schema({ timestamps: true, versionKey: false })
 export class LeaderboardWeights {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Event',
     required: true,
     unique: true,

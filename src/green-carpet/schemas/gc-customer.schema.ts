@@ -1,11 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type GcCustomerDocument = GcCustomer & Document & { _id: Types.ObjectId };
 
 @Schema({ timestamps: true, versionKey: false, collection: 'gc_customers' })
 export class GcCustomer {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
@@ -23,7 +23,7 @@ export class GcCustomer {
   @Prop({ type: String })
   notes?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 }
 

@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type BranchDocument = Branch & Document;
 
@@ -64,7 +64,7 @@ export class Branch {
         default: [],
       },
       order: { type: Number, default: 0 },
-      pastor: { type: Types.ObjectId, ref: 'WebPastor', default: null },
+      pastor: { type: MongooseSchema.Types.ObjectId, ref: 'WebPastor', default: null },
     },
     default: { showOnWebsite: false, serviceTimes: [], order: 0 },
   })

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { UserRole } from '../enums/user-roles.enums';
+import { idOf } from '../utils/object-id.util';
 
 export interface AccessControlContext {
   user: any;
@@ -72,7 +73,7 @@ export class PermissionService {
 
     // Unit-level access
     if (user.unit) {
-      const unitId = user.unit.toString();
+      const unitId = idOf(user.unit);
 
       // If resource has a specific unit, check if it matches
       if (resourceUnitId) {
@@ -123,7 +124,7 @@ export class PermissionService {
     // Unit-level access
     if (user.unit) {
       return {
-        unitId: user.unit.toString(),
+        unitId: idOf(user.unit),
       };
     }
 
@@ -286,7 +287,7 @@ export class PermissionService {
 
     // Unit leaders can only transfer from their unit
     if (user.unit) {
-      const userUnit = user.unit.toString();
+      const userUnit = idOf(user.unit);
 
       if (fromUnit && fromUnit !== userUnit) {
         return {

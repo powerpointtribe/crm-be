@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 /** Website shop category pills. */
 export const PRODUCT_CATEGORIES = ['books', 'merch', 'accessories'] as const;
@@ -32,7 +32,7 @@ export const ProductVariantSchema =
 
 @Schema({ timestamps: true, versionKey: false, collection: 'store_products' })
 export class Product {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', index: true })
   branch?: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
@@ -76,7 +76,7 @@ export class Product {
   @Prop({ type: String, enum: PRODUCT_BADGES, default: null })
   badge?: ProductBadge | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 }
 

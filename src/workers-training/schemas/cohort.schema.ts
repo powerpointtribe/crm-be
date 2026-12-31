@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import {
   CohortType,
   CohortStatus,
@@ -13,7 +13,7 @@ export type CohortDocument = Cohort & Document & { _id: Types.ObjectId };
   collection: 'cohorts',
 })
 export class Cohort {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', index: true })
   branch?: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
@@ -64,13 +64,13 @@ export class Cohort {
   passingGrade: number; // Minimum grade for completion
 
   // Facilitators and coordinators
-  @Prop([{ type: Types.ObjectId, ref: 'Member' }])
+  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'Member' }])
   facilitators: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   coordinator?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   supervisor?: Types.ObjectId;
 
   // Location and logistics
@@ -105,7 +105,7 @@ export class Cohort {
       description: String,
       duration: Number, // in hours
       materials: [String],
-      facilitator: { type: Types.ObjectId, ref: 'Member' },
+      facilitator: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
       isOptional: { type: Boolean, default: false },
     },
   ])
@@ -182,10 +182,10 @@ export class Cohort {
   @Prop({ type: String })
   notes?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 
   @Prop({ type: Date, default: Date.now })

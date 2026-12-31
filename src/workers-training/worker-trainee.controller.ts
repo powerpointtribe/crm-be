@@ -31,6 +31,8 @@ import {
   TrainingOutcome,
 } from '../common/enums/workers-training.enum';
 import { WorkersTrainingPermission } from './permissions';
+import { isObjectIdString } from '../common/utils/object-id.util';
+import { BadRequestException } from '@nestjs/common';
 
 @ApiTags('Workers Training — Trainees')
 @Controller('workers-training/trainees')
@@ -143,6 +145,7 @@ export class WorkerTraineeController {
     @Body() body: { unitId: string; outcome: TrainingOutcome },
     @Request() req,
   ) {
+    if (!isObjectIdString(body?.unitId)) throw new BadRequestException('unitId must be a unit id');
     return this.traineeService.assignToUnit(id, body.unitId, body.outcome, req.user);
   }
 

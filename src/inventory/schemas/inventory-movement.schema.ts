@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import { InventoryMovementType } from '../../common/enums/inventory.enum';
 
 export type InventoryMovementDocument = InventoryMovement &
@@ -11,10 +11,10 @@ export type InventoryMovementDocument = InventoryMovement &
   collection: 'inventory_movements',
 })
 export class InventoryMovement {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'InventoryItem', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'InventoryItem', required: true })
   inventoryItem: Types.ObjectId;
 
   @Prop({
@@ -51,16 +51,16 @@ export class InventoryMovement {
   @Prop({ type: Date })
   expiryDate?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   fromUnit?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   toUnit?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   fromDistrict?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   toDistrict?: Types.ObjectId;
 
   @Prop({ type: String })
@@ -72,10 +72,10 @@ export class InventoryMovement {
   @Prop({ type: Date })
   supplierInvoiceDate?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   receivedBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   approvedBy?: Types.ObjectId;
 
   @Prop({ type: Date })
@@ -103,7 +103,7 @@ export class InventoryMovement {
     returnReason?: string;
   };
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   performedBy: Types.ObjectId;
 
   @Prop({ type: Date, default: Date.now })

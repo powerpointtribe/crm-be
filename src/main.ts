@@ -8,6 +8,7 @@ import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { BullBoardService } from './bull-board/bull-board.service';
 import { createBullBoardBasicAuthMiddleware } from './common/middleware/bull-board-auth.middleware';
+import { MongooseValidationFilter } from './common/filters/mongoose-validation.filter';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -66,6 +67,9 @@ async function bootstrap() {
     exposedHeaders: ['Content-Disposition'],
     maxAge: 86400, // 24 hours - cache preflight requests
   });
+
+  // Values a field cannot hold (e.g. text where an id is expected) are 400s
+  app.useGlobalFilters(new MongooseValidationFilter());
 
   // Global validation pipe
   app.useGlobalPipes(

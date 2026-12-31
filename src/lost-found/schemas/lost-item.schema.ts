@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type LostItemDocument = LostItem & Document & { _id: Types.ObjectId };
 
@@ -45,7 +45,7 @@ export class LostItem {
   photoUrl?: string;
 
   /** Campus where it was found (and where it is collected). */
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true })
   branch: Types.ObjectId;
 
   @Prop({
@@ -59,10 +59,10 @@ export class LostItem {
   @Prop({ type: Date, required: true })
   listedUntil: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   postedBy: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 

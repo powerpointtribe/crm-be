@@ -28,6 +28,7 @@ import { InventoryPermission } from './permissions';
 import { Audit } from '../common/decorators/audit.decorator';
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor';
 import { AuditAction, AuditEntity } from '../common/enums/audit-action.enum';
+import { blankIdsToNull } from '../common/utils/object-id.util';
 
 @ApiTags('inventory-categories')
 @ApiBearerAuth()
@@ -134,6 +135,7 @@ export class InventoryCategoryController {
     @Req() req: any,
   ) {
     try {
+      blankIdsToNull(updateData, ['parentCategory']);
       return await this.inventoryCategoryService.update(
         id,
         updateData,

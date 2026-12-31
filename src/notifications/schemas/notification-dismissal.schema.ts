@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type NotificationDismissalDocument = NotificationDismissal & Document;
 
@@ -9,7 +9,7 @@ export type NotificationDismissalDocument = NotificationDismissal & Document;
   collection: 'notification_dismissals',
 })
 export class NotificationDismissal {
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true, index: true })
   userId: Types.ObjectId;
 
   @Prop({ required: true })

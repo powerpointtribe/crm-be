@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type EventDocument = Event & Document & { _id: Types.ObjectId };
 
@@ -321,7 +321,7 @@ export class Event {
         default: 'embedded',
       },
       apiKey: { type: String },
-      confirmationTemplateId: { type: Types.ObjectId, ref: 'EmailTemplate' },
+      confirmationTemplateId: { type: MongooseSchema.Types.ObjectId, ref: 'EmailTemplate' },
       senderEmail: { type: String },
       senderName: { type: String },
       applicationBaseUrl: { type: String },
@@ -351,7 +351,7 @@ export class Event {
   @Prop({
     type: [
       {
-        member: { type: Types.ObjectId, ref: 'Member' },
+        member: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
         role: { type: String },
         assignedAt: { type: Date, default: Date.now },
       },
@@ -361,10 +361,10 @@ export class Event {
   committee: CommitteeMember[];
 
   // Organizer and Branch
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   organizer?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: false })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: false })
   branch: Types.ObjectId;
 
   // Global Event Flag (available to all branches)
@@ -460,7 +460,7 @@ export class Event {
   @Prop({ type: Number, default: 0 })
   testimonyCount!: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'FormTemplate' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'FormTemplate' })
   testimonyFormId?: Types.ObjectId;
 
   // Feedback Form
@@ -470,7 +470,7 @@ export class Event {
   @Prop({ type: Number, default: 0 })
   feedbackCount!: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'FormTemplate' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'FormTemplate' })
   feedbackFormId?: Types.ObjectId;
 
   // Timestamps

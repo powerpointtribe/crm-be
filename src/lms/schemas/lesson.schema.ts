@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type LessonDocument = Lesson & Document & { _id: Types.ObjectId };
 
@@ -14,10 +14,10 @@ export interface LessonResource {
 /** A lesson within a course module. Carries event for generic, event-scoped reuse. */
 @Schema({ timestamps: true, versionKey: false })
 export class Lesson {
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true, index: true })
   event: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'CourseModule', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'CourseModule', required: true, index: true })
   module: Types.ObjectId;
 
   @Prop({ required: true, trim: true })

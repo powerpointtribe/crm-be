@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import { PublishStatus } from './publishing';
 
 export type WebSermonDocument = WebSermon & Document & { _id: Types.ObjectId };
@@ -47,13 +47,13 @@ export class WebSermon {
   partNumber?: number;
 
   /** Campus it was preached at; null = all campuses / online. */
-  @Prop({ type: Types.ObjectId, ref: 'Branch', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', default: null })
   branch?: Types.ObjectId | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'WebSeries', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'WebSeries', default: null })
   series?: Types.ObjectId | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'WebPastor', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'WebPastor', default: null })
   speakerPastor?: Types.ObjectId | null;
 
   @Prop({
@@ -66,10 +66,10 @@ export class WebSermon {
   @Prop({ type: Date, default: null })
   publishAt?: Date | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 

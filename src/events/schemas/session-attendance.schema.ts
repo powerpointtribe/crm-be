@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type SessionAttendanceDocument = SessionAttendance & Document & { _id: Types.ObjectId };
 
@@ -40,21 +40,21 @@ export interface AssessmentResult {
 })
 export class SessionAttendance {
   // References
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true })
   event: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'EventSession', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'EventSession', required: true })
   session: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'EventRegistration', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'EventRegistration', required: true })
   registration: Types.ObjectId;
 
   // Optional: global events (isGlobal) are not scoped to a branch.
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: false })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: false })
   branch?: Types.ObjectId;
 
   // Optional member reference (for member attendees)
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   member?: Types.ObjectId;
 
   // Attendance Status
@@ -181,7 +181,7 @@ export class SessionAttendance {
   facilitatorNotes?: string;
 
   // Who recorded this attendance
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   recordedBy?: Types.ObjectId;
 
   @Prop({ type: Date })

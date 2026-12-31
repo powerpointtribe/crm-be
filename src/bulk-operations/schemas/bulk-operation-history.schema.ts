@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import { BulkOperationType } from '../../common/interfaces/bulk-operation.interface';
 
 export type BulkOperationHistoryDocument = BulkOperationHistory & Document;
@@ -35,7 +35,7 @@ export class BulkOperationHistory {
   })
   status: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 
   @Prop({ trim: true })

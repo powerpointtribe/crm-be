@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type CouponDocument = Coupon & Document & { _id: Types.ObjectId };
 
@@ -41,7 +41,7 @@ export class Coupon {
   @Prop({ type: Number })
   usageLimit?: number;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Product' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Product' }] })
   applicableProducts?: Types.ObjectId[];
 
   @Prop({ type: Number, min: 1 })
@@ -50,7 +50,7 @@ export class Coupon {
   @Prop({ type: Boolean, default: true })
   isActive: boolean;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 }
 

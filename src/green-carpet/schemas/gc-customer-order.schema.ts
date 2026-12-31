@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type GcCustomerOrderDocument = GcCustomerOrder & Document & { _id: Types.ObjectId };
 
@@ -18,7 +18,7 @@ export enum CustomerOrderStatus {
 
 @Schema({ _id: false })
 class CustomerOrderItem {
-  @Prop({ type: Types.ObjectId, ref: 'GcProduct' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'GcProduct' })
   product: Types.ObjectId;
 
   @Prop({ type: Number, required: true })
@@ -33,7 +33,7 @@ class CustomerOrderItem {
 
 @Schema({ timestamps: true, versionKey: false, collection: 'gc_customer_orders' })
 export class GcCustomerOrder {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
   @Prop({ type: String, unique: true, required: true })
@@ -73,7 +73,7 @@ export class GcCustomerOrder {
   @Prop({ type: String })
   collectedBy?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 }
 

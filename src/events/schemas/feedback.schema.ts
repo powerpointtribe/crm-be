@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type FeedbackDocument = Feedback & Document & { _id: Types.ObjectId };
 
@@ -9,7 +9,7 @@ export type FeedbackDocument = Feedback & Document & { _id: Types.ObjectId };
   collection: 'event_feedbacks',
 })
 export class Feedback {
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true, index: true })
   event: Types.ObjectId;
 
   @Prop({ required: true, trim: true })

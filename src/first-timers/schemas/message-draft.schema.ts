@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type MessageDraftDocument = MessageDraft & Document;
 
@@ -24,10 +24,10 @@ export class MessageDraft {
   })
   status: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy: Types.ObjectId;
 
   @Prop({ type: Date })
@@ -54,10 +54,10 @@ export class MessageDraft {
   @Prop({ type: String, enum: ['by_date', 'individual'], default: 'by_date' })
   recipientMode: string;
 
-  @Prop({ type: [Types.ObjectId], ref: 'FirstTimer' })
+  @Prop({ type: [MongooseSchema.Types.ObjectId], ref: 'FirstTimer' })
   recipientIds?: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch' })
   branch?: Types.ObjectId;
 
   @Prop({

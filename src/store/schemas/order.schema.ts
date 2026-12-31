@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type OrderDocument = Order & Document & { _id: Types.ObjectId };
 
@@ -23,7 +23,7 @@ export enum PaymentStatus {
 
 @Schema({ _id: false, versionKey: false })
 export class OrderItem {
-  @Prop({ type: Types.ObjectId, ref: 'Product', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Product', required: true })
   product: Types.ObjectId;
 
   @Prop({ required: true })
@@ -89,7 +89,7 @@ export class Fulfilment {
   method: FulfilmentMethod;
 
   /** Pickup campus. */
-  @Prop({ type: Types.ObjectId, ref: 'Branch' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch' })
   branch?: Types.ObjectId;
 
   /** Campus name at order time, for emails and the order sheet. */
@@ -101,7 +101,7 @@ export const FulfilmentSchema = SchemaFactory.createForClass(Fulfilment);
 
 @Schema({ timestamps: true, versionKey: false, collection: 'store_orders' })
 export class Order {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', index: true })
   branch?: Types.ObjectId;
 
   @Prop({ required: true, unique: true })

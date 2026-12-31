@@ -8,6 +8,9 @@
  * those fields with `MongooseSchema.Types.ObjectId`. This script brings the
  * stored data in line. It must run together with the deploy of that change.
  *
+ * Every compiled schema under dist/ is covered: nothing is listed by hand, so
+ * a schema added later is picked up on the next run.
+ *
  * The id paths are read from the compiled schemas, so the script and the app
  * cannot disagree about which fields are ids.
  *
@@ -26,17 +29,32 @@ const APPLY = process.argv.includes('--apply');
 const UNSET_INVALID = process.argv.includes('--unset-invalid');
 const BACKUP = process.argv.includes('--backup') ? process.argv[process.argv.indexOf('--backup') + 1] : null;
 const backup = [];
-const dist = (p) => path.join(__dirname, '..', 'dist', p);
 
-// [model name, compiled schema file, exported schema]
-const MODELS = [
-  ['Member', 'members/schemas/member.schema.js', 'MemberSchema'],
-  ['FirstTimer', 'first-timers/schemas/first-timer.schema.js', 'FirstTimerSchema'],
-  ['Group', 'groups/schemas/group.schema.js', 'GroupSchema'],
-  ['ServiceAttendance', 'service-attendance/schemas/service-attendance.schema.js', 'ServiceAttendanceSchema'],
-  ['ServiceSchedule', 'service-attendance/schemas/service-schedule.schema.js', 'ServiceScheduleSchema'],
-  ['WorkforceRating', 'workforce-rating/schemas/workforce-rating.schema.js', 'WorkforceRatingSchema'],
-];
+// A schema export is "<Model>Schema"; the model (and so the collection) takes
+// the class name. Add an entry here only if a model is registered under a
+// different name. Schemas that are only embedded in others have no collection
+// and are listed as such in the output.
+const MODEL_NAME_OVERRIDES = {};
+
+function discoverSchemas() {
+  const fs = require('fs');
+  const found = [];
+  (function walk(dir) {
+    for (const f of fs.readdirSync(dir)) {
+      const full = path.join(dir, f);
+      if (fs.statSync(full).isDirectory()) walk(full);
+      else if (/schemas?\.js$/.test(f)) {
+        const mod = require(full);
+        for (const [key, value] of Object.entries(mod)) {
+          if (value instanceof mongoose.Schema && /Schema$/.test(key)) {
+            found.push([MODEL_NAME_OVERRIDES[key] || key.replace(/Schema$/, ''), value]);
+          }
+        }
+      }
+    }
+  })(path.join(__dirname, '..', 'dist'));
+  return found.sort((a, b) => a[0].localeCompare(b[0]));
+}
 
 const HEX = /^[0-9a-fA-F]{24}$/;
 const { ObjectId } = mongoose.Types;
@@ -116,16 +134,46 @@ function convert(value, segs, stats, label) {
   return { ...value, [head]: c };
 }
 
-async function groupConflicts(coll) {
-  // Unique index {name, branch, isActive} on active groups: two same-named
-  // groups whose campus differs only in form would collide after conversion.
-  const groups = await coll.find({ isActive: true }, { projection: { name: 1, branch: 1 } }).toArray();
-  const seen = new Map();
+/**
+ * Unique indexes that include an id field: records that differ only in the
+ * form of that id would collide once converted. Returns the clashing groups.
+ */
+async function uniqueConflicts(coll, dotted) {
   const clashes = [];
-  for (const g of groups) {
-    const key = `${String(g.name).toLowerCase()}|${String(g.branch)}`;
-    if (seen.has(key)) clashes.push([seen.get(key), g._id, g.name]);
-    else seen.set(key, g._id);
+  for (const ix of await coll.indexes()) {
+    if (!ix.unique) continue;
+    const keys = Object.keys(ix.key);
+    if (!keys.some((k) => dotted.includes(k))) continue;
+    const id = {};
+    keys.forEach((k, i) => {
+      id['k' + i] = dotted.includes(k)
+        ? { $convert: { input: '$' + k, to: 'string', onError: '$' + k, onNull: null } }
+        : '$' + k;
+    });
+    // A partial index that only covers records whose id is already an ObjectId
+    // has been ignoring text-id records; after conversion they join it. So a
+    // filter that mentions an id field is not applied when looking for clashes.
+    const pfe = ix.partialFilterExpression;
+    const partial = pfe && !Object.keys(pfe).some((k) => dotted.includes(k)) ? pfe : null;
+    const pipeline = [];
+    if (partial) pipeline.push({ $match: partial });
+    pipeline.push(
+      { $match: { $or: keys.filter((k) => dotted.includes(k)).map((k) => ({ [k]: { $type: 'string' } })) } },
+    );
+    // Only groups containing a text id can newly collide; find their partners.
+    const withText = await coll.aggregate([...pipeline, { $group: { _id: id } }]).toArray();
+    if (!withText.length) continue;
+    const all = await coll
+      .aggregate(
+        [
+          ...(partial ? [{ $match: partial }] : []),
+          { $group: { _id: id, n: { $sum: 1 }, ids: { $push: '$_id' } } },
+          { $match: { n: { $gt: 1 } } },
+        ],
+        ix.collation ? { collation: ix.collation } : {},
+      )
+      .toArray();
+    all.forEach((g) => clashes.push({ index: ix.name, key: g._id, ids: g.ids }));
   }
   return clashes;
 }
@@ -142,12 +190,19 @@ async function main() {
 
   let totalConverted = 0;
   let blocked = false;
+  const existing = new Set((await mongoose.connection.db.listCollections().toArray()).map((c) => c.name));
+  const skipped = [];
+  const clean = [];
 
-  for (const [name, file, exportName] of MODELS) {
-    const schema = require(dist(file))[exportName];
+  for (const [name, schema] of discoverSchemas()) {
     const model = mongoose.model(name, schema);
-    const coll = mongoose.connection.db.collection(model.collection.name);
     const paths = idPaths(schema);
+    if (!paths.length) continue;
+    if (!existing.has(model.collection.name)) {
+      skipped.push(`${name} (${model.collection.name})`);
+      continue;
+    }
+    const coll = mongoose.connection.db.collection(model.collection.name);
     const dotted = paths.map((p) => p.filter((s) => s !== '[]').join('.'));
     const filter = { $or: [...new Set(dotted)].map((p) => ({ [p]: { $type: 'string' } })) };
 
@@ -156,15 +211,13 @@ async function main() {
     const ops = [];
     let docs = 0;
 
-    if (name === 'Group') {
-      const clashes = await groupConflicts(coll);
-      if (clashes.length) {
-        blocked = true;
-        console.log(`\n${name} (${coll.collectionName}): BLOCKED, ${clashes.length} duplicate active group name(s) in one campus:`);
-        clashes.forEach(([a, b, n]) => console.log(`  "${n}": ${a} and ${b}`));
-        console.log('  Resolve these first; nothing was changed in this collection.');
-        continue;
-      }
+    const clashes = await uniqueConflicts(coll, dotted);
+    if (clashes.length) {
+      blocked = true;
+      console.log(`\n${name} (${coll.collectionName}): BLOCKED, ${clashes.length} group(s) of records would collide on a unique index:`);
+      clashes.slice(0, 10).forEach((c) => console.log(`  ${c.index}: ${JSON.stringify(c.key)} -> ${c.ids.join(', ')}`));
+      console.log('  Resolve these first; nothing was changed in this collection.');
+      continue;
     }
 
     for await (const doc of coll.find(filter)) {
@@ -203,6 +256,10 @@ async function main() {
       }
     }
 
+    if (!docs) {
+      clean.push(name);
+      continue;
+    }
     console.log(`\n${name} (${coll.collectionName}): ${docs} record(s) with text ids, ${stats.converted} value(s) to convert`);
     Object.entries(perPath).forEach(([p, n]) => console.log(`  ${p}: ${n}`));
     if (stats.deduped) console.log(`  duplicate array entries merged: ${stats.deduped}`);
@@ -224,6 +281,8 @@ async function main() {
     }
   }
 
+  console.log(`\nAlready clean (${clean.length}): ${clean.join(', ')}`);
+  console.log(`No collection in this database (${skipped.length}): ${skipped.join(', ')}`);
   console.log(`\nTotal values ${APPLY ? 'converted' : 'to convert'}: ${totalConverted}`);
   await mongoose.disconnect();
   if (blocked) process.exitCode = 2;

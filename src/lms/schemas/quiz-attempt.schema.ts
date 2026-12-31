@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types, SchemaTypes } from 'mongoose';
+import { Document, Types, SchemaTypes, Schema as MongooseSchema } from 'mongoose';
 
 export type QuizAttemptDocument = QuizAttempt &
   Document & { _id: Types.ObjectId };
@@ -7,21 +7,21 @@ export type QuizAttemptDocument = QuizAttempt &
 /** A learner's latest attempt at a quiz (keyed by registration + quiz). */
 @Schema({ timestamps: true, versionKey: false })
 export class QuizAttempt {
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true, index: true })
   event: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'EventRegistration',
     required: true,
     index: true,
   })
   registration: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Quiz', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Quiz', required: true, index: true })
   quiz: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Lesson', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Lesson', required: true, index: true })
   lesson: Types.ObjectId;
 
   // One response per question, shape depends on question type:

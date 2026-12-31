@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type GcDebtDocument = GcDebt & Document & { _id: Types.ObjectId };
 
@@ -11,13 +11,13 @@ export enum DebtStatus {
 
 @Schema({ timestamps: true, versionKey: false, collection: 'gc_debts' })
 export class GcDebt {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'GcCustomer', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'GcCustomer', required: true, index: true })
   customer: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'GcWeeklyOrder' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'GcWeeklyOrder' })
   weeklyOrder?: Types.ObjectId;
 
   @Prop({ type: Number, required: true, min: 0 })
@@ -45,7 +45,7 @@ export class GcDebt {
   @Prop({ type: String })
   notes?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 }
 

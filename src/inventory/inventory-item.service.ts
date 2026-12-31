@@ -23,6 +23,7 @@ import {
   BranchAccessService,
   BranchFilterContext,
 } from '../common/services/branch-access.service';
+import { toObjectId } from '../common/utils/object-id.util';
 
 @Injectable()
 export class InventoryItemService {
@@ -326,8 +327,9 @@ export class InventoryItemService {
 
   async getInventoryStatistics(unitId?: string, districtId?: string) {
     const matchStage: any = { status: InventoryStatus.ACTIVE };
-    if (unitId) matchStage.assignedUnit = unitId;
-    if (districtId) matchStage.assignedDistrict = districtId;
+    // Aggregation stages do not convert ids by themselves.
+    if (unitId) matchStage.assignedUnit = toObjectId(unitId);
+    if (districtId) matchStage.assignedDistrict = toObjectId(districtId);
 
     const pipeline = [
       { $match: matchStage },
