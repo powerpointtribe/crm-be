@@ -1,6 +1,8 @@
 export enum WorkforceRatingPermission {
   VIEW = 'workforce-rating:view',
   RATE = 'workforce-rating:rate',
+  /** Ratings beyond the groups you lead: the all-groups overview and any member's history. */
+  VIEW_ALL = 'workforce-rating:view-all',
 }
 
 export const WorkforceRatingPermissionMetadata = {
@@ -13,6 +15,11 @@ export const WorkforceRatingPermissionMetadata = {
     path: '/workforce-rating',
     method: 'POST',
     description: 'Submit workforce ratings for group members',
+  },
+  [WorkforceRatingPermission.VIEW_ALL]: {
+    path: '/workforce-rating/admin/overview',
+    method: 'GET',
+    description: 'View ratings for every group and any member',
   },
 };
 
