@@ -10,10 +10,13 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../roles/guards/permission.guard';
-import { RequirePermission } from '../roles/decorators/require-permission.decorator';
+import {
+  RequireAnyPermission,
+  RequirePermission,
+} from '../roles/decorators/require-permission.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { WorkforceRatingService } from './workforce-rating.service';
-import { WorkforceRatingPermission } from './permissions';
+import { MyGroupPermission, WorkforceRatingPermission } from './permissions';
 import {
   CreateWorkforceRatingDto,
   BulkRateDto,
@@ -25,14 +28,14 @@ export class WorkforceRatingController {
   constructor(private readonly service: WorkforceRatingService) {}
 
   @Get('my-groups')
-  @RequirePermission(WorkforceRatingPermission.VIEW)
+  @RequireAnyPermission(MyGroupPermission.VIEW, WorkforceRatingPermission.VIEW)
   async getMyGroups(@CurrentUser() user: any) {
     const data = await this.service.getMyGroups(user._id);
     return { data };
   }
 
   @Get('group/:groupId/members')
-  @RequirePermission(WorkforceRatingPermission.VIEW)
+  @RequireAnyPermission(MyGroupPermission.VIEW, WorkforceRatingPermission.VIEW)
   async getGroupMembers(
     @CurrentUser() user: any,
     @Param('groupId') groupId: string,

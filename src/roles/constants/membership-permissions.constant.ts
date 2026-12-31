@@ -23,8 +23,9 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
   // DC (David's Company) - no additional finance permissions
   [MembershipStatus.DC]: [],
 
-  // LXL (League of Extraordinary Leaders) - can create and view their own requisitions
+  // LXL (League of Extraordinary Leaders) - can open My Group, and create and view their own requisitions
   [MembershipStatus.LXL]: [
+    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',
@@ -35,6 +36,7 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
 
   // Director - same as LXL plus approval capabilities
   [MembershipStatus.DIRECTOR]: [
+    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',
@@ -51,6 +53,7 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
 
   // Pastor - same as Director plus disbursement
   [MembershipStatus.PASTOR]: [
+    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',
@@ -70,6 +73,7 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
 
   // Campus Pastor - same as Pastor
   [MembershipStatus.CAMPUS_PASTOR]: [
+    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',
@@ -91,6 +95,7 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
 
   // Senior Pastor - full finance access
   [MembershipStatus.SENIOR_PASTOR]: [
+    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',

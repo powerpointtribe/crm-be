@@ -75,6 +75,10 @@ import {
   ServiceAttendancePermissionMetadata,
 } from '../../service-attendance/permissions';
 import {
+  MyGroupPermission,
+  MyGroupPermissionMetadata,
+} from '../../workforce-rating/permissions';
+import {
   GisPermission,
   GisPermissionMetadata,
 } from '../../gis/permissions';
@@ -299,6 +303,15 @@ export const ALL_PERMISSIONS: CreatePermissionDto[] = [
       perm,
       GisPermissionMetadata[perm] || {},
       'gis',
+    ),
+  ),
+
+  // My Group (a leader's own group page)
+  ...Object.values(MyGroupPermission).map((perm) =>
+    createPermissionDto(
+      perm,
+      MyGroupPermissionMetadata[perm] || {},
+      'my-group',
     ),
   ),
 
