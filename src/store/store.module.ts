@@ -9,6 +9,7 @@ import { RolesModule } from '../roles/roles.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
 import { GivingModule } from '../giving/giving.module';
+import { Book, BookSchema } from '../library/schemas/book.schema';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { GivingModule } from '../giving/giving.module';
       { name: Order.name, schema: OrderSchema },
       { name: Coupon.name, schema: CouponSchema },
       { name: Branch.name, schema: BranchSchema },
+      { name: Book.name, schema: BookSchema },
     ]),
   ],
   controllers: [StoreController],

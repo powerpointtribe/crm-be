@@ -2,10 +2,14 @@ import {
   IsString,
   IsNotEmpty,
   IsNumber,
+  IsInt,
+  Max,
   IsOptional,
   IsArray,
   ValidateNested,
   ArrayMinSize,
+  ArrayMaxSize,
+  MaxLength,
   IsEmail,
   Min,
   IsMongoId,
@@ -28,8 +32,15 @@ import {
 
 export class OrderItemDto {
   @ApiProperty()
+  /** A store product. Leave out when ordering a library book (`book`). */
+  @ValidateIf((o: OrderItemDto) => !o.book || o.product !== undefined)
   @IsMongoId()
-  product: string;
+  product?: string;
+
+  /** A library book that is for sale on the website. */
+  @IsOptional()
+  @IsMongoId()
+  book?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -42,8 +53,9 @@ export class OrderItemDto {
   colour?: string;
 
   @ApiProperty({ example: 1 })
-  @IsNumber()
+  @IsInt()
   @Min(1)
+  @Max(100)
   quantity: number;
 }
 
@@ -175,4 +187,21 @@ export class CreateOrderDto {
   @ValidateNested()
   @Type(() => FulfilmentDto)
   fulfilment?: FulfilmentDto;
+}
+
+/** A cart and a coupon code, to see what the coupon would take off. */
+export class QuoteCouponDto {
+  @ApiProperty({ example: 'WELCOME10' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  code: string;
+
+  @ApiProperty({ type: [OrderItemDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @Type(() => OrderItemDto)
+  items: OrderItemDto[];
 }

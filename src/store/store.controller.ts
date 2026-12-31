@@ -30,7 +30,7 @@ import { StoreService } from './store.service';
 import { StorePermission } from './permissions';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
-import { CreateOrderDto } from './dto/create-order.dto';
+import { CreateOrderDto, QuoteCouponDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { BulkUpdateOrderStatusDto } from './dto/bulk-update-order-status.dto';
 import { CreateCouponDto } from './dto/create-coupon.dto';
@@ -100,6 +100,17 @@ export class StoreController {
   async verifyPayment(@Query('transaction_id') transactionId: string) {
     const result = await this.storeService.verifyPayment(transactionId);
     return ResponseUtil.success(result, 'Payment verification complete');
+  }
+
+  @Post('public/quote-coupon')
+  @Public()
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'What a coupon takes off a cart, priced from our own records (public)',
+  })
+  async quoteCoupon(@Body() dto: QuoteCouponDto) {
+    const quote = await this.storeService.quoteCoupon(dto.code, dto.items);
+    return ResponseUtil.success(quote, 'Coupon is valid');
   }
 
   @Post('public/validate-coupon')

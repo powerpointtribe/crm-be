@@ -45,6 +45,10 @@ export class Book {
   @Prop({ type: Number, default: 1, min: 0 })
   availableQuantity: number;
 
+  /** Copies sold through the website shop. Each sale also lowers both counts above. */
+  @Prop({ type: Number, default: 0, min: 0 })
+  soldQuantity: number;
+
   /** Naira. What a copy costs to buy or replace. Optional. */
   @Prop({ type: Number, min: 0 })
   price?: number;
