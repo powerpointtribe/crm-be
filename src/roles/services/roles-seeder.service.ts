@@ -4,7 +4,11 @@ import { Model, Types } from 'mongoose';
 import { Permission, PermissionDocument } from '../schemas/permission.schema';
 import { Role, RoleDocument } from '../schemas/role.schema';
 import { ALL_PERMISSIONS, PUBLIC_ENDPOINTS } from '../constants/permissions.constant';
-import { DEFAULT_ROLES } from '../constants/default-roles.constant';
+import {
+  DEFAULT_ROLES,
+  isViewPermissionName,
+  wildcardRoleAllows,
+} from '../constants/default-roles.constant';
 
 @Injectable()
 export class RolesSeederService {
@@ -59,16 +63,7 @@ export class RolesSeederService {
    * View permissions include: view*, export*, and similar read-only actions
    */
   private isViewPermission(permissionName: string): boolean {
-    const viewPatterns = [
-      ':view',
-      ':export',
-      '-view',
-      '-export',
-      ':view-',
-      ':preview', // preview is read-only
-      ':download', // download is read-only
-    ];
-    return viewPatterns.some((pattern) => permissionName.includes(pattern));
+    return isViewPermissionName(permissionName);
   }
 
   /**
@@ -93,15 +88,9 @@ export class RolesSeederService {
           const allPermissions = await this.permissionModel.find({
             isActive: true,
           }).limit(1000).lean();
-          const excludePrefixes = roleConfig.excludePermissions || [];
-          const excludeExact = new Set(roleConfig.excludeExactPermissions || []);
-          const filtered = (excludePrefixes.length > 0 || excludeExact.size > 0)
-            ? allPermissions.filter((p) => {
-                if (excludeExact.has(p.name)) return false;
-                const matchesExclude = excludePrefixes.some((prefix) => p.name.startsWith(prefix));
-                return !matchesExclude || this.isViewPermission(p.name);
-              })
-            : allPermissions;
+          const filtered = allPermissions.filter((p) =>
+            wildcardRoleAllows(roleConfig, p.name),
+          );
           permissionIds = filtered.map((p) => p._id);
         } else if (roleConfig.permissions.includes('view:*')) {
           // Roles with view:* get all view/export permissions plus any additional specific permissions

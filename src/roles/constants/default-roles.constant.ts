@@ -109,3 +109,30 @@ export const DEFAULT_ROLES: DefaultRoleConfig[] = [
  *
  * See PRODUCTION_SETUP_GUIDE.md for complete instructions.
  */
+
+/** Read-only permissions (view, export, preview, download). */
+export function isViewPermissionName(permissionName: string): boolean {
+  return [':view', ':export', '-view', '-export', ':view-', ':preview', ':download'].some(
+    (pattern) => permissionName.includes(pattern),
+  );
+}
+
+/**
+ * Whether a role that holds "all permissions" ('*') should hold this one.
+ * Its exclusions win: an excluded prefix keeps only its read-only permissions,
+ * and an exactly excluded name is never held. This is the one rule for every
+ * place that fills such a role (the seeder and the start-up sync), so a
+ * restart can never hand back what the role was told not to have.
+ */
+export function wildcardRoleAllows(
+  config: Pick<DefaultRoleConfig, 'excludePermissions' | 'excludeExactPermissions'>,
+  permissionName: string,
+): boolean {
+  if ((config.excludeExactPermissions || []).includes(permissionName)) return false;
+  const excluded = (config.excludePermissions || []).some((prefix) =>
+    permissionName.startsWith(prefix),
+  );
+  return !excluded || isViewPermissionName(permissionName);
+}
+
+export const SUPER_ADMIN_ROLE = DEFAULT_ROLES.find((r) => r.slug === 'super-admin')!;
