@@ -15,6 +15,7 @@
  *   MONGODB_URI=... DATABASE_NAME=... node scripts/convert-string-ids.cjs            # report only
  *   MONGODB_URI=... DATABASE_NAME=... node scripts/convert-string-ids.cjs --apply    # write
  *   ... --apply --unset-invalid   # also remove values that are not ids at all
+ *   ... --apply --backup <file>   # first save the original values of every record it changes
  *
  * Safe to re-run: a second run finds nothing left to convert.
  */
@@ -23,6 +24,8 @@ const mongoose = require('mongoose');
 
 const APPLY = process.argv.includes('--apply');
 const UNSET_INVALID = process.argv.includes('--unset-invalid');
+const BACKUP = process.argv.includes('--backup') ? process.argv[process.argv.indexOf('--backup') + 1] : null;
+const backup = [];
 const dist = (p) => path.join(__dirname, '..', 'dist', p);
 
 // [model name, compiled schema file, exported schema]
@@ -192,7 +195,12 @@ async function main() {
       const update = {};
       if (Object.keys(set).length) update.$set = set;
       if (Object.keys(unset).length) update.$unset = unset;
-      if (Object.keys(update).length) ops.push({ updateOne: { filter: { _id: doc._id }, update } });
+      if (Object.keys(update).length) {
+        ops.push({ updateOne: { filter: { _id: doc._id }, update } });
+        const before = {};
+        [...Object.keys(set), ...Object.keys(unset)].forEach((k) => (before[k] = doc[k]));
+        backup.push({ collection: coll.collectionName, _id: doc._id, before });
+      }
     }
 
     console.log(`\n${name} (${coll.collectionName}): ${docs} record(s) with text ids, ${stats.converted} value(s) to convert`);
@@ -204,6 +212,10 @@ async function main() {
     }
     totalConverted += stats.converted;
 
+    if (APPLY && BACKUP && ops.length) {
+      // Written before the changes, so the originals exist even if a write fails.
+      require('fs').writeFileSync(BACKUP, mongoose.mongo.BSON.EJSON.stringify(backup, null, 1));
+    }
     if (APPLY && ops.length) {
       for (let i = 0; i < ops.length; i += 500) {
         await coll.bulkWrite(ops.slice(i, i + 500), { ordered: false });
