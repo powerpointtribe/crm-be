@@ -4,6 +4,7 @@ import { MembershipStatus } from '../../common/enums/member-status.enum';
 import { UserRole } from '../../common/enums/user-roles.enums';
 import { UnitType } from '../../common/enums/dashboard-modules.enums';
 import { AccountType } from '../../common/enums/account-type.enum';
+import { attachStatusRoleSync } from './status-role-sync';
 
 export type MemberDocument = Member & Document & { _id: Types.ObjectId };
 
@@ -438,6 +439,9 @@ export class Member {
 }
 
 export const MemberSchema = SchemaFactory.createForClass(Member);
+
+// Roles follow status on every write (see status-role-sync.ts)
+attachStatusRoleSync(MemberSchema);
 
 // Add virtual methods for access control
 MemberSchema.methods.canAccessModule = function (module: string): boolean {

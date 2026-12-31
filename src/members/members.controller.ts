@@ -167,24 +167,12 @@ export class MembersController {
         MembersPermission.VIEW_ALL_MEMBERS,
       );
       const hasBranchViewAll = userPermissions.includes('branches:view-all');
-      const isSeniorPastor =
-        currentMember.membershipStatus === 'SENIOR_PASTOR';
-      const isCampusPastor =
-        currentMember.membershipStatus === 'CAMPUS_PASTOR';
-
       let leadershipScopeFilter: any = undefined;
 
-      if (
-        isSystemRole ||
-        canViewAllMembers ||
-        hasBranchViewAll ||
-        isSeniorPastor
-      ) {
-        // Full bypass — see everybody (branch filter still applies via branchFilterContext)
-        leadershipScopeFilter = undefined;
-      } else if (isCampusPastor) {
-        // Campus Pastor sees all members in their branch — no leadership scope needed
-        // Branch filtering is already handled by branchFilterContext
+      if (isSystemRole || canViewAllMembers || hasBranchViewAll) {
+        // Full bypass — see everybody (branch filter still applies via
+        // branchFilterContext). Pastors get this through members:view-all on
+        // their role, never through their status.
         leadershipScopeFilter = undefined;
       } else {
         // Scoped by leadership: unit head → unit, district pastor → district, etc.

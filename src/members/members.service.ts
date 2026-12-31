@@ -1142,14 +1142,6 @@ export class MembersService {
       throw new NotFoundException('Member not found');
     }
 
-    if (
-      updateMemberDto.membershipStatus &&
-      updateMemberDto.membershipStatus !== existingMember.membershipStatus
-    ) {
-      await this.giveRoleForStatus(member).catch((err) =>
-        this.logger.error(`Could not give ${member._id} the role for their new status`, err),
-      );
-    }
 
     // Log lifecycle events asynchronously (don't block the response)
     // Use the provided user ID or fall back to the member's own ID
@@ -1159,33 +1151,6 @@ export class MembersService {
     });
 
     return member;
-  }
-
-  /**
-   * Access is by role, never by status. So when a member's status changes
-   * (someone is called into LXL, say), they are given the role that carries
-   * that status: as their main role if they have none, otherwise as an extra
-   * one. The role is the one whose slug is the status ("lxl") and that is
-   * tagged with it; if there is no such role, nothing happens.
-   */
-  private async giveRoleForStatus(member: MemberDocument): Promise<void> {
-    const status = member.membershipStatus;
-    if (!status) return;
-    const slug = String(status).toLowerCase().replace(/_/g, '-');
-    const role = await this.rolesService.findBySlug(slug).catch(() => null);
-    if (!role || !role.isActive || role.membershipStatusTag !== status) return;
-
-    const roleId = (role as unknown as { _id: Types.ObjectId })._id;
-    const given = await this.memberModel.updateOne(
-      { _id: member._id, $or: [{ role: null }, { role: { $exists: false } }] },
-      { $set: { role: roleId } },
-    );
-    if (given.modifiedCount === 0) {
-      await this.memberModel.updateOne(
-        { _id: member._id, role: { $ne: roleId } },
-        { $addToSet: { additionalRoles: roleId } },
-      );
-    }
   }
 
   /**
