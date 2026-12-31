@@ -1,5 +1,6 @@
 import { CSVMappingConfig } from '../../common/interfaces/bulk-operation.interface';
 import { BulkOperationUtil } from '../../common/utils/bulk-operation.util';
+import { dropBlankIds, MEMBER_ID_FIELDS } from '../../common/utils/object-id.util';
 
 export class MemberCSVMappingUtil {
   static getCreateMappingConfig(): CSVMappingConfig {
@@ -206,7 +207,7 @@ export class MemberCSVMappingUtil {
       'address.country': 'Nigeria',
       district: '507f1f77bcf86cd799439011',
       unit: '507f1f77bcf86cd799439021',
-      additionalGroups: 'fellowship1,ministry2',
+      additionalGroups: '507f1f77bcf86cd799439051,507f1f77bcf86cd799439052',
       membershipStatus: 'ACTIVE_MEMBER',
       dateJoined: '2024-01-01',
       baptismDate: '2024-03-01',
@@ -216,7 +217,7 @@ export class MemberCSVMappingUtil {
       occupation: 'Software Engineer',
       workAddress: '456 Corporate Avenue, Victoria Island',
       spouse: '507f1f77bcf86cd799439031',
-      children: 'child1,child2',
+      children: '507f1f77bcf86cd799439061,507f1f77bcf86cd799439062',
       parent: '507f1f77bcf86cd799439041',
       'emergencyContact.name': 'Jane Doe',
       'emergencyContact.relationship': 'spouse',
@@ -282,6 +283,7 @@ export class MemberCSVMappingUtil {
     mappedData = this.processAddress(mappedData);
     mappedData = this.processEmergencyContact(mappedData);
 
-    return mappedData;
+    // Blank cells in id columns must not reach the model as empty strings.
+    return dropBlankIds(mappedData, MEMBER_ID_FIELDS);
   }
 }

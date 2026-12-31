@@ -89,7 +89,7 @@ export class FirstTimer {
   @Prop({ trim: true })
   invitedBy?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   invitedByMember?: Types.ObjectId;
 
   @Prop({ trim: true })
@@ -110,13 +110,13 @@ export class FirstTimer {
   })
   stage: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   assignedTo?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   giaLeader?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   followUpPerson?: Types.ObjectId;
 
   @Prop({
@@ -138,10 +138,10 @@ export class FirstTimer {
   integrationStageDate?: Date;
 
   // Branch assignment - automatically set from form submission context
-  @Prop({ type: Types.ObjectId, ref: 'Branch' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch' })
   branch?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   assignedDistrict?: Types.ObjectId;
 
   @Prop({ type: Date })
@@ -185,7 +185,7 @@ export class FirstTimer {
           ],
           required: true,
         },
-        contactedBy: { type: Types.ObjectId, ref: 'Member', required: true },
+        contactedBy: { type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true },
         nextFollowUpDate: Date,
         // Visit number for in_visit method (2nd, 3rd, 4th visit)
         visitNumber: { type: Number, min: 2, max: 4 },
@@ -365,11 +365,11 @@ export class FirstTimer {
   @Prop({ type: Date })
   conversionDate?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   memberRecord?: Types.ObjectId;
 
   // Auto-assignment for districts
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   suggestedDistrict?: Types.ObjectId;
 
   @Prop({ type: Boolean, default: false })

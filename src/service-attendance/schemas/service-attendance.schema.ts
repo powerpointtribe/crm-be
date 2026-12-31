@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type ServiceAttendanceDocument = ServiceAttendance & Document;
 
@@ -35,10 +35,10 @@ export enum AttendanceStatus {
 
 @Schema({ timestamps: true, versionKey: false })
 export class ServiceAttendance {
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true, index: true })
   member: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
   @Prop({ required: true, index: true })
@@ -68,13 +68,13 @@ export class ServiceAttendance {
   @Prop({ type: Date })
   checkInTime?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   checkedInBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'ServiceReport' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ServiceReport' })
   serviceReport?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group', index: true })
   group?: Types.ObjectId;
 
   @Prop({ trim: true })

@@ -76,7 +76,8 @@ export class DashboardService {
    */
   private branchFilter(branchId?: string): Record<string, any> {
     if (!branchId) return {};
-    if (!Types.ObjectId.isValid(branchId)) return { branch: branchId };
+    // Not a real campus id: match nothing rather than fail the query.
+    if (!Types.ObjectId.isValid(branchId)) return { _id: { $exists: false } };
     // Records hold the campus either as an ObjectId or as its string form
     // (members created through the app are saved with the string), so match
     // both. Matching only the ObjectId left most members out of campus counts.

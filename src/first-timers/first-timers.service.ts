@@ -1237,7 +1237,11 @@ export class FirstTimersService {
       defaultAssignedTo?: string;
     } = {},
   ): Promise<BulkUploadResultDto> {
-    const { skipErrors = false, defaultAssignedTo } = options;
+    const { skipErrors = false } = options;
+    const defaultAssignedTo = options.defaultAssignedTo?.trim() || undefined;
+    if (defaultAssignedTo && !Types.ObjectId.isValid(defaultAssignedTo)) {
+      throw new BadRequestException('defaultAssignedTo must be a member id');
+    }
 
     // Parse CSV content
     let csvData: any[];

@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import { GroupType } from '../../common/enums/group-types.enum';
 
 export type GroupDocument = Group & Document;
@@ -9,7 +9,7 @@ export type GroupDocument = Group & Document;
   versionKey: false,
 })
 export class Group {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
@@ -27,27 +27,27 @@ export class Group {
 
   // DISTRICT-SPECIFIC FIELDS
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
   })
   districtPastor?: Types.ObjectId;
 
   // UNIT-SPECIFIC FIELDS
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
   })
   unitHead?: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
   })
   assistantUnitHead?: Types.ObjectId;
 
   // MINISTRY-SPECIFIC FIELDS
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
   })
   ministryDirector?: Types.ObjectId;
@@ -55,7 +55,7 @@ export class Group {
   // Linked units for ministry - members in these units auto-join the ministry
   @Prop([
     {
-      type: Types.ObjectId,
+      type: MongooseSchema.Types.ObjectId,
       ref: 'Group',
     },
   ])
@@ -63,13 +63,13 @@ export class Group {
 
   // DEFAULT ROLE - Auto-assigned when member joins group
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Role',
   })
   defaultRole?: Types.ObjectId;
 
   // GENERAL FIELDS
-  @Prop([{ type: Types.ObjectId, ref: 'Member' }])
+  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'Member' }])
   members: Types.ObjectId[];
 
   // Meeting information
@@ -122,9 +122,9 @@ export class Group {
   // District-specific meeting info (home cells often meet in homes)
   @Prop({
     type: {
-      hostMember: { type: Types.ObjectId, ref: 'Member' },
-      rotatingHosts: [{ type: Types.ObjectId, ref: 'Member' }],
-      currentHost: { type: Types.ObjectId, ref: 'Member' },
+      hostMember: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
+      rotatingHosts: [{ type: MongooseSchema.Types.ObjectId, ref: 'Member' }],
+      currentHost: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
     },
   })
   hostingInfo?: {
