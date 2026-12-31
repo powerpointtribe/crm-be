@@ -3,43 +3,29 @@ import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type BorrowingDocument = Borrowing & Document & { _id: Types.ObjectId };
 
+/**
+ * A loan is out (`borrowed`), back (`returned`) or gone (`lost`).
+ * "Overdue" is not stored: it is a loan still out past its due date.
+ */
 export enum BorrowingStatus {
   BORROWED = 'borrowed',
   RETURNED = 'returned',
-  OVERDUE = 'overdue',
   LOST = 'lost',
 }
 
-@Schema({
-  timestamps: true,
-  versionKey: false,
-})
+/** One copy of a book lent to one member. */
+@Schema({ timestamps: true, versionKey: false, collection: 'borrowings' })
 export class Borrowing {
-  @Prop({
-    type: MongooseSchema.Types.ObjectId,
-    ref: 'Branch',
-    required: true,
-    index: true,
-  })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true })
   branch: Types.ObjectId;
 
-  @Prop({
-    type: MongooseSchema.Types.ObjectId,
-    ref: 'Book',
-    required: true,
-    index: true,
-  })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Book', required: true })
   book: Types.ObjectId;
 
-  @Prop({
-    type: MongooseSchema.Types.ObjectId,
-    ref: 'Member',
-    required: true,
-    index: true,
-  })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   member: Types.ObjectId;
 
-  @Prop({ type: Date, required: true, default: Date.now })
+  @Prop({ type: Date, required: true })
   borrowDate: Date;
 
   @Prop({ type: Date, required: true })
@@ -48,70 +34,33 @@ export class Borrowing {
   @Prop({ type: Date })
   returnDate?: Date;
 
-  @Prop({
-    type: String,
-    enum: Object.values(BorrowingStatus),
-    default: BorrowingStatus.BORROWED,
-  })
+  @Prop({ type: String, enum: Object.values(BorrowingStatus), default: BorrowingStatus.BORROWED })
   status: BorrowingStatus;
 
-  @Prop({ type: Boolean, default: false })
-  isOverdue: boolean;
-
+  /** How many times the due date was pushed back. */
   @Prop({ type: Number, default: 0 })
-  overdueDays: number;
+  renewals: number;
 
-  @Prop({ trim: true })
+  @Prop({ type: String, trim: true })
   notes?: string;
 
-  @Prop({
-    type: MongooseSchema.Types.ObjectId,
-    ref: 'Member',
-    required: true,
-  })
+  @Prop({ type: String, trim: true })
+  returnNote?: string;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   issuedBy: Types.ObjectId;
 
-  @Prop({
-    type: MongooseSchema.Types.ObjectId,
-    ref: 'Member',
-  })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   returnedTo?: Types.ObjectId;
-
-  @Prop({ type: Date })
-  createdAt: Date;
-
-  @Prop({ type: Date })
-  updatedAt: Date;
 }
 
 export const BorrowingSchema = SchemaFactory.createForClass(Borrowing);
-
-// Virtual to calculate overdue status
-BorrowingSchema.virtual('isCurrentlyOverdue').get(function () {
-  if (this.status === BorrowingStatus.RETURNED || this.status === BorrowingStatus.LOST) {
-    return false;
-  }
-  return new Date() > this.dueDate;
-});
-
-// Virtual to calculate current overdue days
-BorrowingSchema.virtual('currentOverdueDays').get(function () {
-  if (this.status === BorrowingStatus.RETURNED || this.status === BorrowingStatus.LOST) {
-    return this.overdueDays;
-  }
-  const now = new Date();
-  if (now <= this.dueDate) {
-    return 0;
-  }
-  const diffTime = now.getTime() - this.dueDate.getTime();
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-});
-
-// Indexes
-BorrowingSchema.index({ branch: 1, status: 1 });
-BorrowingSchema.index({ branch: 1, member: 1, status: 1 });
-BorrowingSchema.index({ branch: 1, book: 1, status: 1 });
-BorrowingSchema.index({ branch: 1, dueDate: 1, status: 1 });
-BorrowingSchema.index({ branch: 1, isOverdue: 1 });
-BorrowingSchema.index({ borrowDate: -1 });
-BorrowingSchema.index({ dueDate: 1 });
+BorrowingSchema.index({ branch: 1, status: 1, dueDate: 1 });
+BorrowingSchema.index({ branch: 1, borrowDate: -1 });
+BorrowingSchema.index({ member: 1, borrowDate: -1 });
+BorrowingSchema.index({ book: 1, borrowDate: -1 });
+// A member holds at most one copy of a title at a time.
+BorrowingSchema.index(
+  { book: 1, member: 1 },
+  { unique: true, partialFilterExpression: { status: BorrowingStatus.BORROWED } },
+);
