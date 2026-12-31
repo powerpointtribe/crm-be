@@ -707,7 +707,7 @@ export class GroupsService {
     }
 
     // Check if member is already in the group
-    if (group.members.includes(memberId as any)) {
+    if (group.members.some((m) => String(m) === String(memberId))) {
       throw new ConflictException('Member is already in this group');
     }
 

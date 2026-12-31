@@ -1,6 +1,7 @@
 import { Process, Processor } from '@nestjs/bull';
 import { Injectable, Logger } from '@nestjs/common';
 import { Job } from 'bull';
+import { Types } from 'mongoose';
 import {
   QueueName,
   JobType,
@@ -112,7 +113,10 @@ export class BulkOperationProcessor {
           const mappedData = CSVParserUtil.mapCSVToFirstTimer(row);
 
           // Apply default values
-          if (options.defaultAssignedTo) {
+          if (
+            options.defaultAssignedTo &&
+            Types.ObjectId.isValid(String(options.defaultAssignedTo))
+          ) {
             mappedData.assignedTo = options.defaultAssignedTo;
           }
 

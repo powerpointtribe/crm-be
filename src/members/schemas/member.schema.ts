@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import { MembershipStatus } from '../../common/enums/member-status.enum';
 import { UserRole } from '../../common/enums/user-roles.enums';
 import { UnitType } from '../../common/enums/dashboard-modules.enums';
@@ -91,19 +91,19 @@ export class Member {
 
   // ROLE-BASED ACCESS CONTROL
   // Primary role assignment
-  @Prop({ type: Types.ObjectId, ref: 'Role', required: false, default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Role', required: false, default: null })
   role: Types.ObjectId | null;
 
   // Additional roles — permissions are merged with primary role
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Role' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Role' }], default: [] })
   additionalRoles: Types.ObjectId[];
 
   // Scoped event access — when non-empty, limits events:view to only these events
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Event' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Event' }], default: [] })
   scopedEventIds!: Types.ObjectId[];
 
   // Scoped store product access — when non-empty, limits store:view-products to only these products
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Product' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Product' }], default: [] })
   scopedProductIds!: Types.ObjectId[];
 
   // ADDRESS INFORMATION
@@ -147,27 +147,27 @@ export class Member {
   // CHURCH STRUCTURE - Branch, District and Unit Assignments
   // Branch assignment is required for all members
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Branch',
     required: true,
   })
   branch: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Group',
   })
   district?: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Group',
   })
   unit?: Types.ObjectId;
 
   // For Assistant Pastors: districts they are assigned to manage within their branch
   @Prop({
-    type: [{ type: Types.ObjectId, ref: 'Group' }],
+    type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Group' }],
     default: [],
   })
   assignedDistricts: Types.ObjectId[];
@@ -180,7 +180,7 @@ export class Member {
   unitType?: UnitType;
 
   // Additional group memberships (fellowships, ministries, committees)
-  @Prop([{ type: Types.ObjectId, ref: 'Group' }])
+  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'Group' }])
   additionalGroups: Types.ObjectId[];
 
   // MINISTRY INVOLVEMENT
@@ -273,13 +273,13 @@ export class Member {
   };
 
   // FAMILY RELATIONSHIPS
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   spouse?: Types.ObjectId;
 
-  @Prop([{ type: Types.ObjectId, ref: 'Member' }])
+  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'Member' }])
   children: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   parent?: Types.ObjectId;
 
   // EMERGENCY CONTACT

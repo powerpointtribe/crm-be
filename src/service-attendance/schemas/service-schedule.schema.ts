@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type ServiceScheduleDocument = ServiceSchedule & Document;
 
@@ -57,10 +57,10 @@ export class ServiceSchedule {
   })
   scope: ScheduleScope;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', index: true })
   branch?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group', index: true })
   group?: Types.ObjectId;
 
   @Prop({
@@ -93,13 +93,13 @@ export class ServiceSchedule {
   })
   status: ScheduleStatus;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   proposedBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   approvedBy?: Types.ObjectId;
 
   @Prop({ trim: true })

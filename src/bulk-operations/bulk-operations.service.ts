@@ -440,9 +440,9 @@ export class BulkOperationsService {
       maritalStatus: row.maritalStatus?.trim().toLowerCase(),
       password: row.password || 'ChangeMe!2026',
       membershipStatus: row.membershipStatus || 'NEW',
-      branch: row.branch?.trim(), // Required - every member must belong to a branch
-      district: row.district?.trim(),
-      unit: row.unit?.trim(),
+      branch: row.branch?.trim() || undefined, // Required - every member must belong to a branch
+      district: row.district?.trim() || undefined,
+      unit: row.unit?.trim() || undefined,
       address: {
         street: row.street?.trim() || '',
         city: row.city?.trim() || '',
@@ -836,6 +836,13 @@ export class BulkOperationsService {
   ): Promise<any> {
     // Start with the provided filters
     const query = { ...filters };
+
+    // Unset filters arrive as empty strings; an empty id filter is not valid.
+    for (const key of Object.keys(query)) {
+      if (query[key] === '' || query[key] === null || query[key] === undefined) {
+        delete query[key];
+      }
+    }
 
     // Add user access control filtering here if needed
     // For now, we'll just return the filters as-is
