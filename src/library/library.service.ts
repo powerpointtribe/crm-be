@@ -634,6 +634,9 @@ export class LibraryService implements OnModuleInit {
         campus: b.branch ? { name: b.branch.name, slug: b.branch.slug } : null,
         available: b.availableQuantity > 0,
         price: typeof b.price === 'number' && b.price > 0 ? b.price : null,
+        // For sale: the library set a price and a copy is on the shelf.
+        orderable: b.availableQuantity > 0 && typeof b.price === 'number' && b.price > 0,
+        copiesLeft: Math.min(b.availableQuantity, 10),
         publishedYear: b.publishedYear || null,
       })),
       total,

@@ -49,6 +49,9 @@ export function staffAuthHarness(connection: Connection) {
       useValue: {
         findById: (id: string) =>
           Promise.resolve(members.get(String(id)) ?? null),
+        // What JwtStrategy calls on every request.
+        findForAuth: (id: string) =>
+          Promise.resolve(members.get(String(id)) ?? null),
       },
     },
   ];

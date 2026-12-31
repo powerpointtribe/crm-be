@@ -15,7 +15,7 @@ import { Order, OrderDocument, OrderStatus, PaymentStatus } from './schemas/orde
 import { Coupon, CouponDocument, DiscountType } from './schemas/coupon.schema';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
-import { CreateOrderDto } from './dto/create-order.dto';
+import { CreateOrderDto, OrderItemDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { BulkUpdateOrderStatusDto } from './dto/bulk-update-order-status.dto';
 import { CreateCouponDto } from './dto/create-coupon.dto';
@@ -24,6 +24,7 @@ import { createPaginatedResult } from '../common/utils/pagination.util';
 import { EmailProvider } from '../notifications/providers/email.provider';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { DonationsService } from '../giving/services/donations.service';
+import { Book, BookDocument } from '../library/schemas/book.schema';
 
 @Injectable()
 export class StoreService {
@@ -45,6 +46,8 @@ export class StoreService {
     private emailProvider: EmailProvider,
     // Flutterwave allows one webhook URL per account, so giving shares ours.
     @Optional() private donationsService?: DonationsService,
+    // Library books that are for sale go through the same order flow.
+    @Optional() @InjectModel(Book.name) private bookModel?: Model<BookDocument>,
   ) {
     this.flutterwaveSecretKey =
       this.configService.get<string>('FLUTTERWAVE_SECRET_KEY') || '';
@@ -339,11 +342,21 @@ export class StoreService {
     return `ORD-${datePart}-${rand}`;
   }
 
-  async createOrder(dto: CreateOrderDto) {
+  /**
+   * Prices cart lines from our own records (products and library books) and
+   * checks they can be bought. Nothing the buyer sends about prices is used.
+   */
+  private async priceItems(items: OrderItemDto[]) {
     const orderItems: any[] = [];
     let subtotal = 0;
 
-    for (const item of dto.items) {
+    for (const item of items) {
+      if (item.book) {
+        const line = await this.bookOrderLine(item.book, item.quantity);
+        orderItems.push(line);
+        subtotal += line.totalPrice;
+        continue;
+      }
       const product = await this.productModel.findById(item.product).lean();
       if (!product) {
         throw new NotFoundException(`Product ${item.product} not found`);
@@ -396,13 +409,34 @@ export class StoreService {
       subtotal += itemTotal;
     }
 
+    return { orderItems, subtotal };
+  }
+
+  /** What a coupon would take off this cart. The order works it out again when it is placed. */
+  async quoteCoupon(code: string, items: OrderItemDto[]) {
+    const { orderItems, subtotal } = await this.priceItems(items);
+    const result = await this.validateCoupon(
+      code,
+      subtotal,
+      orderItems.map((i) => String(i.product ?? i.book)),
+      orderItems.map((i) => ({
+        productId: String(i.product ?? i.book),
+        totalPrice: i.totalPrice,
+      })),
+    );
+    return { code: result.coupon.code, subtotal, discountAmount: result.discountAmount };
+  }
+
+  async createOrder(dto: CreateOrderDto) {
+    const { orderItems, subtotal } = await this.priceItems(dto.items);
+
     let discountAmount = 0;
     let couponCode: string | undefined;
 
     if (dto.couponCode) {
-      const productIds = dto.items.map((i) => i.product);
+      const productIds = dto.items.map((i) => (i.product ?? i.book) as string);
       const itemPrices = orderItems.map((item) => ({
-        productId: item.product.toString(),
+        productId: String(item.product ?? item.book),
         totalPrice: item.totalPrice,
       }));
       const result = await this.validateCoupon(
@@ -435,6 +469,36 @@ export class StoreService {
     });
 
     return order;
+  }
+
+  /**
+   * One order line for a library book. A book can be ordered when its library
+   * shows it on the website, has set a price, and has a copy on the shelf.
+   */
+  private async bookOrderLine(bookId: string, quantity: number) {
+    const book = await this.bookModel
+      ?.findOne({ _id: bookId, showOnWebsite: true, archived: { $ne: true } })
+      .select('title author coverImage price availableQuantity')
+      .lean();
+    if (!book) throw new NotFoundException('That book is not available to order');
+    if (!(typeof book.price === 'number' && book.price > 0)) {
+      throw new BadRequestException(`"${book.title}" is not for sale`);
+    }
+    if (book.availableQuantity < quantity) {
+      throw new BadRequestException(
+        book.availableQuantity > 0
+          ? `Only ${book.availableQuantity} ${book.availableQuantity === 1 ? 'copy' : 'copies'} of "${book.title}" left`
+          : `"${book.title}" is out of stock`,
+      );
+    }
+    return {
+      book: book._id,
+      productName: `${book.title} (${book.author})`,
+      quantity,
+      unitPrice: book.price,
+      totalPrice: book.price * quantity,
+      images: book.coverImage ? [book.coverImage] : [],
+    };
   }
 
   /** Delivery (default) needs nothing extra; pickup needs an active campus. */
@@ -988,6 +1052,27 @@ export class StoreService {
 
   private async deductStock(order: OrderDocument) {
     for (const item of order.items) {
+      if (item.book) {
+        // A sold copy leaves the library: off the shelf and off the count.
+        // The guard keeps the shelf from going below zero if the last copy
+        // was lent or sold while this order was being paid for.
+        const taken = await this.bookModel?.updateOne(
+          { _id: item.book, availableQuantity: { $gte: item.quantity } },
+          {
+            $inc: {
+              availableQuantity: -item.quantity,
+              totalQuantity: -item.quantity,
+              soldQuantity: item.quantity,
+            },
+          },
+        );
+        if (!taken?.modifiedCount) {
+          this.logger.warn(
+            `Order ${order.orderNumber}: paid for ${item.quantity} x "${item.productName}" but the shelf had fewer copies`,
+          );
+        }
+        continue;
+      }
       const sizeForQuery =
         item.size && /^Age:\s*/i.test(item.size) ? 'Standard' : item.size;
       if (sizeForQuery || item.colour) {

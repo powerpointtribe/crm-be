@@ -23,8 +23,13 @@ export enum PaymentStatus {
 
 @Schema({ _id: false, versionKey: false })
 export class OrderItem {
-  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Product', required: true })
-  product: Types.ObjectId;
+  /** A store product, or (for a library book sold through the shop) `book`. */
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Product' })
+  product?: Types.ObjectId;
+
+  /** A library book sold through the shop. Its copy leaves the library on payment. */
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Book' })
+  book?: Types.ObjectId;
 
   @Prop({ required: true })
   productName: string;

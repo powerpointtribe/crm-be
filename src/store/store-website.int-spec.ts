@@ -19,6 +19,7 @@ import {
   TEST_JWT_SECRET,
 } from '../test-utils/staff-auth-spec';
 import { StorePermission } from './permissions';
+import { Book, BookSchema } from '../library/schemas/book.schema';
 import { Coupon, CouponSchema } from './schemas/coupon.schema';
 import { Order, OrderSchema } from './schemas/order.schema';
 import { Product, ProductSchema } from './schemas/product.schema';
@@ -67,6 +68,7 @@ describe('Store additions for the website (integration)', () => {
     m.Order = c.model(Order.name, OrderSchema);
     m.Coupon = c.model(Coupon.name, CouponSchema);
     m.Branch = c.model(Branch.name, BranchSchema);
+    m.Book = c.model(Book.name, BookSchema);
     for (const { name, schema } of GIVING_MODELS)
       m[name] = c.model(name, schema);
     const auth = staffAuthHarness(c);
@@ -464,6 +466,111 @@ describe('Store additions for the website (integration)', () => {
       expect(calls.some((c) => c.url.includes('verify_by_reference'))).toBe(
         false,
       );
+    });
+  });
+  describe('library books in the shop', () => {
+    const pickup = () => ({
+      delivery: { fullName: 'Ada Obi', phone: '08030000000', email: 'ada@example.com' },
+      fulfilment: { method: 'pickup', branch: 'ppt-anthony' },
+      channel: 'website',
+    });
+    const newBook = (extra: Json = {}) =>
+      m.Book.create({
+        branch: anthony,
+        title: 'Purpose',
+        author: 'R. Warren',
+        totalQuantity: 3,
+        availableQuantity: 2,
+        price: 4500,
+        showOnWebsite: true,
+        createdBy: new Types.ObjectId(),
+        ...extra,
+      });
+    const order = (body: Json) => http().post('/store/public/orders').send(body);
+
+    it('refuses a book that is hidden, archived, unpriced or short of copies', async () => {
+      const hidden = await newBook({ showOnWebsite: false });
+      const archived = await newBook({ archived: true });
+      const free = await newBook({ price: undefined });
+      const book = await newBook();
+      const one = (id: unknown, quantity = 1) => ({
+        ...pickup(),
+        items: [{ book: String(id), quantity }],
+      });
+      await order(one(hidden._id)).expect(404);
+      await order(one(archived._id)).expect(404);
+      await order(one(new Types.ObjectId())).expect(404);
+      await order(one(free._id)).expect(400);
+      const res = await order(one(book._id, 3)).expect(400);
+      expect((res.body as Json).message).toMatch(/Only 2 copies/);
+      await order({ ...pickup(), items: [{ quantity: 1 }] }).expect(400);
+      await order(one('nope')).expect(400);
+    });
+
+    it('quotes a coupon from our own prices, whatever the buyer claims', async () => {
+      const book = await newBook();
+      await m.Coupon.create({
+        code: 'READ10',
+        discountType: 'percentage',
+        discountValue: 10,
+        createdBy: new Types.ObjectId(),
+      });
+      const quote = (body: Json) => http().post('/store/public/quote-coupon').send(body);
+      const res = await quote({
+        code: 'read10',
+        items: [{ book: String(book._id), quantity: 2, unitPrice: 1, totalPrice: 1 }],
+      }).expect(200);
+      expect((res.body as Json).data).toEqual({ code: 'READ10', subtotal: 9000, discountAmount: 900 });
+      await quote({ code: 'NOPE', items: [{ book: String(book._id), quantity: 1 }] }).expect(400);
+      await quote({ code: 'READ10', items: [{ book: String(book._id), quantity: 3 }] }).expect(400);
+      await quote({ code: 'READ10', items: [] }).expect(400);
+    });
+
+    it('prices the line from the library, and a paid order takes the copy off the shelf', async () => {
+      const book = await newBook();
+      const res = await order({
+        ...pickup(),
+        items: [
+          { book: String(book._id), quantity: 2, unitPrice: 1 },
+          ...items(),
+        ],
+      }).expect(201);
+      const placed = (res.body as Json).data;
+      expect(placed.totalAmount).toBe(2 * 4500 + 5000);
+      expect(placed.items[0]).toMatchObject({
+        book: String(book._id),
+        productName: 'Purpose (R. Warren)',
+        quantity: 2,
+        unitPrice: 4500,
+        totalPrice: 9000,
+      });
+      expect(placed.items[0].product).toBeUndefined();
+      // Nothing leaves the shelf until the order is paid for.
+      expect(await m.Book.findById(book._id).lean()).toMatchObject({
+        availableQuantity: 2,
+        totalQuantity: 3,
+      });
+
+      await http().post(`/store/public/orders/${placed._id}/pay`).expect(201);
+      const txRef = calls.at(-1)!.body!.tx_ref as string;
+      await http()
+        .post('/store/webhook/flutterwave')
+        .set('verif-hash', 'hook-secret')
+        .send({
+          event: 'charge.completed',
+          data: { status: 'successful', tx_ref: txRef, id: 77 },
+        })
+        .expect(200);
+      await waitFor(() => sendEmail.mock.calls.length > 0);
+      expect(await m.Book.findById(book._id).lean()).toMatchObject({
+        availableQuantity: 0,
+        totalQuantity: 1,
+        soldQuantity: 2,
+      });
+      await order({
+        ...pickup(),
+        items: [{ book: String(book._id), quantity: 1 }],
+      }).expect(400);
     });
   });
 });
