@@ -283,8 +283,10 @@ export class RolesService {
       (id) => new Types.ObjectId(id),
     );
 
-    role.permissions = permissionObjectIds;
-    await role.save();
+    await this.roleModel.updateOne(
+      { _id: role._id },
+      { $set: { permissions: permissionObjectIds } },
+    );
 
     const updatedRole = await this.roleModel
       .findById(roleId)
@@ -323,14 +325,11 @@ export class RolesService {
       (id) => new Types.ObjectId(id),
     );
 
-    // Add only new permissions (avoid duplicates)
-    const existingIds = role.permissions.map((p) => p.toString());
-    const permissionsToAdd = newPermissionObjectIds.filter(
-      (id) => !existingIds.includes(id.toString()),
+    // One atomic write; $addToSet skips any the role already holds.
+    await this.roleModel.updateOne(
+      { _id: role._id },
+      { $addToSet: { permissions: { $each: newPermissionObjectIds } } },
     );
-
-    role.permissions.push(...permissionsToAdd);
-    await role.save();
 
     const updatedRole = await this.roleModel
       .findById(roleId)
@@ -361,13 +360,14 @@ export class RolesService {
       throw new NotFoundException(`Role with ID '${roleId}' not found`);
     }
 
-    // Remove specified permissions
-    const idsToRemove = permissionIds.map((id) => id.toString());
-    role.permissions = role.permissions.filter(
-      (p) => !idsToRemove.includes(p.toString()),
+    // One atomic write.
+    const idsToRemove = (permissionIds || [])
+      .filter((id) => Types.ObjectId.isValid(id))
+      .map((id) => new Types.ObjectId(id));
+    await this.roleModel.updateOne(
+      { _id: role._id },
+      { $pull: { permissions: { $in: idsToRemove } } },
     );
-
-    await role.save();
 
     const updatedRole = await this.roleModel
       .findById(roleId)

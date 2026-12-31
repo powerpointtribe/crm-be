@@ -16,7 +16,7 @@ export const WorkforceRatingPermissionMetadata = {
   },
 };
 
-/** Opens the My Group page (a leader's own group and the Apps tab). Every LXL holds it through their membership. */
+/** Opens the My Group page (a leader's own group and the Apps tab). Held through a role (the LXL role carries it). */
 export enum MyGroupPermission {
   VIEW = 'my-group:view',
 }
