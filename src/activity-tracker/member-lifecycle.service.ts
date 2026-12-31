@@ -601,9 +601,23 @@ export class MemberLifecycleService {
         isVisible: true,
       };
 
-      const [activities, total] = await Promise.all([
+      // Order by when each event happened, newest first. An event's date is
+      // its effective date when it has one (a first visit recorded later still
+      // belongs on the day of the visit), otherwise when it was logged. Events
+      // on the same date fall back to the order they were logged in.
+      const ordered = await this.memberActivityModel.aggregate([
+        { $match: query },
+        { $addFields: { happenedAt: { $ifNull: ['$effectiveDate', '$activityDate'] } } },
+        { $sort: { happenedAt: -1, activityDate: -1, _id: -1 } },
+        { $skip: offset || 0 },
+        { $limit: limit || 50 },
+        { $project: { _id: 1 } },
+      ]);
+      const orderedIds = ordered.map((a) => a._id);
+
+      const [found, total] = await Promise.all([
         this.memberActivityModel
-          .find(query)
+          .find({ _id: { $in: orderedIds } })
           .populate('initiatedBy', 'firstName lastName email')
           .populate('approvedBy', 'firstName lastName email')
           .populate('supervisedBy', 'firstName lastName email')
@@ -614,13 +628,13 @@ export class MemberLifecycleService {
           .populate('fromMinistries', 'name type')
           .populate('toMinistries', 'name type')
           .populate('relatedCohort', 'name code type')
-          .sort({ activityDate: -1 })
-          .skip(offset || 0)
-          .limit(limit || 50)
           .lean()
           .exec(),
         this.memberActivityModel.countDocuments(query).exec(),
       ]);
+
+      const byId = new Map(found.map((a: any) => [String(a._id), a]));
+      const activities = orderedIds.map((id) => byId.get(String(id))).filter(Boolean);
 
       return { activities: activities as MemberActivity[], total };
     } catch (error) {
