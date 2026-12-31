@@ -76,7 +76,11 @@ export class DashboardService {
    */
   private branchFilter(branchId?: string): Record<string, any> {
     if (!branchId) return {};
-    return { branch: new Types.ObjectId(branchId) };
+    if (!Types.ObjectId.isValid(branchId)) return { branch: branchId };
+    // Records hold the campus either as an ObjectId or as its string form
+    // (members created through the app are saved with the string), so match
+    // both. Matching only the ObjectId left most members out of campus counts.
+    return { branch: { $in: [new Types.ObjectId(branchId), branchId] } };
   }
 
   async getDashboardOverview(
