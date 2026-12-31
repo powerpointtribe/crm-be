@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type EmailSendLogDocument = EmailSendLog & Document & { _id: Types.ObjectId };
 
@@ -17,7 +17,7 @@ export enum EmailSendStatus {
 })
 export class EmailSendLog {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'EmailCampaign',
     required: true,
     index: true,
@@ -25,7 +25,7 @@ export class EmailSendLog {
   campaign: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
     index: true,
     sparse: true,

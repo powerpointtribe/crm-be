@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type BorrowingDocument = Borrowing & Document & { _id: Types.ObjectId };
 
@@ -16,7 +16,7 @@ export enum BorrowingStatus {
 })
 export class Borrowing {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Branch',
     required: true,
     index: true,
@@ -24,7 +24,7 @@ export class Borrowing {
   branch: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Book',
     required: true,
     index: true,
@@ -32,7 +32,7 @@ export class Borrowing {
   book: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
     required: true,
     index: true,
@@ -65,14 +65,14 @@ export class Borrowing {
   notes?: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
     required: true,
   })
   issuedBy: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Member',
   })
   returnedTo?: Types.ObjectId;

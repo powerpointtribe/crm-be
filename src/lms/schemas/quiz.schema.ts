@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type QuizDocument = Quiz & Document & { _id: Types.ObjectId };
 
@@ -57,10 +57,10 @@ const QuizQuestionSchema = SchemaFactory.createForClass(QuizQuestion);
 /** A quiz attached to a lesson. One quiz per lesson. */
 @Schema({ timestamps: true, versionKey: false })
 export class Quiz {
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true, index: true })
   event: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Lesson', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Lesson', required: true })
   lesson: Types.ObjectId;
 
   @Prop({ trim: true })

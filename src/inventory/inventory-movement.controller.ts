@@ -34,6 +34,7 @@ import { InventoryMovementType } from '../common/enums/inventory.enum';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { InventoryMovementValidator } from './validators/inventory-movement.validator';
+import { idOf } from '../common/utils/object-id.util';
 
 @ApiTags('inventory-movements')
 @ApiBearerAuth()
@@ -75,10 +76,10 @@ export class InventoryMovementController {
       if (createMovementDto.movementType === InventoryMovementType.TRANSFER) {
         const hasFromAccess =
           (createMovementDto.fromUnit &&
-            createMovementDto.fromUnit === user.unit?.toString()) ||
+            createMovementDto.fromUnit === idOf(user.unit)) ||
           (createMovementDto.fromDistrict &&
             user.district &&
-            createMovementDto.fromDistrict === user.district.toString());
+            createMovementDto.fromDistrict === idOf(user.district));
 
         if (!hasFromAccess) {
           throw new BadRequestException(
@@ -136,9 +137,9 @@ export class InventoryMovementController {
 
       // Apply access control filters based on user's assignments
       if (user.district) {
-        districtId = user.district;
+        districtId = idOf(user.district);
       } else if (user.unit) {
-        unitId = user.unit;
+        unitId = idOf(user.unit);
       }
 
       const filters = {
@@ -184,9 +185,9 @@ export class InventoryMovementController {
 
       // Apply access control filters based on user's assignments
       if (user.district) {
-        districtId = user.district;
+        districtId = idOf(user.district);
       } else if (user.unit) {
-        unitId = user.unit;
+        unitId = idOf(user.unit);
       }
 
       const filters = {
@@ -228,10 +229,10 @@ export class InventoryMovementController {
       const hasAccess =
         movement.performedBy?._id?.toString() === user._id.toString() ||
         (user.district &&
-          (movement.fromDistrict?.toString() === user.district.toString() ||
-            movement.toDistrict?.toString() === user.district.toString())) ||
-        movement.fromUnit?.toString() === user.unit?.toString() ||
-        movement.toUnit?.toString() === user.unit?.toString();
+          (movement.fromDistrict?.toString() === idOf(user.district) ||
+            movement.toDistrict?.toString() === idOf(user.district))) ||
+        movement.fromUnit?.toString() === idOf(user.unit) ||
+        movement.toUnit?.toString() === idOf(user.unit);
 
       if (!hasAccess) {
         throw new HttpException(

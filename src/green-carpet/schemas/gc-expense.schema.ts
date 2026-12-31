@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type GcExpenseDocument = GcExpense & Document & { _id: Types.ObjectId };
 
@@ -15,10 +15,10 @@ export enum ExpenseCategory {
 
 @Schema({ timestamps: true, versionKey: false, collection: 'gc_expenses' })
 export class GcExpense {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'GcWeeklyOrder' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'GcWeeklyOrder' })
   weeklyOrder?: Types.ObjectId;
 
   @Prop({ type: String, enum: Object.values(ExpenseCategory), required: true })
@@ -36,7 +36,7 @@ export class GcExpense {
   @Prop({ type: String })
   notes?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 }
 

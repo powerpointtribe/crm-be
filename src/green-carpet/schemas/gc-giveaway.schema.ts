@@ -1,17 +1,17 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type GcGiveawayDocument = GcGiveaway & Document & { _id: Types.ObjectId };
 
 @Schema({ timestamps: true, versionKey: false, collection: 'gc_giveaways' })
 export class GcGiveaway {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'GcWeeklyOrder', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'GcWeeklyOrder', required: true, index: true })
   weeklyOrder: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'GcProduct', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'GcProduct', required: true })
   product: Types.ObjectId;
 
   @Prop({ type: Number, required: true, min: 1 })
@@ -29,7 +29,7 @@ export class GcGiveaway {
   @Prop({ type: String })
   notes?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 }
 

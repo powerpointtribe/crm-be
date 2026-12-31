@@ -9,6 +9,7 @@ import {
   BranchAccessService,
   BranchFilterContext,
 } from '../common/services/branch-access.service';
+import { toObjectId } from '../common/utils/object-id.util';
 
 @Injectable()
 export class AuditLogsService {
@@ -294,9 +295,9 @@ export class AuditLogsService {
     }
 
     if (filters.entityType) matchStage.entityType = filters.entityType;
-    if (filters.relatedUnit) matchStage.relatedUnit = filters.relatedUnit;
+    if (filters.relatedUnit) matchStage.relatedUnit = toObjectId(filters.relatedUnit);
     if (filters.relatedDistrict)
-      matchStage.relatedDistrict = filters.relatedDistrict;
+      matchStage.relatedDistrict = toObjectId(filters.relatedDistrict);
 
     const pipeline: any[] = [
       { $match: matchStage },

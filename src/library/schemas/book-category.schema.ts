@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type BookCategoryDocument = BookCategory & Document & { _id: Types.ObjectId };
 
@@ -9,7 +9,7 @@ export type BookCategoryDocument = BookCategory & Document & { _id: Types.Object
 })
 export class BookCategory {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Branch',
     required: true,
     index: true,
@@ -34,7 +34,7 @@ export class BookCategory {
   @Prop({ type: Number, default: 0 })
   sortOrder: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
   @Prop({ type: Date })

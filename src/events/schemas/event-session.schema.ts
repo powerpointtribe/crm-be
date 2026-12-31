@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type EventSessionDocument = EventSession & Document & { _id: Types.ObjectId };
 
@@ -50,17 +50,17 @@ export interface SessionFacilitator {
 })
 export class EventSession {
   // Parent Event Reference
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true })
   event: Types.ObjectId;
 
   // Optional: global events (isGlobal) are not scoped to a branch.
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: false })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: false })
   branch?: Types.ObjectId;
 
   // Optional link to the course module this session belongs to. When set, the
   // learner portal surfaces "Join live session" inside that module until the
   // recording is published (which then replaces it). Not a completion metric.
-  @Prop({ type: Types.ObjectId, ref: 'CourseModule' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'CourseModule' })
   moduleId?: Types.ObjectId;
 
   // Session Details
@@ -140,7 +140,7 @@ export class EventSession {
   @Prop({ type: String, enum: ['all', 'restricted'], default: 'all' })
   visibility?: 'all' | 'restricted';
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'EventRegistration' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'EventRegistration' }], default: [] })
   allowedRegistrations?: Types.ObjectId[];
 
   // Location (can be different from main event)
@@ -161,7 +161,7 @@ export class EventSession {
   @Prop({
     type: [
       {
-        member: { type: Types.ObjectId, ref: 'Member' },
+        member: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
         role: { type: String, enum: ['lead', 'assistant', 'guest'], default: 'lead' },
       },
     ],
@@ -260,8 +260,8 @@ export class EventSession {
       videoId: { type: String },
       endedAt: { type: Date },
       notifiedAt: { type: Date },
-      publishedLessonId: { type: Types.ObjectId, ref: 'Lesson' },
-      publishedModuleId: { type: Types.ObjectId, ref: 'CourseModule' },
+      publishedLessonId: { type: MongooseSchema.Types.ObjectId, ref: 'Lesson' },
+      publishedModuleId: { type: MongooseSchema.Types.ObjectId, ref: 'CourseModule' },
       publishedAt: { type: Date },
     },
     default: {},

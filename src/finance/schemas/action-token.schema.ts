@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export enum ActionTokenType {
   APPROVE = 'approve',
@@ -18,7 +18,7 @@ export class ActionToken {
   @Prop({ required: true, unique: true, length: 64, index: true })
   token: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Requisition', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Requisition', required: true, index: true })
   requisitionId: Types.ObjectId;
 
   @Prop({
@@ -31,7 +31,7 @@ export class ActionToken {
   @Prop({ required: true, trim: true, lowercase: true })
   recipientEmail: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   recipientMemberId?: Types.ObjectId;
 
   @Prop({ required: true, type: Date })

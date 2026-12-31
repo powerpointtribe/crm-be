@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type CallReportDocument = CallReport & Document;
 
@@ -8,10 +8,10 @@ export type CallReportDocument = CallReport & Document;
   versionKey: false,
 })
 export class CallReport {
-  @Prop({ type: Types.ObjectId, ref: 'FirstTimer', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'FirstTimer', required: true })
   firstTimerId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   callMadeBy: Types.ObjectId;
 
   @Prop({ type: Date, required: true })

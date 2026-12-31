@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 // Enum for requisition status
 // Workflow: DRAFT -> PENDING_APPROVAL -> APPROVED -> DISBURSED -> CLOSED
@@ -67,19 +67,19 @@ export class Requisition {
   submitterPhone?: string;
 
   // Reference fields - optional for public submissions
-  @Prop({ type: Types.ObjectId, ref: 'Branch', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', index: true })
   branch?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', index: true })
   requestor?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group', index: true })
   unit?: Types.ObjectId;
 
   @Prop({ type: String, trim: true, maxlength: 200 })
   customUnit?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'ExpenseCategory', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ExpenseCategory', required: true, index: true })
   expenseCategory: Types.ObjectId;
 
   // Event/Request details
@@ -157,7 +157,7 @@ export class Requisition {
   @Prop({ type: Date })
   approvedAt?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   approvedBy?: Types.ObjectId;
 
   @Prop({ trim: true })
@@ -167,7 +167,7 @@ export class Requisition {
   @Prop({ type: Date })
   rejectedAt?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   rejectedBy?: Types.ObjectId;
 
   @Prop({ trim: true })
@@ -177,7 +177,7 @@ export class Requisition {
   @Prop({ type: Date })
   disbursedAt?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   disbursedBy?: Types.ObjectId;
 
   @Prop({ trim: true })
@@ -187,10 +187,10 @@ export class Requisition {
   disbursementReference?: string;
 
   // Audit fields - optional for public submissions
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 
   @Prop({ type: Date, default: Date.now })

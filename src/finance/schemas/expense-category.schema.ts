@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type ExpenseCategoryDocument = ExpenseCategory &
   Document & { _id: Types.ObjectId };
@@ -10,7 +10,7 @@ export type ExpenseCategoryDocument = ExpenseCategory &
   collection: 'expense_categories',
 })
 export class ExpenseCategory {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
@@ -34,10 +34,10 @@ export class ExpenseCategory {
   @Prop({ type: Number, default: 0 })
   sortOrder: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 
   @Prop({ type: Date, default: Date.now })

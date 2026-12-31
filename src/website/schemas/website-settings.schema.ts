@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type WebsiteSettingsDocument = WebsiteSettings &
   Document & { _id: Types.ObjectId };
@@ -66,7 +66,7 @@ export class WebsiteSettings {
   @Prop({ type: Object, default: {} })
   contactEmails: Partial<Record<ContactEmailKey, string | null>>;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 

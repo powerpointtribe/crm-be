@@ -10,6 +10,7 @@ import {
   ActivityStatus,
   ActivityPriority,
 } from '../common/enums/activity-tracker.enum';
+import { toObjectId } from '../common/utils/object-id.util';
 
 export interface ActivityQueryParams {
   page?: number;
@@ -145,7 +146,7 @@ export class ActivityTrackerService {
       matchStage.branch = new Types.ObjectId(branchId);
     }
     if (memberId) {
-      matchStage.member = memberId;
+      matchStage.member = toObjectId(memberId);
     }
 
     const thirtyDaysAgo = new Date();

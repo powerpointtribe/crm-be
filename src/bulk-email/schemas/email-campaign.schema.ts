@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type EmailCampaignDocument = EmailCampaign & Document & { _id: Types.ObjectId };
 
@@ -49,7 +49,7 @@ export interface CampaignStats {
 })
 export class EmailCampaign {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'Branch',
     required: true,
     index: true,
@@ -69,7 +69,7 @@ export class EmailCampaign {
   plainTextContent?: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'EmailTemplate',
   })
   template?: Types.ObjectId;
@@ -136,10 +136,10 @@ export class EmailCampaign {
   @Prop({ type: [String], default: [] })
   bccEmails: string[];
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 
   @Prop({ type: Date })

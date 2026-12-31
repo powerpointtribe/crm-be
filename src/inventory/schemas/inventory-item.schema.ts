@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import {
   InventoryStatus,
   UnitOfMeasurement,
@@ -14,7 +14,7 @@ export type InventoryItemDocument = InventoryItem &
   collection: 'inventory_items',
 })
 export class InventoryItem {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true, index: true })
   branch: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
@@ -29,7 +29,7 @@ export class InventoryItem {
   @Prop({ type: String, unique: true })
   barcode?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'InventoryCategory', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'InventoryCategory', required: true })
   category: Types.ObjectId;
 
   @Prop({ type: String })
@@ -73,10 +73,10 @@ export class InventoryItem {
   })
   status: InventoryStatus;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   assignedUnit?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   assignedDistrict?: Types.ObjectId;
 
   @Prop({ type: String })
@@ -145,7 +145,7 @@ export class InventoryItem {
             type: String,
             enum: ['available', 'assigned', 'damaged', 'lost'],
           },
-          assignedTo: { type: Types.ObjectId, ref: 'Member' },
+          assignedTo: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
           assignmentDate: Date,
           condition: String,
           lastMaintenanceDate: Date,
@@ -193,13 +193,13 @@ export class InventoryItem {
   @Prop({ type: Date })
   lastStockCheck?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   lastStockCheckedBy?: Types.ObjectId;
 
   @Prop({ type: Date, default: Date.now })

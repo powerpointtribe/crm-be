@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type EntryImportDocument = EntryImport & Document;
 
@@ -71,10 +71,10 @@ export class EntryImport {
   })
   status: EntryImportStatus;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   createdBy: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch' })
   branch?: Types.ObjectId;
 
   @Prop({ trim: true })
@@ -112,7 +112,7 @@ EntryImportSchema.index({ createdAt: -1 });
   collection: 'entry_import_items',
 })
 export class EntryImportItem {
-  @Prop({ type: Types.ObjectId, ref: 'EntryImport', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'EntryImport', required: true, index: true })
   entryImport: Types.ObjectId;
 
   @Prop({ required: true })
@@ -131,7 +131,7 @@ export class EntryImportItem {
   })
   status: EntryImportItemStatus;
 
-  @Prop({ type: Types.ObjectId })
+  @Prop({ type: MongooseSchema.Types.ObjectId })
   createdEntityId?: Types.ObjectId;
 
   @Prop([String])

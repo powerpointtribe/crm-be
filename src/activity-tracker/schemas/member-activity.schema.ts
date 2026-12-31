@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import {
   ActivityType,
   ActivityStatus,
@@ -18,10 +18,10 @@ export type MemberActivityDocument = MemberActivity &
   collection: 'member_activities',
 })
 export class MemberActivity {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', index: true })
   branch?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   member: Types.ObjectId;
 
   @Prop({
@@ -80,22 +80,22 @@ export class MemberActivity {
   newPosition?: string;
 
   // Unit/Group movement tracking
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   fromUnit?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   toUnit?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   fromDistrict?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   toDistrict?: Types.ObjectId;
 
-  @Prop([{ type: Types.ObjectId, ref: 'Group' }])
+  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'Group' }])
   fromMinistries?: Types.ObjectId[];
 
-  @Prop([{ type: Types.ObjectId, ref: 'Group' }])
+  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'Group' }])
   toMinistries?: Types.ObjectId[];
 
   // Travel and location tracking
@@ -124,10 +124,10 @@ export class MemberActivity {
   isTemporary: boolean;
 
   // Training and development tracking
-  @Prop({ type: Types.ObjectId, ref: 'Cohort' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Cohort' })
   relatedCohort?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'WorkerTrainee' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'WorkerTrainee' })
   relatedTraining?: Types.ObjectId;
 
   @Prop({ type: String })
@@ -144,10 +144,10 @@ export class MemberActivity {
   newValues?: Record<string, any>;
 
   // Administrative details
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   initiatedBy: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   approvedBy?: Types.ObjectId;
 
   @Prop({ type: Date })
@@ -156,7 +156,7 @@ export class MemberActivity {
   @Prop({ type: String })
   approvalNotes?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   supervisedBy?: Types.ObjectId;
 
   @Prop({ type: String, required: true })
@@ -172,7 +172,7 @@ export class MemberActivity {
   @Prop([
     {
       date: { type: Date, required: true },
-      by: { type: Types.ObjectId, ref: 'Member', required: true },
+      by: { type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true },
       notes: { type: String, required: true },
       nextFollowUp: Date,
     },
@@ -209,10 +209,10 @@ export class MemberActivity {
   };
 
   // Related activities (for activity chains)
-  @Prop([{ type: Types.ObjectId, ref: 'MemberActivity' }])
+  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'MemberActivity' }])
   relatedActivities?: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'MemberActivity' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'MemberActivity' })
   parentActivity?: Types.ObjectId;
 
   @Prop({ type: Boolean, default: false })

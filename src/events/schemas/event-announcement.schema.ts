@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 
 /**
  * A facilitator/admin broadcast to an event's attendees. Persisted so it also
@@ -8,7 +8,7 @@ import { HydratedDocument, Types } from 'mongoose';
  */
 @Schema({ timestamps: true, versionKey: false })
 export class EventAnnouncement {
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true, index: true })
   event: Types.ObjectId;
 
   @Prop({ required: true, trim: true })

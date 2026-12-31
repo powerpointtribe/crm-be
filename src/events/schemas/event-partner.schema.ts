@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type EventPartnerDocument = EventPartner &
   Document & { _id: Types.ObjectId };
@@ -19,10 +19,10 @@ export enum PartnerStatus {
 })
 export class EventPartner {
   // Event and Branch References
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true })
   event: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: false })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: false })
   branch?: Types.ObjectId;
 
   // Partner Information
@@ -55,7 +55,7 @@ export class EventPartner {
   notes?: string;
 
   // Assignment
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   assignedTo?: Types.ObjectId;
 
   // Important Dates

@@ -33,6 +33,7 @@ import { AuditAction, AuditEntity } from '../common/enums/audit-action.enum';
 import { PermissionService } from '../common/services/permission.service';
 import { UserPermissionsService } from '../roles/services/user-permissions.service';
 import { BranchFilterContext } from '../common/services/branch-access.service';
+import { blankIdsToNull } from '../common/utils/object-id.util';
 
 @ApiTags('inventory-items')
 @ApiBearerAuth()
@@ -236,6 +237,8 @@ export class InventoryItemController {
     @Req() req: any,
   ) {
     try {
+      // A blank select means "no unit / district / category".
+      blankIdsToNull(updateData, ['assignedUnit', 'assignedDistrict', 'category']);
       return await this.inventoryItemService.update(id, updateData, req.user);
     } catch (error) {
       throw new HttpException(

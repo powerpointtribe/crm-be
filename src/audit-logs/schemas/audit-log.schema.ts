@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import { AuditAction, AuditEntity } from '../../common/enums/audit-action.enum';
 
 export type AuditLogDocument = AuditLog & Document & { _id: Types.ObjectId };
@@ -10,7 +10,7 @@ export type AuditLogDocument = AuditLog & Document & { _id: Types.ObjectId };
   collection: 'audit_logs',
 })
 export class AuditLog {
-  @Prop({ type: Types.ObjectId, ref: 'Branch', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', index: true })
   branch?: Types.ObjectId;
 
   @Prop({
@@ -30,7 +30,7 @@ export class AuditLog {
   @Prop({ type: String, required: true })
   entityId: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   performedBy: Types.ObjectId;
 
   @Prop({ type: String, required: true })
@@ -85,10 +85,10 @@ export class AuditLog {
   @Prop({ type: Boolean, default: true })
   success: boolean;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   relatedUnit?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Group' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Group' })
   relatedDistrict?: Types.ObjectId;
 
   @Prop([{ type: String }])

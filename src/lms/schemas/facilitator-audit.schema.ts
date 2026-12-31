@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type FacilitatorAuditDocument = FacilitatorAudit &
   Document & { _id: Types.ObjectId };
@@ -10,10 +10,10 @@ export type FacilitatorAuditDocument = FacilitatorAudit &
  */
 @Schema({ timestamps: true, versionKey: false })
 export class FacilitatorAudit {
-  @Prop({ type: Types.ObjectId, ref: 'Event', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', index: true })
   event?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   actor?: Types.ObjectId;
 
   @Prop({ trim: true })

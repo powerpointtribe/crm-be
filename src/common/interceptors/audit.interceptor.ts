@@ -13,6 +13,7 @@ import { Queue } from 'bull';
 import { AUDIT_KEY, AuditOptions } from '../decorators/audit.decorator';
 import { QueueName, JobType } from '../interfaces/queue-job.interface';
 import { Request } from 'express';
+import { idOf } from '../utils/object-id.util';
 
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
@@ -108,8 +109,8 @@ export class AuditInterceptor implements NestInterceptor {
                     userAgent,
                     source: 'web',
                     requestId: request.headers['x-request-id'] as string,
-                    relatedUnit: (user as any).unit?.toString(),
-                    relatedDistrict: (user as any).district?.toString(),
+                    relatedUnit: idOf((user as any).unit),
+                    relatedDistrict: idOf((user as any).district),
                   },
                 },
               },

@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export enum WebFormType {
   VISIT = 'visit',
@@ -44,7 +44,7 @@ export class WebFormSubmission {
   })
   contact: { name: string; email?: string; phone?: string };
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', default: null })
   branch?: Types.ObjectId | null;
 
   @Prop({
@@ -57,7 +57,7 @@ export class WebFormSubmission {
   @Prop({ trim: true, maxlength: 2000 })
   notes?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', default: null })
   assignedTo?: Types.ObjectId | null;
 
   /** The consent wording shown next to the form when it was submitted. */
@@ -68,10 +68,10 @@ export class WebFormSubmission {
   source?: FormSource | null;
 
   /** Plan a visit: the CRM first-timer created or matched for this visit. */
-  @Prop({ type: Types.ObjectId, ref: 'FirstTimer', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'FirstTimer', default: null })
   firstTimer?: Types.ObjectId | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 

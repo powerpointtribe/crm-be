@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type MailingListDocument = MailingList & Document;
 
@@ -20,7 +20,7 @@ export class MailingListContact {
   @Prop({ trim: true })
   lastName?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   member?: Types.ObjectId;
 }
 
@@ -35,7 +35,7 @@ export class MailingList {
   @Prop({ trim: true })
   description?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true })
   branch: Types.ObjectId;
 
   @Prop({
@@ -45,7 +45,7 @@ export class MailingList {
   })
   source: MailingListSource;
 
-  @Prop({ type: Types.ObjectId, ref: 'Event' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event' })
   sourceEventId?: Types.ObjectId;
 
   @Prop({ type: [MailingListContactSchema], default: [] })
@@ -57,10 +57,10 @@ export class MailingList {
   @Prop({ type: Boolean, default: true })
   isActive: boolean;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 
   createdAt: Date;

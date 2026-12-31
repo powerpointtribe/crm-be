@@ -1,14 +1,14 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type AccountabilityEntryDocument = AccountabilityEntry & Document;
 
 @Schema({ timestamps: true, versionKey: false })
 export class AccountabilityEntry {
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true })
   event: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'EventRegistration', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'EventRegistration', required: true })
   registration: Types.ObjectId;
 
   @Prop({ required: true, min: 1, max: 12 })
@@ -41,7 +41,7 @@ export class AccountabilityEntry {
   @Prop({ type: String })
   notes?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   submittedBy?: Types.ObjectId;
 
   createdAt: Date;

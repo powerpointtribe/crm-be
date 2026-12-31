@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import { PublishStatus } from './publishing';
 
 /*
@@ -43,10 +43,10 @@ export class WebDevotional {
   @Prop({ type: Date, default: null })
   publishAt?: Date | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 
@@ -74,11 +74,11 @@ export class WebPastor {
   @Prop({ trim: true, maxlength: 200 })
   photoAlt?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', default: null })
   branch?: Types.ObjectId | null;
 
   /** Optional link to the pastor's CRM member record. */
-  @Prop({ type: Types.ObjectId, ref: 'Member', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', default: null })
   member?: Types.ObjectId | null;
 
   @Prop({ type: Number, default: 0 })
@@ -90,10 +90,10 @@ export class WebPastor {
   @Prop({ type: Date, default: null })
   publishAt?: Date | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 
@@ -116,7 +116,7 @@ export class WebTestimony {
   @Prop({ trim: true })
   imageUrl?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', default: null })
   branch?: Types.ObjectId | null;
 
   /** Shown publicly only when approved AND published. */
@@ -124,7 +124,7 @@ export class WebTestimony {
   approved: boolean;
 
   /** Set when promoted from an event testimony. */
-  @Prop({ type: Types.ObjectId, ref: 'Testimony', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Testimony', default: null })
   sourceTestimony?: Types.ObjectId | null;
 
   @Prop({ type: Number, default: 0 })
@@ -136,10 +136,10 @@ export class WebTestimony {
   @Prop({ type: Date, default: null })
   publishAt?: Date | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 
@@ -176,10 +176,10 @@ export class WebSnippet {
   @Prop({ type: Date, default: null })
   publishAt?: Date | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 
@@ -215,10 +215,10 @@ export class WebFaq {
   @Prop({ type: Date, default: null })
   publishAt?: Date | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 

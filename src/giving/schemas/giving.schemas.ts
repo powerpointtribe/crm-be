@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 // ─── Giving account (bank details shown on /give) ─────────────────────
 
@@ -48,7 +48,7 @@ export class GivingAccount {
   swift?: string;
 
   /** Campus; null = shared by all campuses (usually foreign currency). */
-  @Prop({ type: Types.ObjectId, ref: 'Branch', default: null })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', default: null })
   branch?: Types.ObjectId | null;
 
   @Prop({ type: Number, default: 0 })
@@ -65,7 +65,7 @@ export class GivingAccount {
   @Prop({
     type: {
       fields: { type: Object },
-      requestedBy: { type: Types.ObjectId, ref: 'Member' },
+      requestedBy: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
       requestedAt: Date,
       _id: false,
     },
@@ -78,19 +78,19 @@ export class GivingAccount {
   } | null;
 
   /** Last person who wrote the draft (cannot approve it). */
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   draftedBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   approvedBy?: Types.ObjectId;
 
   @Prop({ type: Date })
   approvedAt?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 }
 
@@ -134,7 +134,7 @@ export class Donation {
   @Prop({ type: String, default: 'NGN' })
   currency: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true })
   branch: Types.ObjectId;
 
   @Prop({

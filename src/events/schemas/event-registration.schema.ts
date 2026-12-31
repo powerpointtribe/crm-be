@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import * as crypto from 'crypto';
 
 export type EventRegistrationDocument = EventRegistration &
@@ -48,16 +48,16 @@ export interface AttendeeInfo {
 })
 export class EventRegistration {
   // Event and Branch References
-  @Prop({ type: Types.ObjectId, ref: 'Event', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Event', required: true })
   event: Types.ObjectId;
 
   // Optional: global events (isGlobal: true) are not scoped to a branch.
   // For branch-scoped events this is populated from event.branch at registration time.
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: false })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: false })
   branch?: Types.ObjectId;
 
   // Member Reference (optional for visitors)
-  @Prop({ type: Types.ObjectId, ref: 'Member' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   member?: Types.ObjectId;
 
   // Attendee Type

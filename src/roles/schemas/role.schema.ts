@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 import { MembershipStatus } from '../../common/enums/member-status.enum';
 
 export type RoleDocument = Role & Document & { _id: Types.ObjectId };
@@ -26,7 +26,7 @@ export class Role {
   description: string; // Description of what this role does
 
   // Many-to-many relationship with permissions
-  @Prop([{ type: Types.ObjectId, ref: 'Permission' }])
+  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'Permission' }])
   permissions: Types.ObjectId[];
 
   // Selected modules for this role (auto-grants VIEW permissions for each module)
@@ -34,7 +34,7 @@ export class Role {
   modules: string[];
 
   // Role hierarchy (for role inheritance)
-  @Prop({ type: Types.ObjectId, ref: 'Role' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Role' })
   parentRole?: Types.ObjectId;
 
   @Prop({ type: Number, default: 0 })

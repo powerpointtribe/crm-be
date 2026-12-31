@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type UserInvitationDocument = UserInvitation &
   Document & { _id: Types.ObjectId };
@@ -17,20 +17,20 @@ export enum InvitationStatus {
 })
 export class UserInvitation {
   // Reference to the member being invited
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   member: Types.ObjectId;
 
   // Reference to the role being assigned
-  @Prop({ type: Types.ObjectId, ref: 'Role', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Role', required: true })
   role: Types.ObjectId;
 
   // Branch assignment - required for RBAC scoping
   // The invited user will be assigned to this branch
-  @Prop({ type: Types.ObjectId, ref: 'Branch', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true })
   branch: Types.ObjectId;
 
   // Optional district assignments for Assistant Pastors
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Group' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Group' }], default: [] })
   assignedDistricts: Types.ObjectId[];
 
   // Temporary password for first login
@@ -47,7 +47,7 @@ export class UserInvitation {
   status: InvitationStatus;
 
   // Reference to the admin who created the invitation
-  @Prop({ type: Types.ObjectId, ref: 'Member', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
   invitedBy: Types.ObjectId;
 
   // Expiration date (default: 7 days from creation)
