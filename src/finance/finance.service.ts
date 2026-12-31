@@ -1139,22 +1139,24 @@ export class FinanceService {
 
     const memberName = `${member.firstName} ${member.lastName}`;
 
-    // LXL membership statuses that automatically qualify
-    const lxlStatuses = [
-      MembershipStatus.LXL,
-      MembershipStatus.DIRECTOR,
-      MembershipStatus.PASTOR,
-      MembershipStatus.CAMPUS_PASTOR,
-      MembershipStatus.SENIOR_PASTOR,
-    ];
-
-    // Check if member has LXL membership status
-    if (lxlStatuses.includes(member.membershipStatus)) {
-      return {
-        eligible: true,
-        memberName,
-        leadershipRole: this.getLeadershipRoleDisplay(member.membershipStatus),
-      };
+    // Raising a requisition is a permission (finance:raise-requisition) held
+    // through a role: the member's main role or any extra one.
+    const roleIds = [member.role, ...(member.additionalRoles || [])]
+      .filter(Boolean)
+      .map((r: any) => r._id || r);
+    for (const roleId of roleIds) {
+      try {
+        const granted = await this.userPermissionsService.getUserPermissions(roleId);
+        if (granted.permissions?.includes(FinancePermission.RAISE_REQUISITION)) {
+          return {
+            eligible: true,
+            memberName,
+            leadershipRole: granted.role.displayName || granted.role.name,
+          };
+        }
+      } catch {
+        // An inactive or deleted role grants nothing.
+      }
     }
 
     // Check if member is a Unit Head, Assistant Unit Head, District Pastor, or Ministry Director
@@ -1188,31 +1190,11 @@ export class FinanceService {
       };
     }
 
-    // Besides LXL/leadership, a member explicitly granted the
-    // finance:raise-requisition permission (via their role) is also eligible.
-    if (member.role) {
-      try {
-        const { permissions } =
-          await this.userPermissionsService.getUserPermissions(
-            (member.role as any)._id || member.role,
-          );
-        if (permissions?.includes(FinancePermission.RAISE_REQUISITION)) {
-          return {
-            eligible: true,
-            memberName,
-            leadershipRole: 'Authorized to raise requisitions',
-          };
-        }
-      } catch {
-        // If permission resolution fails, fall through to "not eligible".
-      }
-    }
-
-    // Member is not LXL - likely a regular member or champ (DC)
+    // No role lets this member raise requisitions, and they lead no group
     return {
       eligible: false,
       memberName,
-      reason: 'You are not authorized to raise requisitions. Only members with leadership roles (LXL and above) can raise requisitions.',
+      reason: 'You are not authorized to raise requisitions. Ask an administrator to give you a role that allows it.',
     };
   }
 
