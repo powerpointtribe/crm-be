@@ -78,14 +78,14 @@ export class WorkforceRatingController {
   }
 
   @Get('admin/overview')
-  @RequirePermission(WorkforceRatingPermission.VIEW)
+  @RequirePermission(WorkforceRatingPermission.VIEW_ALL)
   async getAdminOverview(@Query('branch') branch?: string) {
     const data = await this.service.getAdminOverview(branch);
     return { data };
   }
 
   @Get('member/:memberId/history')
-  @RequirePermission(WorkforceRatingPermission.VIEW)
+  @RequirePermission(WorkforceRatingPermission.VIEW_ALL)
   async getMemberHistory(
     @Param('memberId') memberId: string,
     @Query('groupId') groupId?: string,
