@@ -5,6 +5,9 @@
  * When a user is upgraded to a certain status (e.g., LXL), they automatically receive
  * the corresponding permissions. When downgraded, those permissions are removed.
  *
+ * LEGACY: access in this system is role-based. Do not add to this list. Give a
+ * new feature its own permission and put it on a role instead.
+ *
  * This is separate from role-based permissions - users can have both:
  * 1. Permissions from their assigned role
  * 2. Permissions from their membership status (defined here)
@@ -23,9 +26,8 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
   // DC (David's Company) - no additional finance permissions
   [MembershipStatus.DC]: [],
 
-  // LXL (League of Extraordinary Leaders) - can open My Group, and create and view their own requisitions
+  // LXL (League of Extraordinary Leaders) - can create and view their own requisitions
   [MembershipStatus.LXL]: [
-    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',
@@ -36,7 +38,6 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
 
   // Director - same as LXL plus approval capabilities
   [MembershipStatus.DIRECTOR]: [
-    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',
@@ -53,7 +54,6 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
 
   // Pastor - same as Director plus disbursement
   [MembershipStatus.PASTOR]: [
-    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',
@@ -73,7 +73,6 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
 
   // Campus Pastor - same as Pastor
   [MembershipStatus.CAMPUS_PASTOR]: [
-    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',
@@ -95,7 +94,6 @@ export const MEMBERSHIP_BASED_PERMISSIONS: Record<MembershipStatus, string[]> = 
 
   // Senior Pastor - full finance access
   [MembershipStatus.SENIOR_PASTOR]: [
-    'my-group:view',
     'finance:create-requisition',
     'finance:view-my-requisitions',
     'finance:view-requisition-details',
