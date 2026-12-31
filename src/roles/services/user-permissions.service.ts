@@ -4,7 +4,6 @@ import { Model, Types } from 'mongoose';
 import { Role, RoleDocument } from '../schemas/role.schema';
 import { Permission, PermissionDocument } from '../schemas/permission.schema';
 import { Member, MemberDocument } from '../../members/schemas/member.schema';
-import { getPermissionsForMembershipStatus } from '../constants/membership-permissions.constant';
 
 export interface UserPermissionsResponse {
   role: {
@@ -34,7 +33,7 @@ export class UserPermissionsService {
    * This is used by the frontend to determine what UI elements to show
    *
    * @param roleId The user's role ID
-   * @param membershipStatus Optional membership status for auto-granted permissions
+   * @param membershipStatus Echoed back in the response; it grants nothing
    */
   async getUserPermissions(
     roleId: string | Types.ObjectId,
@@ -95,24 +94,10 @@ export class UserPermissionsService {
       }
     }
 
-    // Get membership-based permissions (auto-granted based on membershipStatus)
-    const membershipPermissions = membershipStatus
-      ? getPermissionsForMembershipStatus(membershipStatus)
-      : [];
-
-    // Add membership permissions to grouped permissions
-    for (const permName of membershipPermissions) {
-      const moduleName = permName.split(':')[0];
-      if (!permissionsGrouped[moduleName]) {
-        permissionsGrouped[moduleName] = [];
-      }
-      if (!permissionsGrouped[moduleName].includes(permName)) {
-        permissionsGrouped[moduleName].push(permName);
-      }
-    }
-
-    // Combine all permissions
-    const allPermissions = new Set([...rolePermissions, ...membershipPermissions]);
+    // Access comes from roles only; a membership status grants nothing by itself.
+    // (The field stays in the response, empty, for clients that still read it.)
+    const membershipPermissions: string[] = [];
+    const allPermissions = rolePermissions;
 
     return {
       role: {

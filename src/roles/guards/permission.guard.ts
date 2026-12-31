@@ -11,7 +11,6 @@ import { Model, Types } from 'mongoose';
 import { PERMISSION_KEY, PERMISSIONS_KEY } from '../decorators/require-permission.decorator';
 import { Role, RoleDocument } from '../schemas/role.schema';
 import { Permission, PermissionDocument } from '../schemas/permission.schema';
-import { getPermissionsForMembershipStatus } from '../constants/membership-permissions.constant';
 
 interface CacheEntry {
   permissions: string[];
@@ -104,15 +103,15 @@ export class PermissionGuard implements CanActivate {
     throw new ForbiddenException('Insufficient permissions');
   }
 
-  /** Every permission a signed-in member holds: primary role, extra roles and membership status. */
+  /** Every permission a signed-in member holds: their main role and any extra roles. */
   protected async resolveUserPermissions(user: any): Promise<string[]> {
-    if (!user?.role) return getPermissionsForMembershipStatus(user?.membershipStatus);
-
-    const roleId = user.role._id || user.role;
-    const primaryPermissions = await this.getCachedPermissions(roleId);
+    // Roles are the only source of access: a membership status grants nothing by itself.
+    const primaryPermissions = user?.role
+      ? await this.getCachedPermissions(user.role._id || user.role)
+      : [];
 
     const additionalPermissions: string[] = [];
-    if (user.additionalRoles?.length > 0) {
+    if (user?.additionalRoles?.length > 0) {
       for (const addRole of user.additionalRoles) {
         try {
           const addRoleId = addRole._id || addRole;
@@ -124,9 +123,7 @@ export class PermissionGuard implements CanActivate {
       }
     }
 
-    const membershipPermissions = getPermissionsForMembershipStatus(user.membershipStatus);
-
-    return [...new Set([...primaryPermissions, ...additionalPermissions, ...membershipPermissions])];
+    return [...new Set([...primaryPermissions, ...additionalPermissions])];
 
   }
 
