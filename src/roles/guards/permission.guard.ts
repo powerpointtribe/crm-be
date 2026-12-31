@@ -57,6 +57,8 @@ export class PermissionGuard implements CanActivate {
     }
 
     const userPermissions = await this.resolveUserPermissions(user);
+    // Kept for the handler (e.g. to decide which campus the caller may use).
+    request.userPermissions = userPermissions;
 
     if (requiredPermission) {
       if (this.hasPermission(userPermissions, requiredPermission)) {
