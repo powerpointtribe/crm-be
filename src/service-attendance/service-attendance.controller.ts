@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../roles/guards/permission.guard';
 import { RequirePermission } from '../roles/decorators/require-permission.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Campus } from '../common/decorators/campus.decorator';
 import { ServiceAttendanceService } from './service-attendance.service';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
 import { BulkCheckInDto } from './dto/bulk-check-in.dto';
@@ -149,11 +150,12 @@ export class ServiceAttendanceController {
   async checkIn(
     @Body() dto: CreateAttendanceDto,
     @CurrentUser() user: any,
+    @Campus() campus: string,
   ) {
     const record = await this.attendanceService.checkIn(
       dto,
       user.sub,
-      dto.branch || user.branch,
+      campus,
     );
     return { data: record };
   }
@@ -164,11 +166,12 @@ export class ServiceAttendanceController {
   async bulkCheckIn(
     @Body() dto: BulkCheckInDto,
     @CurrentUser() user: any,
+    @Campus() campus: string,
   ) {
     const result = await this.attendanceService.bulkCheckIn(
       dto,
       user.sub,
-      user.branch,
+      campus,
     );
     return { data: result };
   }
@@ -190,10 +193,11 @@ export class ServiceAttendanceController {
   @RequirePermission(ServiceAttendancePermission.VIEW)
   async getGroupMeetingOverview(
     @CurrentUser() user: any,
+    @Campus() campus: string,
     @Query('branch') branch?: string,
   ) {
     const data = await this.attendanceService.getGroupMeetingOverview(
-      branch || user.branch,
+      campus,
     );
     return { data };
   }
@@ -225,12 +229,13 @@ export class ServiceAttendanceController {
   @RequirePermission(ServiceAttendancePermission.VIEW)
   async getServiceSessions(
     @CurrentUser() user: any,
+    @Campus() campus: string,
     @Query('branch') branch?: string,
     @Query('limit') limit?: string,
     @Query('page') page?: string,
   ) {
     return this.attendanceService.getServiceSessions(
-      branch || user.branch,
+      campus,
       limit ? parseInt(limit, 10) : 20,
       page ? parseInt(page, 10) : 1,
     );
@@ -241,13 +246,14 @@ export class ServiceAttendanceController {
   @RequirePermission(ServiceAttendancePermission.VIEW)
   async getRecentActivity(
     @CurrentUser() user: any,
+    @Campus() campus: string,
     @Query('branch') branch?: string,
     @Query('limit') limit?: string,
     @Query('page') page?: string,
     @Query('filter') filter?: string,
   ) {
     return this.attendanceService.getRecentActivity(
-      branch || user.branch,
+      campus,
       limit ? parseInt(limit, 10) : 20,
       page ? parseInt(page, 10) : 1,
       (filter as 'all' | 'services' | 'meetings') || 'all',
@@ -260,8 +266,9 @@ export class ServiceAttendanceController {
   async findAll(
     @Query() query: QueryAttendanceDto,
     @CurrentUser() user: any,
+    @Campus() campus: string,
   ) {
-    return this.attendanceService.findAll(query, user.branch);
+    return this.attendanceService.findAll(query, campus);
   }
 
   @Get('stats')
@@ -269,11 +276,12 @@ export class ServiceAttendanceController {
   @RequirePermission(ServiceAttendancePermission.VIEW_STATS)
   async getStats(
     @CurrentUser() user: any,
+    @Campus() campus: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
     const stats = await this.attendanceService.getStats(
-      user.branch,
+      campus,
       startDate,
       endDate,
     );
@@ -285,11 +293,12 @@ export class ServiceAttendanceController {
   @RequirePermission(ServiceAttendancePermission.VIEW_STATS)
   async getTrends(
     @CurrentUser() user: any,
+    @Campus() campus: string,
     @Query('serviceType') serviceType?: string,
     @Query('months') months?: string,
   ) {
     const data = await this.attendanceService.getTrends(
-      user.branch,
+      campus,
       serviceType,
       months ? parseInt(months, 10) : 6,
     );
@@ -299,8 +308,8 @@ export class ServiceAttendanceController {
   @Get('retention')
   @ApiOperation({ summary: 'Retention cohort analysis' })
   @RequirePermission(ServiceAttendancePermission.VIEW_STATS)
-  async getRetention(@CurrentUser() user: any) {
-    const data = await this.attendanceService.getRetentionCohorts(user.branch);
+  async getRetention(@CurrentUser() user: any, @Campus() campus: string) {
+    const data = await this.attendanceService.getRetentionCohorts(campus);
     return { data };
   }
 
@@ -309,10 +318,11 @@ export class ServiceAttendanceController {
   @RequirePermission(ServiceAttendancePermission.VIEW_STATS)
   async getFrequency(
     @CurrentUser() user: any,
+    @Campus() campus: string,
     @Query('days') days?: string,
   ) {
     const data = await this.attendanceService.getAttendanceFrequencyDistribution(
-      user.branch,
+      campus,
       days ? parseInt(days, 10) : 90,
     );
     return { data };
@@ -323,6 +333,7 @@ export class ServiceAttendanceController {
   @RequirePermission(ServiceAttendancePermission.VIEW)
   async getServiceAttendees(
     @CurrentUser() user: any,
+    @Campus() campus: string,
     @Query('date') date: string,
     @Query('serviceType') serviceType: string,
     @Query('branch') branch?: string,
@@ -330,7 +341,7 @@ export class ServiceAttendanceController {
     const data = await this.attendanceService.getServiceAttendees(
       new Date(date),
       serviceType,
-      branch || user.branch,
+      campus,
     );
     return { data };
   }
@@ -366,8 +377,9 @@ export class ServiceAttendanceController {
     @Param('id') id: string,
     @Body() updates: Partial<CreateAttendanceDto>,
     @CurrentUser() user: any,
+    @Campus() campus: string,
   ) {
-    const record = await this.attendanceService.update(id, updates, user.branch);
+    const record = await this.attendanceService.update(id, updates, campus);
     return { data: record };
   }
 
@@ -376,12 +388,13 @@ export class ServiceAttendanceController {
   @RequirePermission(ServiceAttendancePermission.BULK_RECORD)
   async markAbsentees(
     @CurrentUser() user: any,
+    @Campus() campus: string,
     @Body('serviceDate') serviceDate: string,
     @Body('serviceType') serviceType: string,
     @Body('branch') branch?: string,
   ) {
     const result = await this.attendanceService.markAbsentees(
-      branch || user.branch,
+      campus,
       new Date(serviceDate),
       serviceType,
     );
@@ -391,8 +404,8 @@ export class ServiceAttendanceController {
   @Delete(':id')
   @ApiOperation({ summary: 'Delete an attendance record' })
   @RequirePermission(ServiceAttendancePermission.DELETE)
-  async delete(@Param('id') id: string, @CurrentUser() user: any) {
-    await this.attendanceService.delete(id, user.branch);
+  async delete(@Param('id') id: string, @CurrentUser() user: any, @Campus() campus: string) {
+    await this.attendanceService.delete(id, campus);
     return { message: 'Attendance record deleted' };
   }
 
