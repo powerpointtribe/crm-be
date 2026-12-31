@@ -11,6 +11,7 @@ import { RolesModule } from '../roles/roles.module';
 import { FirstTimer, FirstTimerSchema } from '../first-timers/schemas/first-timer.schema';
 import { MemberActivity, MemberActivitySchema } from '../activity-tracker/schemas/member-activity.schema';
 import { Group, GroupSchema } from '../groups/schemas/group.schema';
+import { InventoryItem, InventoryItemSchema } from '../inventory/schemas/inventory-item.schema';
 import { NotificationDismissal, NotificationDismissalSchema } from './schemas/notification-dismissal.schema';
 import { EmailTemplateSharedModule } from '../bulk-email/email-template-shared.module';
 
@@ -22,6 +23,7 @@ import { EmailTemplateSharedModule } from '../bulk-email/email-template-shared.m
       { name: FirstTimer.name, schema: FirstTimerSchema },
       { name: MemberActivity.name, schema: MemberActivitySchema },
       { name: Group.name, schema: GroupSchema },
+      { name: InventoryItem.name, schema: InventoryItemSchema },
       { name: NotificationDismissal.name, schema: NotificationDismissalSchema },
     ]),
     forwardRef(() => MembersModule),

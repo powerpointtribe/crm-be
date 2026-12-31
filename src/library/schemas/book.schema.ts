@@ -3,23 +3,10 @@ import { Document, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type BookDocument = Book & Document & { _id: Types.ObjectId };
 
-export enum BookStatus {
-  AVAILABLE = 'available',
-  LOW_STOCK = 'low_stock',
-  OUT_OF_STOCK = 'out_of_stock',
-}
-
-@Schema({
-  timestamps: true,
-  versionKey: false,
-})
+/** One title held by a campus library, in one or more copies. */
+@Schema({ timestamps: true, versionKey: false, collection: 'books' })
 export class Book {
-  @Prop({
-    type: MongooseSchema.Types.ObjectId,
-    ref: 'Branch',
-    required: true,
-    index: true,
-  })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', required: true })
   branch: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
@@ -28,81 +15,56 @@ export class Book {
   @Prop({ required: true, trim: true })
   author: string;
 
-  @Prop({ trim: true })
+  @Prop({ type: String, trim: true })
   isbn?: string;
 
-  @Prop({ trim: true })
+  @Prop({ type: String, trim: true })
   description?: string;
 
-  @Prop({ trim: true })
+  @Prop({ type: String, trim: true })
   coverImage?: string;
 
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'BookCategory', default: null })
+  category?: Types.ObjectId | null;
+
+  @Prop({ type: String, trim: true })
+  publisher?: string;
+
+  @Prop({ type: Number, min: 0 })
+  publishedYear?: number;
+
+  /** Shelf or room where the copies are kept. */
+  @Prop({ type: String, trim: true })
+  location?: string;
+
+  /** Copies the library owns. Losing a copy lowers it. */
   @Prop({ type: Number, default: 1, min: 0 })
   totalQuantity: number;
 
+  /** Copies on the shelf right now. Only borrowing and returning change it. */
   @Prop({ type: Number, default: 1, min: 0 })
   availableQuantity: number;
 
-  @Prop({
-    type: MongooseSchema.Types.ObjectId,
-    ref: 'BookCategory',
-  })
-  category?: Types.ObjectId;
-
-  @Prop({ trim: true })
-  publisher?: string;
-
-  @Prop({ type: Date })
-  publishedDate?: Date;
-
+  /** Naira. What a copy costs to buy or replace. Optional. */
   @Prop({ type: Number, min: 0 })
-  pageCount?: number;
+  price?: number;
 
-  @Prop({ trim: true })
-  location?: string;
+  /** Listed on the public website's book shelf. */
+  @Prop({ type: Boolean, default: false })
+  showOnWebsite: boolean;
 
-  @Prop([{ type: String, trim: true }])
-  tags: string[];
-
-  @Prop({
-    type: String,
-    enum: Object.values(BookStatus),
-    default: BookStatus.AVAILABLE,
-  })
-  status: BookStatus;
+  /** Hidden from the library but kept, because it has a borrowing history. */
+  @Prop({ type: Boolean, default: false })
+  archived: boolean;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   createdBy?: Types.ObjectId;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
-
-  @Prop({ type: Date })
-  createdAt: Date;
-
-  @Prop({ type: Date })
-  updatedAt: Date;
 }
 
 export const BookSchema = SchemaFactory.createForClass(Book);
-
-// Pre-save hook to update status based on availability
-BookSchema.pre('save', function (next) {
-  if (this.availableQuantity === 0) {
-    this.status = BookStatus.OUT_OF_STOCK;
-  } else if (this.availableQuantity <= Math.ceil(this.totalQuantity * 0.2)) {
-    this.status = BookStatus.LOW_STOCK;
-  } else {
-    this.status = BookStatus.AVAILABLE;
-  }
-  next();
-});
-
-// Indexes
-BookSchema.index({ branch: 1, title: 1 });
-BookSchema.index({ branch: 1, author: 1 });
-BookSchema.index({ branch: 1, isbn: 1 });
+BookSchema.index({ branch: 1, archived: 1, title: 1 });
 BookSchema.index({ branch: 1, category: 1 });
-BookSchema.index({ branch: 1, status: 1 });
-BookSchema.index({ branch: 1, tags: 1 });
-BookSchema.index({ title: 'text', author: 'text', description: 'text' });
+BookSchema.index({ showOnWebsite: 1, archived: 1, title: 1 });

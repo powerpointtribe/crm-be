@@ -1,52 +1,29 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-
-// Schemas
-import { Book, BookSchema } from './schemas/book.schema';
-import { BookCategory, BookCategorySchema } from './schemas/book-category.schema';
-import { Borrowing, BorrowingSchema } from './schemas/borrowing.schema';
-
-// Services
-import { LibraryBookService } from './library-book.service';
-import { LibraryCategoryService } from './library-category.service';
-import { LibraryBorrowingService } from './library-borrowing.service';
-
-// Controllers
-import { LibraryBookController } from './library-book.controller';
-import { LibraryCategoryController } from './library-category.controller';
-import { LibraryBorrowingController } from './library-borrowing.controller';
-
-// Other modules
-import { CommonModule } from '../common/common.module';
-import { RolesModule } from '../roles/roles.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
+import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
+import { Member, MemberSchema } from '../members/schemas/member.schema';
+import { RolesModule } from '../roles/roles.module';
+import { LibraryController, LibraryPublicController } from './library.controller';
+import { LibraryService } from './library.service';
+import { BookCategory, BookCategorySchema } from './schemas/book-category.schema';
+import { Book, BookSchema } from './schemas/book.schema';
+import { Borrowing, BorrowingSchema } from './schemas/borrowing.schema';
 
 @Module({
   imports: [
+    RolesModule,
+    AuditLogsModule,
     MongooseModule.forFeature([
       { name: Book.name, schema: BookSchema },
       { name: BookCategory.name, schema: BookCategorySchema },
       { name: Borrowing.name, schema: BorrowingSchema },
+      { name: Member.name, schema: MemberSchema },
+      { name: Branch.name, schema: BranchSchema },
     ]),
-    CommonModule,
-    RolesModule,
-    forwardRef(() => AuditLogsModule),
   ],
-  controllers: [
-    LibraryBookController,
-    LibraryCategoryController,
-    LibraryBorrowingController,
-  ],
-  providers: [
-    LibraryBookService,
-    LibraryCategoryService,
-    LibraryBorrowingService,
-  ],
-  exports: [
-    LibraryBookService,
-    LibraryCategoryService,
-    LibraryBorrowingService,
-    MongooseModule,
-  ],
+  controllers: [LibraryController, LibraryPublicController],
+  providers: [LibraryService],
+  exports: [LibraryService],
 })
 export class LibraryModule {}

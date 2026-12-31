@@ -4,6 +4,8 @@ import { Model, Types } from 'mongoose';
 import { FirstTimer, FirstTimerDocument } from '../first-timers/schemas/first-timer.schema';
 import { MemberActivity, MemberActivityDocument } from '../activity-tracker/schemas/member-activity.schema';
 import { Group, GroupDocument } from '../groups/schemas/group.schema';
+import { InventoryItem, InventoryItemDocument } from '../inventory/schemas/inventory-item.schema';
+import { InventoryItemStatus } from '../common/enums/inventory.enum';
 import { NotificationDismissal, NotificationDismissalDocument } from './schemas/notification-dismissal.schema';
 import { MembersService } from '../members/members.service';
 import { UserPermissionsService } from '../roles/services/user-permissions.service';
@@ -12,7 +14,7 @@ import { ActivityType, ActivityStatus } from '../common/enums/activity-tracker.e
 
 export interface NotificationItem {
   id: string;
-  type: 'assigned_first_timer' | 'birthday_upcoming' | 'ready_for_integration' | 'membership_status_change' | 'group_addition' | 'member_joined_your_group';
+  type: 'assigned_first_timer' | 'birthday_upcoming' | 'ready_for_integration' | 'membership_status_change' | 'group_addition' | 'member_joined_your_group' | 'equipment_check_due';
   title: string;
   description: string;
   createdAt: Date;
@@ -29,6 +31,7 @@ export interface UserNotificationsResponse {
     membershipStatusChanges: number;
     groupAdditions: number;
     membersJoinedYourGroups: number;
+    equipmentChecks: number;
   };
 }
 
@@ -40,6 +43,7 @@ export class UserNotificationsService {
     @InjectModel(FirstTimer.name) private firstTimerModel: Model<FirstTimerDocument>,
     @InjectModel(MemberActivity.name) private memberActivityModel: Model<MemberActivityDocument>,
     @InjectModel(Group.name) private groupModel: Model<GroupDocument>,
+    @InjectModel(InventoryItem.name) private inventoryItemModel: Model<InventoryItemDocument>,
     @InjectModel(NotificationDismissal.name) private notificationDismissalModel: Model<NotificationDismissalDocument>,
     private readonly membersService: MembersService,
     private readonly userPermissionsService: UserPermissionsService,
@@ -71,6 +75,7 @@ export class UserNotificationsService {
       membershipStatusChanges: 0,
       groupAdditions: 0,
       membersJoinedYourGroups: 0,
+      equipmentChecks: 0,
     };
 
     // Get assigned first-timers
@@ -241,6 +246,31 @@ export class UserNotificationsService {
       }
     }
 
+    // "Remind me to check this equipment on …" reminders this person set that are due.
+    // Personal, so system roles get them too.
+    try {
+      const dueChecks = await this.getDueEquipmentChecks(userId);
+      for (const item of dueChecks) {
+        const reminder = (item as any).checkReminder;
+        const itemId = String((item as any)._id);
+        // The day is part of the id, so dismissing one reminder does not silence the next.
+        const notificationId = `eqchk-${itemId}-${new Date(reminder.date).toISOString().slice(0, 10)}`;
+        if (!dismissedIds.has(notificationId)) {
+          counts.equipmentChecks++;
+          items.push({
+            id: notificationId,
+            type: 'equipment_check_due',
+            title: 'Equipment check due',
+            description: `Time to check ${item.name}${reminder.note ? `: ${reminder.note}` : ''}`,
+            createdAt: reminder.date,
+            data: { itemId, name: item.name, code: item.code, note: reminder.note },
+          });
+        }
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to load equipment check reminders: ${error.message}`);
+    }
+
     // Sort items by createdAt descending
     items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
@@ -263,6 +293,24 @@ export class UserNotificationsService {
   ): Promise<number> {
     const notifications = await this.getUserNotifications(userId, roleId, branchId, isSystemRole);
     return notifications.totalCount;
+  }
+
+  /**
+   * Equipment the user asked to be reminded to check, where the day has come
+   */
+  private async getDueEquipmentChecks(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) return [];
+    return this.inventoryItemModel
+      .find({
+        status: InventoryItemStatus.ACTIVE,
+        'checkReminder.user': new Types.ObjectId(userId),
+        'checkReminder.date': { $lte: new Date() },
+      })
+      .select('name code checkReminder')
+      .sort({ 'checkReminder.date': 1 })
+      .limit(20)
+      .lean()
+      .exec();
   }
 
   /**

@@ -9,6 +9,9 @@ import { WorkerTrainee, WorkerTraineeSchema } from './schemas/worker-trainee.sch
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { MembersModule } from '../members/members.module';
 import { RolesModule } from '../roles/roles.module';
+import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
+import { Group, GroupSchema } from '../groups/schemas/group.schema';
+import { Member, MemberSchema } from '../members/schemas/member.schema';
 
 @Module({
   imports: [
@@ -16,6 +19,9 @@ import { RolesModule } from '../roles/roles.module';
     MongooseModule.forFeature([
       { name: Cohort.name, schema: CohortSchema },
       { name: WorkerTrainee.name, schema: WorkerTraineeSchema },
+      { name: Member.name, schema: MemberSchema },
+      { name: Group.name, schema: GroupSchema },
+      { name: Branch.name, schema: BranchSchema },
     ]),
     AuditLogsModule,
     MembersModule,

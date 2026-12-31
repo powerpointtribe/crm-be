@@ -7,29 +7,38 @@ import {
 
 export type CohortDocument = Cohort & Document & { _id: Types.ObjectId };
 
+/** One class meeting of a cohort. The register is kept on the trainees. */
+export class CohortSession {
+  _id: Types.ObjectId;
+  title: string;
+  date: Date;
+  /** Set once the register for this class has been saved. */
+  markedAt?: Date;
+  markedBy?: Types.ObjectId;
+  presentCount?: number;
+}
+
 @Schema({
   timestamps: true,
   versionKey: false,
   collection: 'cohorts',
 })
 export class Cohort {
+  /** The campus that runs this cohort. */
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch', index: true })
   branch?: Types.ObjectId;
 
-  @Prop({ required: true, trim: true })
+  @Prop({ required: true, trim: true, maxlength: 120 })
   name: string;
 
-  @Prop({ required: true, trim: true })
-  code: string; // e.g., DC2024-01, LXL2024-FOUNDATION-01
+  /** Short reference, e.g. DC-2607-K3F9. Made by the system when not given. */
+  @Prop({ required: true, trim: true, uppercase: true, maxlength: 40 })
+  code: string;
 
-  @Prop({
-    type: String,
-    enum: Object.values(CohortType),
-    required: true,
-  })
+  @Prop({ type: String, enum: Object.values(CohortType), required: true })
   type: CohortType;
 
-  @Prop({ trim: true })
+  @Prop({ trim: true, maxlength: 2000 })
   description?: string;
 
   @Prop({
@@ -51,135 +60,61 @@ export class Cohort {
   @Prop({ type: Date })
   registrationEndDate?: Date;
 
-  @Prop({ type: Number, default: 0 })
+  /** 0 means no limit. */
+  @Prop({ type: Number, default: 0, min: 0 })
   maxParticipants: number;
 
-  @Prop({ type: Number, default: 0 })
+  /** People enrolled right now. Only ever changed with $inc. */
+  @Prop({ type: Number, default: 0, min: 0 })
   currentParticipants: number;
 
-  @Prop({ type: Number, default: 0 })
-  minimumAttendance: number; // Percentage required for completion
+  /** Share of marked classes a trainee must attend to complete, in percent. */
+  @Prop({ type: Number, default: 75, min: 0, max: 100 })
+  minimumAttendance: number;
 
-  @Prop({ type: Number, default: 0 })
-  passingGrade: number; // Minimum grade for completion
-
-  // Facilitators and coordinators
-  @Prop([{ type: MongooseSchema.Types.ObjectId, ref: 'Member' }])
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Member' }], default: [] })
   facilitators: Types.ObjectId[];
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   coordinator?: Types.ObjectId;
 
-  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
-  supervisor?: Types.ObjectId;
-
-  // Location and logistics
-  @Prop({ type: String })
+  @Prop({ trim: true, maxlength: 200 })
   venue?: string;
 
-  @Prop({
-    type: {
-      street: String,
-      city: String,
-      state: String,
-      country: { type: String, default: 'Nigeria' },
-    },
-  })
-  address?: {
-    street: string;
-    city: string;
-    state: string;
-    country: string;
-  };
+  /** Free text, e.g. "Saturdays". */
+  @Prop({ trim: true, maxlength: 100 })
+  meetingDays?: string;
 
-  @Prop({ type: String })
-  meetingDays?: string; // e.g., "Saturdays", "Tuesdays & Thursdays"
+  /** Free text, e.g. "10:00 AM". */
+  @Prop({ trim: true, maxlength: 50 })
+  meetingTime?: string;
 
-  @Prop({ type: String })
-  meetingTime?: string; // e.g., "10:00 AM - 12:00 PM"
-
-  // Curriculum and requirements
-  @Prop([
-    {
-      title: { type: String, required: true },
-      description: String,
-      duration: Number, // in hours
-      materials: [String],
-      facilitator: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
-      isOptional: { type: Boolean, default: false },
-    },
-  ])
-  modules: Array<{
-    title: string;
-    description?: string;
-    duration: number;
-    materials?: string[];
-    facilitator?: Types.ObjectId;
-    isOptional: boolean;
-  }>;
-
-  @Prop([
-    {
-      title: { type: String, required: true },
-      description: String,
-      dueDate: Date,
-      maxScore: { type: Number, default: 100 },
-      weight: { type: Number, default: 1 },
-      isRequired: { type: Boolean, default: true },
-    },
-  ])
-  assignments: Array<{
-    title: string;
-    description?: string;
-    dueDate: Date;
-    maxScore: number;
-    weight: number;
-    isRequired: boolean;
-  }>;
-
-  // Prerequisites and outcomes
-  @Prop([String])
-  prerequisites?: string[];
-
-  @Prop([String])
-  expectedOutcomes?: string[];
-
-  @Prop([String])
-  certifications?: string[];
-
-  // Progression tracking
-  @Prop({
-    type: {
-      totalSessions: { type: Number, default: 0 },
-      completedSessions: { type: Number, default: 0 },
-      averageAttendance: { type: Number, default: 0 },
-      averageGrade: { type: Number, default: 0 },
-      graduationRate: { type: Number, default: 0 },
-    },
-    default: {},
-  })
-  statistics: {
-    totalSessions: number;
-    completedSessions: number;
-    averageAttendance: number;
-    averageGrade: number;
-    graduationRate: number;
-  };
-
-  // Administrative
-  @Prop({ type: Number, default: 0 })
-  cost?: number;
+  /** What a trainee pays, in naira. 0 means free. */
+  @Prop({ type: Number, default: 0, min: 0 })
+  cost: number;
 
   @Prop({ type: String, default: 'NGN' })
-  currency?: string;
+  currency: string;
 
+  @Prop({
+    type: [
+      {
+        title: { type: String, required: true, trim: true, maxlength: 120 },
+        date: { type: Date, required: true },
+        markedAt: { type: Date },
+        markedBy: { type: MongooseSchema.Types.ObjectId, ref: 'Member' },
+        presentCount: { type: Number },
+      },
+    ],
+    default: [],
+  })
+  sessions: CohortSession[];
+
+  /** False once a cohort with history has been removed from the lists. */
   @Prop({ type: Boolean, default: true })
   isActive: boolean;
 
-  @Prop([String])
-  tags?: string[];
-
-  @Prop({ type: String })
+  @Prop({ trim: true, maxlength: 2000 })
   notes?: string;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member', required: true })
@@ -188,21 +123,12 @@ export class Cohort {
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Member' })
   updatedBy?: Types.ObjectId;
 
-  @Prop({ type: Date, default: Date.now })
   createdAt: Date;
-
-  @Prop({ type: Date, default: Date.now })
   updatedAt: Date;
 }
 
 export const CohortSchema = SchemaFactory.createForClass(Cohort);
 
-// Indexes for better query performance
-CohortSchema.index({ code: 1 });
-CohortSchema.index({ type: 1, status: 1 });
-CohortSchema.index({ startDate: 1, endDate: 1 });
+CohortSchema.index({ code: 1 }, { unique: true });
+CohortSchema.index({ branch: 1, isActive: 1, startDate: -1 });
 CohortSchema.index({ status: 1, startDate: 1 });
-CohortSchema.index({ facilitators: 1 });
-CohortSchema.index({ coordinator: 1 });
-CohortSchema.index({ isActive: 1 });
-CohortSchema.index({ name: 'text', description: 'text' });
