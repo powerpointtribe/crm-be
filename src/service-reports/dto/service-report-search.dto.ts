@@ -93,6 +93,8 @@ export class ServiceReportSearchDto extends SearchDto {
     example: false,
   })
   @IsOptional()
+  // Query strings arrive as text, and the text "false" would otherwise count as true.
+  @Transform(({ obj }) => obj.includeInactive === true || obj.includeInactive === 'true')
   @IsBoolean()
   includeInactive?: boolean;
 }
